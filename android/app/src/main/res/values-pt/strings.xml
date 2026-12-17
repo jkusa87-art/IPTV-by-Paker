@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IPTV by Paker</string>
+    <string name="saved">Salvo em Downloads, na pasta “IPTV by Paker”</string>
+    <string name="save_failed">Não foi possível salvar o arquivo</string>
+    <string name="no_app">Nenhum app pode abrir isto</string>
+</resources>

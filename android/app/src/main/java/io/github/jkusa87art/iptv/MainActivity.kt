@@ -1,0 +1,336 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package io.github.jkusa87art.iptv
+
+import android.app.Activity
+import android.app.UiModeManager
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.webkit.WebViewAssetLoader
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** IPTV by Paker – interfejs to wspólny kod z folderu shared/ (WebView), obraz odtwarza ExoPlayer pod przezroczystą stroną. */
+class MainActivity : Activity() {
+
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private lateinit var pv: PlayerView
+    private var player: ExoPlayer? = null
+    private var playerKey = ""
+    private var opts = JSONObject()
+    private var texts: Context? = null
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var hidden = false
+
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true).build()
+    }
+
+    private companion object {
+        const val REQ_FILE = 12
+        const val HOST = "appassets.androidplatform.net"
+        val OK_SCHEME = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
+    }
+
+    private val isTv: Boolean by lazy {
+        (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("android.software.leanback")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#0D1526")
+        window.navigationBarColor = Color.parseColor("#0D1526")
+        immersive()
+
+        root = FrameLayout(this)
+        root.setBackgroundColor(Color.parseColor("#0D1526"))
+        pv = PlayerView(this).apply {
+            useController = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            setShutterBackgroundColor(Color.BLACK)
+            setKeepContentOnPlayerReset(false)
+            isFocusable = false
+            visibility = View.INVISIBLE
+        }
+        root.addView(pv, FrameLayout.LayoutParams(1, 1))
+        web = WebView(this)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+
+        val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.databaseEnabled = true
+        s.mediaPlaybackRequiresUserGesture = false
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url
+                if (u.host == HOST && u.path == "/proxy") return proxy(u)
+                return loader.shouldInterceptRequest(u)
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = callback
+                return try {
+                    val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    startActivityForResult(Intent.createChooser(i, null), REQ_FILE); true
+                } catch (e: Exception) { fileCb = null; toast(tr(R.string.no_app)); false }
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "PakerAndroid")
+        web.loadUrl("https://$HOST/assets/index.html")
+    }
+
+    private fun immersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
+
+    /* ---------- pobieranie list i przewodnika w imieniu strony (bez CORS i z http) ---------- */
+    private fun proxy(u: Uri): WebResourceResponse {
+        val target = u.getQueryParameter("u") ?: ""
+        val ua = u.getQueryParameter("ua") ?: ""
+        val cors = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store")
+        if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(target)) return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", cors, "bad url".byteInputStream())
+        return try {
+            val rb = Request.Builder().url(target)
+            if (ua.isNotBlank()) rb.header("User-Agent", ua)
+            val r = http.newCall(rb.build()).execute()
+            val body = r.body
+            val code = if (r.code in 300..399) 502 else r.code
+            WebResourceResponse(body?.contentType()?.let { "${it.type}/${it.subtype}" } ?: "application/octet-stream", null, code,
+                r.message.ifBlank { if (r.isSuccessful) "OK" else "Error" }, cors, body?.byteStream() ?: "".byteInputStream())
+        } catch (e: Exception) {
+            WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", cors, (e.message ?: "error").byteInputStream())
+        }
+    }
+
+    /* ---------- odtwarzacz ---------- */
+    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+    private fun emit(state: String, info: String = "") = js("window.IPTV&&IPTV.onPlayer(${JSONObject.quote(state)},${JSONObject.quote(info)})")
+
+    private fun buildPlayer(ua: String): ExoPlayer {
+        val key = listOf(opts.optString("buffer"), opts.optString("decoder"), opts.optBoolean("passthrough", true), opts.optBoolean("tunnel"), ua).joinToString("|")
+        player?.let { if (key == playerKey) return it; it.release() }
+        playerKey = key
+        val sw = opts.optString("decoder") == "sw"
+        val pass = opts.optBoolean("passthrough", true)
+        val rf = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
+                val b = DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                @Suppress("DEPRECATION")
+                if (!pass) b.setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                return b.build()
+            }
+        }
+        rf.setEnableDecoderFallback(true)
+        if (sw) rf.setMediaCodecSelector(MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
+        })
+        val (minB, maxB) = when (opts.optString("buffer")) { "s" -> 6000 to 20000; "l" -> 30000 to 120000; else -> 15000 to 50000 }
+        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, 1500, 3000).build()
+        val ts = DefaultTrackSelector(this)
+        ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(opts.optBoolean("tunnel")))
+        val ds = OkHttpDataSource.Factory(http).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
+        val p = ExoPlayer.Builder(this, rf).setTrackSelector(ts).setLoadControl(lc)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(ds)).build()
+        p.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_READY -> emit("playing")
+                    Player.STATE_BUFFERING -> emit("buffering")
+                    Player.STATE_ENDED -> emit("ended")
+                    else -> {}
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
+                emit("error", error.errorCodeName)
+            }
+            override fun onTracksChanged(tracks: Tracks) { autoFrameRate(tracks) }
+        })
+        pv.player = p
+        player = p
+        return p
+    }
+
+    /** AFR: przełącza tryb ekranu na odświeżanie pasujące do filmu (ta sama rozdzielczość). */
+    private fun autoFrameRate(tracks: Tracks) {
+        if (Build.VERSION.SDK_INT < 23) return
+        val lp = window.attributes
+        if (!opts.optBoolean("afr", true)) { if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp }; return }
+        var fps = 0f
+        for (g in tracks.groups) if (g.type == C.TRACK_TYPE_VIDEO) for (i in 0 until g.length) if (g.isTrackSelected(i)) fps = g.getTrackFormat(i).frameRate
+        if (fps <= 1f) return
+        @Suppress("DEPRECATION")
+        val d = windowManager.defaultDisplay
+        val cur = d.mode
+        val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .minByOrNull { m -> val r = m.refreshRate / fps; val k = Math.round(r).coerceAtLeast(1); Math.abs(r - k) * 100 + k } ?: return
+        if (best.modeId != lp.preferredDisplayModeId) { lp.preferredDisplayModeId = best.modeId; window.attributes = lp }
+    }
+
+    private fun aspect() {
+        pv.resizeMode = when (opts.optString("aspect")) { "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
+    }
+
+    private fun stopPlayer() {
+        player?.let { it.stop(); it.clearMediaItems() }
+        pv.visibility = View.INVISIBLE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 23) { val lp = window.attributes; if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp } }
+    }
+
+    override fun onStop() { super.onStop(); hidden = true; player?.pause() }
+    override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { it.seekToDefaultPosition(); it.prepare(); it.play() } } } }
+    override fun onDestroy() { player?.release(); player = null; web.removeJavascriptInterface("PakerAndroid"); web.destroy(); super.onDestroy() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_FILE) { fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data)); fileCb = null }
+    }
+
+    /* ---------- pilot: klawisze, których WebView nie przekazuje stronie ---------- */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = when (event.keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
+            KeyEvent.KEYCODE_CHANNEL_UP -> "chup"
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> "chdown"
+            KeyEvent.KEYCODE_MENU -> "menu"
+            KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> "info"
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+            else -> null
+        } ?: return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            web.evaluateJavascript("window.IPTV&&IPTV.key?IPTV.key(${JSONObject.quote(k)}):'none'") { r -> if (k == "back" && (r == null || r == "\"none\"" || r == "null")) finish() }
+        }
+        return true
+    }
+
+    private fun tr(id: Int): String = (texts ?: this).getString(id)
+    private fun toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+
+    /** Most JS → Android (window.PakerAndroid). */
+    inner class Bridge {
+        @JavascriptInterface fun isTv(): Boolean = this@MainActivity.isTv
+        @JavascriptInterface fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+        @JavascriptInterface fun deviceName(): String = try { Settings.Global.getString(contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}" } catch (e: Exception) { "${Build.MANUFACTURER} ${Build.MODEL}" }
+        @JavascriptInterface fun setLang(code: String) {
+            val cfg = Configuration(resources.configuration); cfg.setLocale(Locale.forLanguageTag(code)); texts = createConfigurationContext(cfg)
+        }
+        @JavascriptInterface fun play(url: String, ua: String, optsJson: String) {
+            runOnUiThread {
+                opts = try { JSONObject(optsJson) } catch (e: Exception) { JSONObject() }
+                aspect()
+                val p = buildPlayer(ua)
+                val b = MediaItem.Builder().setUri(url)
+                if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+                if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
+                p.setMediaItem(b.build())
+                p.prepare(); p.playWhenReady = true
+                p.volume = 1f
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        @JavascriptInterface fun setOpts(optsJson: String) { runOnUiThread { opts = try { JSONObject(optsJson) } catch (e: Exception) { opts }; aspect() } }
+        @JavascriptInterface fun stop() { runOnUiThread { stopPlayer() } }
+        @JavascriptInterface fun setRect(x: Int, y: Int, w: Int, h: Int) {
+            runOnUiThread {
+                val p = player
+                if (w <= 0 || h <= 0 || p == null || p.mediaItemCount == 0) { pv.visibility = View.INVISIBLE; p?.volume = 0f; return@runOnUiThread }
+                val lp = FrameLayout.LayoutParams(w, h); lp.leftMargin = x; lp.topMargin = y
+                pv.layoutParams = lp; pv.visibility = View.VISIBLE; p.volume = 1f
+            }
+        }
+        @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
+        @JavascriptInterface fun togglePause() { runOnUiThread { player?.let { if (it.isPlaying) it.pause() else it.play() } } }
+        @JavascriptInterface fun exit() { runOnUiThread { stopPlayer(); finish() } }
+        @JavascriptInterface fun setAutostart(on: Boolean) { getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("autostart", on).apply() }
+        @JavascriptInterface fun openExternal(url: String) {
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*")) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) }
+            }
+        }
+        @JavascriptInterface fun openUrl(url: String) {
+            if (!OK_SCHEME.containsMatchIn(url)) return
+            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) } }
+        }
+        @JavascriptInterface fun saveText(name: String, text: String): Boolean {
+            val safe = name.replace(Regex("[^\\w.\\- ]"), "_")
+            return try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val v = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, safe); put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/IPTV by Paker")
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw Exception()
+                    (contentResolver.openOutputStream(uri) ?: throw Exception()).use { it.write(text.toByteArray()) }
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                    java.io.File(dir, safe).writeText(text)
+                }
+                toast(tr(R.string.saved)); true
+            } catch (e: Exception) { toast(tr(R.string.save_failed)); false }
+        }
+    }
+}

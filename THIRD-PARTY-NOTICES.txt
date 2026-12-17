@@ -1,0 +1,11 @@
+IPTV by Paker – biblioteki obce / third-party libraries
+
+hls.js 1.x — Apache License 2.0 — Copyright (c) 2017 Dailymotion; video-dev contributors — https://github.com/video-dev/hls.js
+mpegts.js 1.x — Apache License 2.0 — Copyright (C) 2021 magicxqq — https://github.com/xqq/mpegts.js
+AndroidX Media3 (ExoPlayer) — Apache License 2.0 — Copyright The Android Open Source Project — https://github.com/androidx/media
+AndroidX WebKit — Apache License 2.0 — Copyright The Android Open Source Project
+OkHttp — Apache License 2.0 — Copyright Square, Inc. — https://square.github.io/okhttp/
+Electron — MIT License — Copyright (c) Electron contributors; Copyright (c) 2013-2020 GitHub Inc. — https://www.electronjs.org/
+
+Pełny tekst licencji Apache 2.0 / full Apache 2.0 text: https://www.apache.org/licenses/LICENSE-2.0
+Pełny tekst licencji MIT / full MIT text: https://opensource.org/licenses/MIT

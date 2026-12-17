@@ -1,0 +1,1297 @@
+/* IPTV by Paker — interfejs (komputer: Electron, Android/Android TV: WebView + ExoPlayer)
+   GPL-3.0, (C) 2026 jkusa87-art */
+(function () {
+  'use strict';
+  const C = window.PakerIPTV, I = window.PakerI18n;
+  const A = window.PakerAndroid || null, D = window.paker || null;
+  const android = !!A, desktop = !!D;
+  const isTv = android && !!(A.isTv && A.isTv());
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('paker-iptv-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('paker-iptv-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
+  };
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.0.0';
+  if (android) document.documentElement.classList.add('and');
+  if (isTv) document.documentElement.classList.add('tv');
+
+  /* ====================== język ====================== */
+  const LANG = I.pick(store.get('lang', '') || (function () { try { return localStorage.getItem('paker-lang') || ''; } catch (e) { return ''; } })(), navigator.languages && navigator.languages.length ? navigator.languages : navigator.language);
+  const T = I.translator(LANG);
+  const NAME = I.APP_NAMES[LANG] || I.APP_NAMES.en;
+  document.documentElement.lang = LANG;
+  document.title = NAME;
+  if (A && A.setLang) A.setLang(LANG);
+  if (D && D.setLang) D.setLang(LANG);
+  const fmtT = new Intl.DateTimeFormat(LANG, { hour: '2-digit', minute: '2-digit' });
+  const fmtD = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short' });
+  const fmtDT = new Intl.DateTimeFormat(LANG, { dateStyle: 'medium', timeStyle: 'short' });
+  const hm = (t) => fmtT.format(new Date(t));
+
+  /* ====================== ustawienia ====================== */
+  const S = Object.assign({
+    lastOnStart: true, confirmExit: false, autostart: false, ua: '', udpProxy: '',
+    listsOnStart: true, listSort: 'custom',
+    epgPast: 2, epgDesc: true, epgEvery: 24, epgOnStart: true, epgOnLists: true, epgOff: [], epgExtra: [],
+    accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true,
+    buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true,
+    rcChan: true, rcInvert: false, rcSeek: true, rcList: true,
+    pinOn: false, pin: '', pinKeep: 'always', pinSettings: false, pinLists: true, pinEpg: false,
+  }, store.get('settings', {}));
+  const save = () => store.set('settings', S);
+  let lists = store.get('lists', []);
+  const favs = new Set(store.get('favs', []));
+  const locked = new Set(store.get('locked', []));
+  const hidden = new Set(store.get('hidden', []));
+  let recent = store.get('recent', []);
+  const saveLists = () => store.set('lists', lists);
+
+  /* ====================== baza (IndexedDB) ====================== */
+  const DB = (function () {
+    let dbp = null;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((res, rej) => {
+        const r = indexedDB.open('paker-iptv', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+      return dbp;
+    }
+    const tx = (mode, fn) => open().then((db) => new Promise((res, rej) => { const t = db.transaction('kv', mode); const st = t.objectStore('kv'); const q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+    return { get: (k) => tx('readonly', (s) => s.get(k)), put: (k, v) => tx('readwrite', (s) => s.put(v, k)), del: (k) => tx('readwrite', (s) => s.delete(k)) };
+  })();
+
+  /* ====================== sieć ====================== */
+  const uaFor = (ch) => (ch && ch.ua) || S.ua || '';
+  function net(url, ua) {
+    if (android) return fetch('/proxy?u=' + encodeURIComponent(url) + '&ua=' + encodeURIComponent(ua || S.ua || ''), { cache: 'no-store' });
+    return fetch(url, { cache: 'no-store', credentials: 'omit' });
+  }
+  async function getJson(url) {
+    const r = await net(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.text();
+    try { return JSON.parse(t); } catch (e) { throw new Error(T('Serwer zwrócił nieprawidłowe dane.')); }
+  }
+  async function getText(url) {
+    const r = await net(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return readAll(r.body);
+  }
+  /* strumień tekstu z automatycznym rozpakowaniem gzip */
+  async function textStream(body, onText) {
+    const rd = body.getReader();
+    const first = await rd.read();
+    if (first.done) return;
+    const head = first.value;
+    let src = new ReadableStream({ start(c) { c.enqueue(head); }, async pull(c) { const x = await rd.read(); if (x.done) c.close(); else c.enqueue(x.value); }, cancel() { rd.cancel(); } });
+    if (head[0] === 0x1f && head[1] === 0x8b) src = src.pipeThrough(new DecompressionStream('gzip'));
+    const r2 = src.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) { const x = await r2.read(); if (x.done) break; onText(x.value); }
+  }
+  async function readAll(body) { let s = ''; await textStream(body, (t) => { s += t; }); return s; }
+  function playUrl(url) {
+    const m = /^(udp|rtp):\/\/@?([\d.]+:\d+)/i.exec(url);
+    if (m && S.udpProxy) return 'http://' + S.udpProxy.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/' + m[1].toLowerCase() + '/' + m[2];
+    return url;
+  }
+
+  /* ====================== dane kanałów ====================== */
+  const chans = new Map(); // id -> kanał
+  const listCh = new Map(); // listId -> [kanały]
+  const listGroups = new Map(); // listId -> [nazwy grup]
+  let epg = new Map(); // klucz przewodnika -> [[start, stop, tytuł, opis]]
+  let epgNames = new Map(); // znormalizowana nazwa -> klucz
+  let epgMeta = store.get('epgMeta', { at: 0, status: '', count: 0 });
+  const listById = (id) => lists.find((l) => l.id === id);
+  const enabledLists = () => sortedLists().filter((l) => l.on !== false);
+  function sortedLists() { return S.listSort === 'name' ? lists.slice().sort((a, b) => a.name.localeCompare(b.name, LANG)) : lists; }
+
+  async function loadStored() {
+    for (const l of lists) {
+      try { const d = await DB.get('ch:' + l.id); if (d) setListData(l, d); } catch (e) { /* uszkodzony wpis */ }
+    }
+    try { const e = await DB.get('epg'); if (e) { epg = new Map(Object.entries(e.p)); epgNames = new Map(Object.entries(e.n || {})); } } catch (e) { /* brak */ }
+  }
+  function setListData(l, d) {
+    const old = listCh.get(l.id) || [];
+    for (const c of old) chans.delete(c.id);
+    listCh.set(l.id, d.channels);
+    listGroups.set(l.id, d.groups);
+    for (const c of d.channels) chans.set(c.id, c);
+  }
+  async function fetchList(l) {
+    let d;
+    if (l.type === 'xt') {
+      const info = await getJson(C.xtApi(l));
+      if (!info || !info.user_info || String(info.user_info.auth) === '0') throw new Error(T('Serwer odrzucił nazwę użytkownika lub hasło.'));
+      const ui = info.user_info;
+      l.exp = ui.exp_date ? +ui.exp_date * 1000 : 0;
+      l.conns = ui.max_connections || '';
+      const cats = await getJson(C.xtApi(l, 'get_live_categories'));
+      const streams = await getJson(C.xtApi(l, 'get_live_streams'));
+      d = C.xtBuild(l, info, cats, streams);
+      try { const v = await getJson(C.xtApi(l, 'get_vod_streams')); d.vod = Array.isArray(v) ? v.length : 0; } catch (e) { d.vod = 0; }
+      try { const s = await getJson(C.xtApi(l, 'get_series')); l.series = Array.isArray(s) ? s.length : 0; } catch (e) { l.series = 0; }
+    } else if (l.type === 'file') {
+      const t = await DB.get('file:' + l.id);
+      if (t == null) throw new Error(T('Brak zapisanego pliku listy.'));
+      d = C.parseM3U(t, l.id);
+    } else {
+      d = C.parseM3U(await getText(l.url), l.id);
+    }
+    if (!d.channels.length && !d.vod) throw new Error(T('Lista jest pusta albo ma nieznany format.'));
+    l.count = d.channels.length; l.vod = d.vod; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg;
+    await DB.put('ch:' + l.id, { channels: d.channels, groups: d.groups });
+    setListData(l, d);
+    saveLists();
+    return l;
+  }
+  async function updateLists(which, quiet) {
+    const todo = which || enabledLists();
+    let ok = 0;
+    for (const l of todo) {
+      if (!quiet) toast(T('Aktualizuję listę „{n}”…', { n: l.name }), 0);
+      try { await fetchList(l); ok++; } catch (e) { l.err = String(e.message || e); saveLists(); toast(T('Lista „{n}”: {e}', { n: l.name, e: l.err }), 6000); }
+    }
+    if (!quiet || ok) { toast(ok ? T('Listy zaktualizowane.') : '', ok ? 2500 : 1); }
+    rebuild();
+    if (ok && S.epgOnLists) updateEpg(true);
+    return ok;
+  }
+
+  /* ---------- przewodnik ---------- */
+  function epgSources() {
+    const src = [];
+    for (const l of enabledLists()) for (const u of (l.epgUser ? [l.epgUser] : (l.epgAuto || []))) if (u && src.indexOf(u) < 0) src.push(u);
+    for (const u of S.epgExtra) if (src.indexOf(u) < 0) src.push(u);
+    return src;
+  }
+  let epgBusy = false;
+  async function updateEpg(quiet) {
+    if (epgBusy) return;
+    const src = epgSources().filter((u) => S.epgOff.indexOf(u) < 0);
+    if (!src.length) { if (!quiet) toast(T('Brak źródeł przewodnika TV.'), 3000); return; }
+    epgBusy = true; renderPanel();
+    if (!quiet) toast(T('Pobieram przewodnik TV…'), 0);
+    const want = new Set(), names = new Set();
+    for (const c of chans.values()) { if (c.tvg) want.add(c.tvg); names.add(C.normName(c.tvgName || c.name)); }
+    const p = {}, n = {};
+    const from = Date.now() - S.epgPast * 86400000, to = Date.now() + 5 * 86400000;
+    const errs = []; let got = 0;
+    for (const u of src) {
+      try {
+        const r = await net(u);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const px = C.XmlTv((ch) => {
+          let hit = want.has(ch.id);
+          for (const nm of ch.names) { const k = C.normName(nm); if (names.has(k)) { if (!n[k]) n[k] = ch.id; hit = true; } }
+          if (hit) want.add(ch.id);
+        }, (id, pr) => { (p[id] || (p[id] = [])).push(pr); got++; }, { from, to, want, desc: S.epgDesc });
+        await textStream(r.body, (t) => px.push(t));
+        px.end();
+      } catch (e) { errs.push((u.length > 60 ? u.slice(0, 57) + '…' : u) + ': ' + (e.message || e)); }
+    }
+    for (const k in p) p[k].sort((a, b) => a[0] - b[0]);
+    if (got || !errs.length) {
+      epg = new Map(Object.entries(p)); epgNames = new Map(Object.entries(n)); keyCache.clear();
+      try { await DB.put('epg', { p, n }); } catch (e) { errs.push(T('Za mało miejsca na przewodnik.')); }
+    }
+    epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: Object.keys(p).length };
+    store.set('epgMeta', epgMeta);
+    epgBusy = false;
+    toast(errs.length && !got ? T('Nie udało się pobrać przewodnika TV.') : (quiet ? '' : T('Przewodnik TV zaktualizowany.')), errs.length && !got ? 4000 : (quiet ? 1 : 2500));
+    renderRows(); showInfo(); renderPanel();
+  }
+  const keyCache = new Map();
+  function epgKey(ch) {
+    if (keyCache.has(ch.id)) return keyCache.get(ch.id);
+    let k = '';
+    if (ch.tvg && epg.has(ch.tvg)) k = ch.tvg;
+    else { const n = epgNames.get(C.normName(ch.tvgName || ch.name)); if (n && epg.has(n)) k = n; }
+    keyCache.set(ch.id, k);
+    return k;
+  }
+  function progs(ch) { const k = epgKey(ch); const a = k ? epg.get(k) : null; if (!a || !ch.shift) return a || []; const s = ch.shift * 3600000; return a.map((p) => [p[0] + s, p[1] + s, p[2], p[3]]); }
+  function progAt(ch, t) { const a = progs(ch); let lo = 0, hi = a.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][1] <= t) lo = m + 1; else if (a[m][0] > t) hi = m - 1; else return { p: a[m], i: m, a }; } return { p: null, i: lo, a }; }
+
+  /* ====================== grupy ====================== */
+  let groups = []; // {id, name, list, chans:[...], head?}
+  let curGroup = store.get('group', '');
+  let groupChans = [];
+  function rebuild() {
+    groups = [];
+    const en = enabledLists();
+    const all = [];
+    for (const l of en) for (const c of listCh.get(l.id) || []) all.push(c);
+    const fav = all.filter((c) => favs.has(c.id));
+    groups.push({ id: '@fav', name: T('Ulubione'), chans: fav, special: true });
+    if (S.showAll) groups.push({ id: '@all', name: T('Wszystkie kanały'), chans: all, special: true });
+    for (const l of en) {
+      const cs = listCh.get(l.id) || [];
+      if (!cs.length) continue;
+      if (en.length > 1) groups.push({ id: 'h:' + l.id, name: l.name, head: true });
+      const by = new Map();
+      for (const g of listGroups.get(l.id) || []) by.set(g, []);
+      for (const c of cs) { const g = c.group || ''; if (!by.has(g)) by.set(g, []); by.get(g).push(c); }
+      for (const [g, arr] of by) {
+        const id = l.id + '|' + g;
+        if (!arr.length || hidden.has(id)) continue;
+        groups.push({ id, name: g || T('Bez grupy'), list: l.id, chans: arr });
+      }
+    }
+    if (!groups.find((g) => g.id === curGroup && !g.head)) curGroup = (groups.find((g) => !g.head && g.chans.length && !g.special) || groups.find((g) => g.id === '@all') || groups[0] || {}).id || '';
+    renderGroups();
+    selectGroup(curGroup, true);
+    renderEmpty();
+    if (chans.size && zone === 'rail' && view === 'live' && $('#panel').hidden) { zone = 'rows'; paintFocus(); }
+  }
+
+  /* ====================== interfejs ====================== */
+  const ic = (p, w) => `<svg viewBox="0 0 24 24" width="${w || 22}" height="${w || 22}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const IC = {
+    search: ic('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
+    tv: ic('<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>'),
+    film: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4l2 5M14 4l2 5"/>'),
+    series: ic('<rect x="6" y="3" width="15" height="13" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M11 7l5 2.5L11 12z"/>'),
+    rec: ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M13 10h5M13 14h5"/>'),
+    mark: ic('<path d="M6 3h12v18l-6-4-6 4z"/>'),
+    gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    hist: ic('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 18),
+    star: ic('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>', 16),
+    lock: ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 16),
+    left: ic('<path d="M15 18l-6-6 6-6"/>', 18), right: ic('<path d="M9 18l6-6-6-6"/>', 18),
+    check: ic('<path d="M20 6L9 17l-5-5"/>', 20), plus: ic('<path d="M12 5v14M5 12h14"/>', 20),
+    x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
+  };
+  const NAV = [
+    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
+    ['rec', T('Nagrania'), IC.rec], ['fav', T('Moja lista'), IC.mark],
+  ];
+  $('#app').innerHTML = `
+  <header class="top">
+    <img class="logo" id="hlogo" src="icon.png" alt="">
+    <h1>${esc(NAME)}</h1>
+    <div class="sp"></div>
+    <span id="clock" class="clock"></span>
+    <select id="lang" class="langsel" data-notr aria-label="${T('Język')}">${Object.keys(I.NAMES).map((c) => `<option value="${c}"${c === LANG ? ' selected' : ''}>${I.NAMES[c]}</option>`).join('')}</select>
+    <span data-theme-slot></span>
+  </header>
+  <div id="body">
+    <nav id="rail">
+      ${NAV.map(([k, t, i]) => `<button class="ri" data-nav="${k}">${i}<span>${t}</span></button>`).join('')}
+      <div class="sp"></div>
+      <button class="ri" data-nav="settings">${IC.gear}<span>${T('Ustawienia')}</span></button>
+    </nav>
+    <section id="gcol">
+      <div id="recentBox"><h3>${T('Ostatnio oglądane')}</h3><ul id="recent"></ul><button class="more" id="recentMore" hidden></button></div>
+      <ul id="glist"></ul>
+    </section>
+    <section id="main">
+      <div id="top">
+        <div id="pv"><div id="pvHost"></div><div id="pvMsg"></div></div>
+        <div id="info"></div>
+      </div>
+      <div id="epg">
+        <div id="tl"><span id="tlDay"></span><button class="ibtn sm" id="tlPrev" title="${T('Wcześniej')}">${IC.left}</button><button class="ibtn sm" id="tlNow" title="${T('Teraz')}">●</button><button class="ibtn sm" id="tlNext" title="${T('Później')}">${IC.right}</button><div id="ticks"></div></div>
+        <div id="rows"><div id="rowsIn"></div></div>
+      </div>
+      <div id="empty" hidden></div>
+    </section>
+  </div>
+  <div id="player"><video id="vid" playsinline></video></div>
+  <div id="osd" hidden></div>
+  <div id="fsList" hidden></div>
+  <aside id="panel" hidden><div class="ph"><h2 id="pTitle"></h2></div><div id="pBody"></div></aside>
+  <div id="dlg" hidden></div>
+  <div id="toast" hidden></div>
+  <div id="splash" hidden></div>`;
+
+  /* ---------- wygląd ---------- */
+  const ACC = { blue: '#3b9eff', orange: '#f08a24', green: '#34c98b', purple: '#9b7bff', red: '#f0586b', teal: '#22c3c9' };
+  function applyLook() {
+    const r = document.documentElement.style;
+    r.setProperty('--acc', ACC[S.accent] || ACC.blue);
+    r.setProperty('--fs', { s: '.9', m: '1', l: '1.15', xl: '1.3' }[S.font] || '1');
+    r.setProperty('--ov', String(1 - Math.min(80, Math.max(0, S.alpha)) / 100));
+    document.documentElement.classList.toggle('nopv', !S.showPreview);
+  }
+  applyLook();
+
+  /* ---------- zegar ---------- */
+  function tick() {
+    const now = new Date();
+    $('#clock').textContent = fmtD.format(now) + ', ' + fmtT.format(now);
+  }
+  tick(); setInterval(() => { tick(); if (!fs) { renderTicks(); renderRows(); showInfo(); } else osdUpdate(); }, 30000);
+
+  /* ---------- powiadomienia ---------- */
+  let toastT = 0;
+  function toast(msg, ms) {
+    const t = $('#toast');
+    clearTimeout(toastT);
+    if (!msg) { if (ms === 1) t.hidden = true; return; }
+    t.textContent = msg; t.hidden = false;
+    if (ms !== 0) toastT = setTimeout(() => { t.hidden = true; }, ms || 2500);
+  }
+
+  /* ====================== kolumna grup ====================== */
+  function renderGroups() {
+    const ul = $('#glist');
+    ul.innerHTML = groups.map((g, i) => g.head
+      ? `<li class="gh">${esc(g.name)}</li>`
+      : `<li class="gi${g.id === curGroup ? ' cur' : ''}" data-i="${i}">${locked.has(g.id) ? IC.lock : ''}<span class="gn">${esc(g.name)}</span>${S.showCount ? `<small>${g.chans.length}</small>` : ''}</li>`).join('');
+    renderRecent();
+  }
+  let recentOpen = false;
+  function renderRecent() {
+    const ok = recent.map((id) => chans.get(id)).filter(Boolean);
+    $('#recentBox').hidden = !ok.length;
+    const show = recentOpen ? ok : ok.slice(0, 3);
+    $('#recent').innerHTML = show.map((c) => `<li class="rc" data-id="${esc(c.id)}">${logoTag(c, 'rl')}<span>${esc(c.name)}</span></li>`).join('');
+    const mb = $('#recentMore');
+    mb.hidden = ok.length <= 3;
+    mb.textContent = recentOpen ? T('Pokaż mniej') : T('Pokaż więcej');
+  }
+  $('#recentMore').onclick = () => { recentOpen = !recentOpen; renderRecent(); };
+  $('#recent').onclick = (e) => { const li = e.target.closest('.rc'); if (li) { const c = chans.get(li.dataset.id); if (c) { const g = groups.find((x) => !x.head && x.chans.indexOf(c) >= 0 && !x.special) || groups.find((x) => x.id === '@all'); if (g) selectGroup(g.id); selRow = Math.max(0, groupChans.indexOf(c)); play(c); scrollToRow(); } } };
+  $('#glist').onclick = (e) => { const li = e.target.closest('.gi'); if (li) { focusZone('groups', +li.dataset.i); openGroup(groups[+li.dataset.i]); } };
+  $('#glist').oncontextmenu = (e) => { const li = e.target.closest('.gi'); if (li) { e.preventDefault(); groupMenu(groups[+li.dataset.i]); } };
+  async function openGroup(g, after) {
+    if (!g || g.head) return;
+    if (locked.has(g.id) && !(await askPin())) return;
+    selectGroup(g.id);
+    if (after) after();
+  }
+  function selectGroup(id, keep) {
+    const g = groups.find((x) => x.id === id);
+    curGroup = g ? g.id : '';
+    store.set('group', curGroup);
+    groupChans = g ? g.chans : [];
+    if (!keep) { selRow = 0; if (zone === 'cells') zone = 'rows'; resetTime(); renderTicks(); }
+    selRow = Math.min(selRow, Math.max(0, groupChans.length - 1));
+    $$('#glist .gi').forEach((li) => li.classList.toggle('cur', groups[+li.dataset.i].id === curGroup));
+    $('#rows').scrollTop = 0;
+    renderRows(); scrollToRow(); showInfo();
+  }
+  function groupMenu(g) {
+    if (!g || g.head) return;
+    const items = [];
+    if (!g.special) {
+      items.push([locked.has(g.id) ? T('Odblokuj grupę') : T('Zablokuj grupę (PIN)'), async () => {
+        if (!S.pin) { toast(T('Najpierw ustaw PIN w Kontroli rodzicielskiej.'), 3500); return; }
+        if (!(await askPin())) return;
+        if (locked.has(g.id)) locked.delete(g.id); else locked.add(g.id);
+        store.set('locked', [...locked]); renderGroups();
+      }]);
+      items.push([T('Ukryj grupę'), () => { hidden.add(g.id); store.set('hidden', [...hidden]); rebuild(); toast(T('Grupę przywrócisz w Ustawienia → Wygląd → Ukryte grupy.'), 4000); }]);
+    }
+    if (!items.length) return;
+    menu(g.name, items);
+  }
+
+  /* ====================== przewodnik (siatka) ====================== */
+  const ROW = () => Math.round(56 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1) * (isTv ? 1.05 : 1));
+  let selRow = 0, zone = 'rows', zoneIdx = 0, cellT = 0;
+  let tStart = 0; const SPAN = 2 * 3600000;
+  function resetTime() { const n = Date.now(); tStart = Math.floor(n / 1800000) * 1800000; }
+  resetTime();
+  const x0 = () => ($('#rows').clientWidth || 800) * 0.34;
+  const pxPerMs = () => (($('#rows').clientWidth || 800) - x0()) / SPAN;
+  function renderTicks() {
+    $('#tlDay').textContent = fmtD.format(new Date(tStart)) + ', ' + hm(Date.now());
+    const w = pxPerMs(); let h = '';
+    for (let t = tStart; t < tStart + SPAN; t += 1800000) h += `<span style="left:${x0() + (t - tStart) * w}px">${hm(t)}</span>`;
+    const nx = (Date.now() - tStart) * w;
+    if (nx >= 0 && nx <= SPAN * w) h += `<i class="nowl" style="left:${x0() + nx}px"></i>`;
+    $('#ticks').innerHTML = h;
+  }
+  function logoTag(c, cls) {
+    if (!S.showLogo || !c.logo) return `<b class="${cls} nl">${esc((c.name || '?').replace(/^\W*([A-Z]{2,3}\W+)?/i, '').slice(0, 2))}</b>`;
+    return `<img class="${cls}" loading="lazy" referrerpolicy="no-referrer" src="${esc(c.logo)}" alt="" onerror="this.style.visibility='hidden'">`;
+  }
+  function renderRows() {
+    const box = $('#rows'), inn = $('#rowsIn');
+    if (!box || $('#epg').hidden) return;
+    const rh = ROW();
+    inn.style.height = groupChans.length * rh + 'px';
+    const a = Math.max(0, Math.floor(box.scrollTop / rh) - 3), b = Math.min(groupChans.length, Math.ceil((box.scrollTop + box.clientHeight) / rh) + 3);
+    const w = pxPerMs(), X0 = x0(), now = Date.now(), tEnd = tStart + SPAN;
+    let h = '';
+    for (let i = a; i < b; i++) {
+      const c = groupChans[i];
+      const sel = i === selRow && (zone === 'rows' || zone === 'cells');
+      const playing = P.cur && P.cur.ch.id === c.id;
+      h += `<div class="row${sel && zone === 'rows' ? ' sel' : ''}${playing ? ' playing' : ''}" data-i="${i}" style="top:${i * rh}px;height:${rh}px">
+        <div class="ch" style="width:${X0}px">${S.showNum ? `<span class="num">${c.chno || i + 1}</span>` : ''}${logoTag(c, 'cl')}<span class="cn">${esc(c.name)}</span>${favs.has(c.id) ? `<span class="fv">${IC.star}</span>` : ''}${c.cu ? `<span class="arch" title="${T('Archiwum')}">${IC.hist}</span>` : ''}</div>`;
+      const ps = progs(c);
+      if (!ps.length) h += `<div class="pg none" style="left:${X0}px;width:${SPAN * w - 2}px">${T('Brak informacji')}</div>`;
+      else {
+        let any = false;
+        const st = progAt(c, tStart).i;
+        for (let k = Math.max(0, st - 1); k < ps.length; k++) {
+          const p = ps[k];
+          if (p[0] >= tEnd) break;
+          if (p[1] <= tStart) continue;
+          any = true;
+          const l = Math.max(p[0], tStart), r = Math.min(p[1], tEnd);
+          const csel = sel && zone === 'cells' && cellT >= p[0] && cellT < p[1];
+          h += `<div class="pg${p[1] <= now ? ' past' : p[0] <= now ? ' now' : ''}${csel ? ' sel' : ''}" data-k="${k}" style="left:${X0 + (l - tStart) * w}px;width:${Math.max(2, (r - l) * w - 2)}px">${esc(p[2])}</div>`;
+        }
+        if (!any) h += `<div class="pg none" style="left:${X0}px;width:${SPAN * w - 2}px">${T('Brak informacji')}</div>`;
+      }
+      h += '</div>';
+    }
+    const nx = (now - tStart) * w;
+    if (nx >= 0 && nx <= SPAN * w) h += `<i class="nowl" style="left:${X0 + nx}px;height:${groupChans.length * rh}px"></i>`;
+    inn.innerHTML = h;
+  }
+  $('#rows').addEventListener('scroll', () => renderRows(), { passive: true });
+  window.addEventListener('resize', () => { renderTicks(); renderRows(); P.place(); });
+  function scrollToRow() {
+    const box = $('#rows'), rh = ROW();
+    if (selRow * rh < box.scrollTop) box.scrollTop = selRow * rh;
+    else if ((selRow + 1) * rh > box.scrollTop + box.clientHeight) box.scrollTop = (selRow + 1) * rh - box.clientHeight;
+    renderRows();
+  }
+  $('#rows').onclick = (e) => {
+    const row = e.target.closest('.row'); if (!row) return;
+    const i = +row.dataset.i; const c = groupChans[i];
+    const pg = e.target.closest('.pg[data-k]');
+    zone = pg ? 'cells' : 'rows'; selRow = i;
+    if (pg) { const p = progs(c)[+pg.dataset.k]; cellT = Math.max(p[0], tStart); renderRows(); showInfo(); cellAction(c, p); return; }
+    if (P.cur && P.cur.ch.id === c.id && !P.cur.arch) goFull(); else play(c);
+    renderRows(); showInfo();
+  };
+  $('#rows').ondblclick = (e) => { if (e.target.closest('.row')) goFull(); };
+  $('#rows').oncontextmenu = (e) => { const row = e.target.closest('.row'); if (row) { e.preventDefault(); selRow = +row.dataset.i; chanMenu(groupChans[selRow]); } };
+  $('#tlPrev').onclick = () => shiftTime(-3600000);
+  $('#tlNext').onclick = () => shiftTime(3600000);
+  $('#tlNow').onclick = () => { resetTime(); renderTicks(); renderRows(); };
+  function shiftTime(d) { tStart += d; renderTicks(); renderRows(); }
+  $('#rows').addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) { e.preventDefault(); shiftTime(((e.deltaX || e.deltaY) > 0 ? 1 : -1) * 1800000); } }, { passive: false });
+
+  function cellAction(c, p) {
+    const now = Date.now();
+    if (p[0] <= now && p[1] > now) { if (P.cur && P.cur.ch.id === c.id && !P.cur.arch) goFull(); else play(c); return; }
+    if (p[1] <= now) {
+      const url = archiveUrl(c, p);
+      if (url) { play(c, { url, arch: p }); goFull(); return; }
+      toast(T('Ten kanał nie ma archiwum dla tego programu.'), 3000); return;
+    }
+    progDialog(c, p);
+  }
+  function archiveUrl(c, p) {
+    if (!c.cu || p[0] < Date.now() - (c.cud || 1) * 86400000 - 3600000) return '';
+    return C.catchupUrl(c, p[0], p[1], listById(c.list));
+  }
+  function progDialog(c, p) {
+    dialog(`<h2>${esc(p[2])}</h2><p class="muted">${esc(c.name)} · ${fmtD.format(new Date(p[0]))}, ${hm(p[0])} – ${hm(p[1])}</p>${p[3] ? `<p>${esc(p[3])}</p>` : ''}
+      <div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() });
+  }
+
+  /* ---------- panel informacji (nad przewodnikiem) ---------- */
+  function showInfo() {
+    const box = $('#info'); if (!box) return;
+    const c = groupChans[selRow];
+    if (!c) { box.innerHTML = ''; return; }
+    let p = null;
+    if (zone === 'cells') p = progAt(c, cellT).p; else p = progAt(c, Date.now()).p;
+    const now = Date.now();
+    let h = `<div class="ich">${logoTag(c, 'il')}<span>${S.showNum ? (c.chno || selRow + 1) + ' · ' : ''}${esc(c.name)}</span></div>`;
+    if (p) {
+      const pr = Math.min(1, Math.max(0, (now - p[0]) / (p[1] - p[0])));
+      h += `<h2>${esc(p[2])}</h2><div class="itime">${fmtD.format(new Date(p[0]))}, ${hm(p[0])} – ${hm(p[1])} ${p[0] <= now && p[1] > now ? `<span class="bar"><i style="width:${pr * 100}%"></i></span>` : ''}</div>${p[3] ? `<p class="idesc">${esc(p[3])}</p>` : ''}`;
+      const nx = progAt(c, p[1]).p;
+      if (nx && zone !== 'cells') h += `<div class="inext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>`;
+    } else h += `<h2 class="muted">${T('Brak informacji o programie')}</h2>`;
+    box.innerHTML = h;
+  }
+
+  /* ---------- pusty stan ---------- */
+  let view = 'live';
+  function renderEmpty() {
+    const e = $('#empty');
+    let msg = '', btn = '';
+    if (view === 'movies' || view === 'series' || view === 'rec') {
+      const what = { movies: T('Filmy'), series: T('Seriale'), rec: T('Nagrania') }[view];
+      msg = `<h2>${what}</h2><p>${T('Ta część pojawi się w kolejnej wersji programu.')}</p>`;
+      const vod = enabledLists().reduce((s, l) => s + (view === 'movies' ? (l.vod || 0) : view === 'series' ? (l.series || 0) : 0), 0);
+      if (vod) msg += `<p class="muted">${T('Twoje listy mają już {n} pozycji – będą tu dostępne.', { n: vod })}</p>`;
+    } else if (!lists.length) {
+      msg = `<h2>${T('Witaj w {n}', { n: esc(NAME) })}</h2><p>${T('Dodaj listę kanałów od swojego dostawcy telewizji internetowej: adres M3U, plik M3U albo dane Xtream Codes.')}</p>`;
+      btn = `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
+    } else if (!chans.size) {
+      msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>`;
+      btn = `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>`;
+    } else if (view === 'fav' && !groupChans.length) {
+      msg = `<h2>${T('Moja lista jest pusta')}</h2><p>${T('Przytrzymaj OK (albo kliknij prawym przyciskiem) na kanale i wybierz „Dodaj do ulubionych”.')}</p>`;
+    }
+    const empty = !!msg;
+    e.hidden = !empty; $('#top').hidden = empty; $('#epg').hidden = empty;
+    $('#gcol').hidden = view === 'movies' || view === 'series' || view === 'rec' || !chans.size;
+    if (empty) {
+      e.innerHTML = `<img class="anim" src="icon-anim.webp" alt="">${msg}${btn}`;
+      const a = $('#emptyAdd'); if (a) a.onclick = () => addListDialog();
+      const u = $('#emptyUpd'); if (u) u.onclick = () => updateLists();
+    } else { renderTicks(); renderRows(); }
+    P.place();
+  }
+
+  /* ====================== odtwarzacz ====================== */
+  let fs = false;
+  const P = {
+    cur: null, hls: null, ts: null, retries: 0,
+    play(ch, opt) {
+      opt = opt || {};
+      const url = playUrl(opt.url || ch.url);
+      this.cur = { ch, url, arch: opt.arch || null };
+      this.retries = 0;
+      msg('');
+      if (android && S.external) { A.openExternal(url); return; }
+      if (android) { A.play(url, uaFor(ch), JSON.stringify(nativeOpts())); this.place(); return; }
+      this.load(url);
+      this.place();
+    },
+    load(url) {
+      const v = $('#vid');
+      this.destroy();
+      const isHls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url);
+      const isProg = /\.(mp4|mkv|webm|mov|mp3|aac)(\?|$)/i.test(url);
+      const buf = { s: 8, m: 20, l: 45 }[S.buffer] || 20;
+      try {
+        if (isHls && window.Hls && window.Hls.isSupported()) {
+          this.hls = new window.Hls({ maxBufferLength: buf, liveSyncDurationCount: S.buffer === 's' ? 2 : 3, enableWorker: true });
+          this.hls.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) this.fail(d.details || d.type); });
+          this.hls.loadSource(url); this.hls.attachMedia(v);
+        } else if (!isHls && !isProg && window.mpegts && window.mpegts.isSupported()) {
+          this.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: !this.cur.arch, url }, { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: S.buffer === 's', stashInitialSize: buf * 16 * 1024, autoCleanupSourceBuffer: true });
+          this.ts.on(window.mpegts.Events.ERROR, (t, d) => this.fail(d || t));
+          this.ts.attachMediaElement(v); this.ts.load();
+        } else v.src = url;
+        const pr = v.play(); if (pr && pr.catch) pr.catch(() => { /* autoodtwarzanie */ });
+      } catch (e) { this.fail(e.message || e); }
+    },
+    fail(why) {
+      if (!this.cur) return;
+      if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(nativeOpts())); else this.load(u); } }, 2000); return; }
+      msg(T('Nie można odtworzyć kanału.') + (why ? ' (' + why + ')' : ''));
+    },
+    destroy() {
+      const v = $('#vid');
+      if (this.hls) { try { this.hls.destroy(); } catch (e) { /* ignoruj */ } this.hls = null; }
+      if (this.ts) { try { this.ts.destroy(); } catch (e) { /* ignoruj */ } this.ts = null; }
+      v.removeAttribute('src'); try { v.load(); } catch (e) { /* ignoruj */ }
+    },
+    stop() { this.cur = null; msg(''); if (android) A.stop(); else this.destroy(); this.place(); },
+    seek(s) { if (android) A.seekBy(s * 1000); else { const v = $('#vid'); try { v.currentTime = Math.max(0, v.currentTime + s); } catch (e) { /* strumień na żywo */ } } },
+    pause() { if (android) A.togglePause(); else { const v = $('#vid'); if (v.paused) v.play(); else v.pause(); } },
+    place() {
+      // ustawia obraz w okienku podglądu albo na cały ekran
+      const showPv = !fs && view === 'live' && !$('#top').hidden && S.showPreview && !$('#panel').classList.contains('wide');
+      const el = $('#pvHost');
+      let r = null;
+      if (fs) r = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+      else if (showPv && this.cur) { const b = el.getBoundingClientRect(); r = { x: b.left, y: b.top, w: b.width, h: b.height }; }
+      if (android) {
+        const d = window.devicePixelRatio || 1;
+        if (r) A.setRect(Math.round(r.x * d), Math.round(r.y * d), Math.round(r.w * d), Math.round(r.h * d)); else A.setRect(0, 0, 0, 0);
+        return;
+      }
+      const pl = $('#player');
+      if (!r) { pl.style.display = 'none'; $('#vid').muted = true; return; }
+      $('#vid').muted = false;
+      Object.assign(pl.style, { display: 'block', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      pl.classList.toggle('fs', fs);
+      $('#vid').style.objectFit = { fit: 'contain', fill: 'fill', zoom: 'cover' }[S.aspect] || 'contain';
+    },
+  };
+  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, live: !(P.cur && P.cur.arch) }; }
+  function msg(t) { $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
+  if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
+  $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
+  $('#vid').addEventListener('error', () => P.fail(''));
+  $('#pv').onclick = () => { if (P.cur) goFull(); };
+  // zdarzenia odtwarzacza z Androida
+  window.IPTV = window.IPTV || {};
+  window.IPTV.onPlayer = (state, info) => {
+    if (state === 'playing') { P.retries = 0; msg(''); }
+    else if (state === 'buffering') { /* nic */ }
+    else if (state === 'error') P.fail(info);
+    else if (state === 'ended' && P.cur && P.cur.arch) { /* koniec nagrania */ }
+  };
+
+  function play(ch, opt) {
+    if (!ch) return;
+    P.play(ch, opt);
+    recent = [ch.id].concat(recent.filter((x) => x !== ch.id)).slice(0, 30);
+    store.set('recent', recent); store.set('last', ch.id);
+    renderRecent(); renderRows(); osdUpdate();
+  }
+
+  /* ---------- pełny ekran ---------- */
+  let osdT = 0;
+  function goFull() {
+    if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); }
+    fs = true; document.documentElement.classList.add('fsmode');
+    if (D && D.setFullScreen) D.setFullScreen(true);
+    P.place(); osdShow();
+  }
+  function exitFull() {
+    fs = false; document.documentElement.classList.remove('fsmode');
+    $('#osd').hidden = true; $('#fsList').hidden = true;
+    if (D && D.setFullScreen) D.setFullScreen(false);
+    if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } }
+    setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
+  }
+  function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; }, ms || 4500); }
+  function osdUpdate() {
+    if (!fs || !P.cur) return;
+    const c = P.cur.ch, now = Date.now();
+    const p = P.cur.arch || progAt(c, now).p;
+    const nx = p ? progAt(c, p[1]).p : null;
+    const idx = groupChans.indexOf(c);
+    const pr = p ? Math.min(1, Math.max(0, (now - p[0]) / (p[1] - p[0]))) : 0;
+    $('#osd').innerHTML = `<div class="ob">${logoTag(c, 'ol')}<div class="oc"><div class="on"><b>${S.showNum ? (c.chno || idx + 1) + '</b> ' : '</b>'}${esc(c.name)}${P.cur.arch ? ` <span class="chip">${T('Archiwum')}</span>` : ''}<span class="sp"></span><span class="oclk">${hm(now)}</span></div>
+      ${p ? `<div class="ot">${esc(p[2])}</div><div class="otime">${hm(p[0])} – ${hm(p[1])}${P.cur.arch ? '' : `<span class="bar"><i style="width:${pr * 100}%"></i></span>`}</div>` : `<div class="ot muted">${T('Brak informacji o programie')}</div>`}
+      ${nx && !P.cur.arch ? `<div class="onext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>` : ''}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div></div>`;
+  }
+  $('#osd').onclick = () => { $('#osd').hidden = true; };
+  $('#player').addEventListener('click', () => { if (fs) { if ($('#osd').hidden) osdShow(); else exitFull(); } });
+  $('#player').addEventListener('dblclick', () => { if (fs) exitFull(); });
+  function zap(d) {
+    if (!P.cur || !groupChans.length) return;
+    if (S.rcInvert) d = -d;
+    let i = groupChans.indexOf(P.cur.ch);
+    i = (i < 0 ? 0 : i + d + groupChans.length) % groupChans.length;
+    play(groupChans[i]); selRow = i; osdShow();
+  }
+  /* lista kanałów na pełnym ekranie */
+  let fsSel = 0;
+  function fsListShow() {
+    const L = $('#fsList'); fsSel = Math.max(0, groupChans.indexOf(P.cur && P.cur.ch));
+    L.hidden = false; $('#osd').hidden = true; fsListRender();
+  }
+  function fsListRender() {
+    const L = $('#fsList'); const n = groupChans.length, vis = 11;
+    const a = Math.max(0, Math.min(fsSel - 5, n - vis)), b = Math.min(n, a + vis), now = Date.now();
+    const g = groups.find((x) => x.id === curGroup);
+    L.innerHTML = `<h3>${esc(g ? g.name : '')}</h3>` + groupChans.slice(a, b).map((c, k) => { const p = progAt(c, now).p; return `<div class="fl${a + k === fsSel ? ' sel' : ''}${P.cur && P.cur.ch === c ? ' playing' : ''}" data-i="${a + k}">${S.showNum ? `<span class="num">${c.chno || a + k + 1}</span>` : ''}${logoTag(c, 'cl')}<div><b>${esc(c.name)}</b><small>${p ? esc(p[2]) : ''}</small></div></div>`; }).join('');
+  }
+  $('#fsList').onclick = (e) => { const r = e.target.closest('.fl'); if (r) { fsSel = +r.dataset.i; play(groupChans[fsSel]); selRow = fsSel; fsListRender(); } };
+
+  /* ====================== menu kanału ====================== */
+  function chanMenu(c) {
+    if (!c) return;
+    const items = [[favs.has(c.id) ? T('Usuń z ulubionych') : T('Dodaj do ulubionych'), () => {
+      if (favs.has(c.id)) favs.delete(c.id); else favs.add(c.id);
+      store.set('favs', [...favs]);
+      const fg = groups.find((g) => g.id === '@fav');
+      if (fg) fg.chans = [...chans.values()].filter((x) => favs.has(x.id) && (listById(x.list) || {}).on !== false);
+      renderGroups(); renderRows(); renderEmpty();
+    }]];
+    items.push([T('Odtwórz na pełnym ekranie'), () => { play(c); goFull(); }]);
+    if (android) items.push([T('Otwórz w zewnętrznym odtwarzaczu'), () => A.openExternal(playUrl(c.url))]);
+    menu(c.name, items);
+  }
+
+  /* ====================== okna dialogowe ====================== */
+  let dlgActs = null, dlgClose = null;
+  function dialog(html, acts, onClose) {
+    const d = $('#dlg');
+    d.innerHTML = `<div class="dbox">${html}</div>`;
+    d.hidden = false; dlgActs = acts || {}; dlgClose = onClose || null;
+    const f = d.querySelector('[autofocus],input,select,textarea,button.pri,button');
+    if (f) setTimeout(() => f.focus(), 30);
+    return d;
+  }
+  function closeDialog() { const d = $('#dlg'); if (d.hidden) return; d.hidden = true; d.innerHTML = ''; const f = dlgClose; dlgClose = null; dlgActs = null; if (f) f(); }
+  $('#dlg').addEventListener('click', (e) => {
+    if (e.target.id === 'dlg') { closeDialog(); return; }
+    const b = e.target.closest('[data-a]'); if (b && dlgActs && dlgActs[b.dataset.a]) dlgActs[b.dataset.a](b);
+  });
+  function menu(title, items) {
+    dialog(`<h2>${esc(title)}</h2><div class="mlist">${items.map((it, i) => `<button class="mi" data-a="m${i}">${esc(it[0])}</button>`).join('')}</div>`,
+      Object.fromEntries(items.map((it, i) => ['m' + i, () => { closeDialog(); it[1](); }])));
+  }
+  function confirmDlg(text, yes) {
+    return new Promise((res) => dialog(`<p>${esc(text)}</p><div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="yes">${esc(yes || T('OK'))}</button></div>`,
+      { yes: () => { closeDialog(); res(true); }, no: () => closeDialog() }, () => res(false)));
+  }
+  function promptDlg(title, value, opt) {
+    opt = opt || {};
+    return new Promise((res) => {
+      let done = false;
+      dialog(`<h2>${esc(title)}</h2>${opt.note ? `<p class="muted">${esc(opt.note)}</p>` : ''}<input id="pIn" ${opt.type ? `type="${opt.type}"` : ''} ${opt.num ? 'inputmode="numeric" maxlength="8"' : ''} placeholder="${esc(opt.ph || '')}" value="${esc(value || '')}" autocomplete="off" autofocus>
+        <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${T('OK')}</button></div>`,
+      { ok: () => { done = true; const v = $('#pIn').value; closeDialog(); res(v); }, no: () => closeDialog() }, () => { if (!done) res(null); });
+      $('#pIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dlgActs.ok(); } });
+    });
+  }
+
+  /* ---------- PIN ---------- */
+  let pinOk = false;
+  const pinHash = (p) => C.hash('paker-iptv|' + p);
+  async function askPin(force) {
+    if (!S.pinOn && !force) return true;
+    if (!S.pin) return true;
+    if (pinOk && S.pinKeep === 'session' && !force) return true;
+    const v = await promptDlg(T('Podaj PIN'), '', { type: 'password', num: true });
+    if (v == null) return false;
+    if (pinHash(v) === S.pin) { pinOk = true; return true; }
+    toast(T('Nieprawidłowy PIN.'), 2500); return false;
+  }
+  async function setPin() {
+    if (S.pin && !(await askPin(true))) return false;
+    const a = await promptDlg(T('Nowy PIN (4–8 cyfr)'), '', { type: 'password', num: true });
+    if (a == null) return false;
+    if (!/^\d{4,8}$/.test(a)) { toast(T('PIN musi mieć od 4 do 8 cyfr.'), 3000); return false; }
+    const b = await promptDlg(T('Powtórz PIN'), '', { type: 'password', num: true });
+    if (b !== a) { if (b != null) toast(T('PIN-y się różnią.'), 3000); return false; }
+    S.pin = pinHash(a); save(); toast(T('PIN zapisany.')); return true;
+  }
+
+  /* ---------- dodawanie listy ---------- */
+  function addListDialog(edit) {
+    const l = edit || { type: 'm3u', name: '', url: '', server: '', user: '', pass: '', fmt: 'ts', epgUser: '' };
+    let type = l.type;
+    const d = dialog(`<h2>${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
+      <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes']].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
+      <label class="fl">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
+      <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="http://…/playlist.m3u" inputmode="url"></label></div>
+      <div data-for="file"><label class="fl">${T('Plik .m3u / .m3u8')}<input id="lFile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label>${edit && l.type === 'file' ? `<small class="muted">${T('Zostaw puste, aby zachować obecny plik.')}</small>` : ''}</div>
+      <div data-for="xt"><label class="fl">${T('Adres serwera')}<input id="lSrv" value="${esc(l.server)}" placeholder="http://serwer:8080" inputmode="url"></label>
+        <label class="fl">${T('Nazwa użytkownika')}<input id="lUser" value="${esc(l.user)}" autocomplete="off"></label>
+        <label class="fl">${T('Hasło')}<input id="lPass" type="password" value="${esc(l.pass)}" autocomplete="off"></label>
+        <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
+      <label class="fl">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
+      <p class="muted small">${T('Program nie zawiera żadnych kanałów. Dodajesz listę od swojego dostawcy.')}</p>
+      <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${edit ? T('Zapisz') : T('Dodaj')}</button></div>`,
+    { no: () => closeDialog(), ok: () => submit() });
+    $('#lFmt', d).value = l.fmt || 'ts';
+    function setType(t) { type = t; $$('#lType button', d).forEach((b) => b.classList.toggle('on', b.dataset.t === t)); $$('[data-for]', d).forEach((x) => { x.hidden = x.dataset.for !== t; }); }
+    $('#lType', d).onclick = (e) => { const b = e.target.closest('button'); if (b) setType(b.dataset.t); };
+    setType(type);
+    async function submit() {
+      const n = { id: l.id || ('l' + Date.now().toString(36)), on: l.on !== false, type, name: $('#lName', d).value.trim(), url: $('#lUrl', d).value.trim(), server: $('#lSrv', d).value.trim(), user: $('#lUser', d).value.trim(), pass: $('#lPass', d).value, fmt: $('#lFmt', d).value, epgUser: $('#lEpg', d).value.trim() };
+      let fileText = null;
+      if (type === 'm3u' && !/^(https?|ftp):\/\//i.test(n.url)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
+      if (type === 'xt' && (!n.server || !n.user)) { toast(T('Podaj adres serwera, nazwę użytkownika i hasło.'), 3500); return; }
+      if (type === 'file') {
+        const f = $('#lFile', d).files[0];
+        if (f) fileText = await f.text(); else if (!(edit && l.type === 'file')) { toast(T('Wybierz plik listy.'), 3000); return; }
+      }
+      if (!n.name) n.name = type === 'xt' ? n.server.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : n.url.replace(/^https?:\/\//, '').replace(/[/?].*$/, '');
+      closeDialog();
+      if (fileText != null) await DB.put('file:' + n.id, fileText);
+      const old = listById(n.id);
+      if (old) Object.assign(old, n); else lists.push(n);
+      saveLists();
+      toast(T('Wczytuję listę „{n}”…', { n: n.name }), 0);
+      try {
+        await fetchList(listById(n.id));
+        const L = listById(n.id);
+        toast(T('Dodano: kanałów {c}', { c: L.count }) + (L.vod ? ', ' + T('filmów {v}', { v: L.vod }) : ''), 3500);
+      } catch (e) { const L = listById(n.id); L.err = String(e.message || e); saveLists(); toast(T('Nie udało się wczytać listy: {e}', { e: L.err }), 6000); }
+      rebuild(); renderPanel();
+      if (S.epgOnLists) updateEpg(true);
+    }
+  }
+
+  /* ====================== ustawienia (panel z prawej) ====================== */
+  let pStack = [];
+  const onoff = (b) => b ? T('Włączone') : T('Wyłączone');
+  function page(id) {
+    const P2 = PAGES[id]; return P2 ? P2() : null;
+  }
+  const opt = (key, label, options, sub, after) => ({ type: 'choice', key, label, options, sub, after });
+  const tog = (key, label, sub, after) => ({ type: 'toggle', key, label, sub, after });
+  const act = (label, fn, sub, cls) => ({ type: 'action', label, fn, sub, cls });
+  const head = (label) => ({ type: 'head', label });
+  const PAGES = {
+    root: () => ({ title: T('Ustawienia'), items: [
+      act(T('Ogólne'), () => openPage('general')),
+      act(T('Listy kanałów'), async () => { if (S.pinOn && S.pinLists && !(await askPin())) return; openPage('lists'); }),
+      act(T('Przewodnik TV'), async () => { if (S.pinOn && S.pinEpg && !(await askPin())) return; openPage('epg'); }),
+      act(T('Wygląd'), () => openPage('look')),
+      act(T('Odtwarzanie'), () => openPage('play')),
+      act(T('Pilot'), () => openPage('remote')),
+      act(T('Kontrola rodzicielska'), async () => { if (S.pin && !(await askPin(true))) return; openPage('parent'); }),
+      act(T('O aplikacji'), () => openPage('about')),
+    ] }),
+    general: () => ({ title: T('Ogólne'), items: [
+      android || desktop ? tog('autostart', T('Uruchom aplikację po starcie systemu'), android ? T('Może nie działać na wszystkich urządzeniach') : '', () => { if (A && A.setAutostart) A.setAutostart(S.autostart); if (D && D.setAutostart) D.setAutostart(S.autostart); }) : null,
+      tog('lastOnStart', T('Włącz ostatnio oglądany kanał po uruchomieniu aplikacji')),
+      android ? tog('confirmExit', T('Potwierdź wyjście ponownym naciśnięciem Wstecz')) : null,
+      { type: 'text', key: 'ua', label: 'User-Agent', ph: T('Nie ustawiono') },
+      { type: 'text', key: 'udpProxy', label: T('UDP proxy (adres:port)'), ph: T('Nie ustawiono') },
+      act(T('Zapisz dane'), exportData, T('Listy, ulubione i ustawienia do pliku')),
+      act(T('Wczytaj dane'), importData, T('Z pliku zapisanego wcześniej')),
+    ] }),
+    lists: () => ({ title: T('Listy kanałów'), items: [
+      ...sortedLists().map((l) => ({ type: 'list', l })),
+      act(T('Dodaj listę'), () => addListDialog(), '', 'accent'),
+      act(T('Aktualizuj wszystkie listy'), () => updateLists()),
+      tog('listsOnStart', T('Aktualizuj listy po uruchomieniu aplikacji'), T('Gdy minęła ponad doba od ostatniej aktualizacji')),
+      opt('listSort', T('Sortowanie list'), [['custom', T('Własna kolejność')], ['name', T('Według nazwy')]], null, () => rebuild()),
+    ] }),
+    list: (l) => ({ title: l.name, items: [
+      { type: 'toggleObj', obj: l, key: 'on', label: T('Włączona'), after: () => { saveLists(); rebuild(); } },
+      { type: 'info', label: listInfo(l) },
+      l.exp ? { type: 'info', label: T('Ważna do: {d}', { d: fmtDT.format(new Date(l.exp)) }) } : null,
+      l.err ? { type: 'info', label: T('Ostatni błąd: {e}', { e: l.err }), cls: 'bad' } : null,
+      act(T('Aktualizuj'), async () => { await updateLists([l]); renderPanel(); }),
+      act(T('Edytuj'), () => addListDialog(l)),
+      S.listSort === 'custom' ? act(T('Przesuń w górę'), () => moveList(l, -1)) : null,
+      S.listSort === 'custom' ? act(T('Przesuń w dół'), () => moveList(l, 1)) : null,
+      act(T('Usuń listę'), async () => {
+        if (!(await confirmDlg(T('Usunąć listę „{n}”?', { n: l.name }), T('Usuń')))) return;
+        lists = lists.filter((x) => x !== l); saveLists();
+        for (const c of listCh.get(l.id) || []) chans.delete(c.id);
+        listCh.delete(l.id); listGroups.delete(l.id);
+        DB.del('ch:' + l.id); DB.del('file:' + l.id);
+        pStack.pop(); rebuild(); renderPanel();
+      }, '', 'bad'),
+    ] }),
+    epg: () => {
+      const src = epgSources();
+      return { title: T('Przewodnik TV'), items: [
+        head(T('Źródła przewodnika TV')),
+        ...src.map((u) => ({ type: 'src', u })),
+        act(T('Dodaj źródło'), async () => { const u = await promptDlg(T('Adres przewodnika TV (XMLTV)'), '', { ph: 'http://…/epg.xml.gz' }); if (u && /^https?:\/\//i.test(u.trim())) { S.epgExtra.push(u.trim()); save(); renderPanel(); } }, '', 'accent'),
+        opt('epgPast', T('Liczba przechowywanych minionych dni'), [0, 1, 2, 3, 5, 7].map((n) => [n, String(n)])),
+        tog('epgDesc', T('Przechowuj opisy programów')),
+        head(T('Opcje aktualizacji')),
+        opt('epgEvery', T('Odstęp czasu między aktualizacjami, godziny'), [6, 12, 24, 48, 72].map((n) => [n, String(n)])),
+        tog('epgOnStart', T('Aktualizuj po uruchomieniu aplikacji')),
+        tog('epgOnLists', T('Aktualizuj po zmianach w listach')),
+        act(epgBusy ? T('Aktualizuję…') : T('Aktualizuj przewodnik TV'), () => updateEpg(false), '', epgBusy ? 'busy' : ''),
+        act(T('Wyczyść przewodnik TV'), async () => { epg = new Map(); epgNames = new Map(); keyCache.clear(); await DB.del('epg'); epgMeta = { at: 0, status: '', count: 0 }; store.set('epgMeta', epgMeta); renderRows(); showInfo(); renderPanel(); toast(T('Przewodnik TV wyczyszczony.')); }),
+        { type: 'info', label: T('Status ostatniej aktualizacji'), sub: epgMeta.at ? fmtDT.format(new Date(epgMeta.at)) + ' · ' + (epgMeta.status === 'ok' ? T('Programów: {n}, kanałów: {c}', { n: epgMeta.count, c: epgMeta.chans || 0 }) : epgMeta.status) : T('Jeszcze nie aktualizowano') },
+      ] };
+    },
+    look: () => ({ title: T('Wygląd'), items: [
+      { type: 'lang' },
+      { type: 'theme' },
+      opt('accent', T('Kolor akcentu'), [['blue', T('Niebieski')], ['orange', T('Pomarańczowy')], ['green', T('Zielony')], ['teal', T('Turkusowy')], ['purple', T('Fioletowy')], ['red', T('Czerwony')]], null, applyLook),
+      opt('font', T('Rozmiar czcionki'), [['s', T('Mała')], ['m', T('Średnia')], ['l', T('Duża')], ['xl', T('Bardzo duża')]], null, () => { applyLook(); renderRows(); }),
+      opt('alpha', T('Przezroczystość interfejsu, %'), [0, 10, 15, 25, 40, 60].map((n) => [n, String(n)]), null, applyLook),
+      head(T('Przewodnik TV')),
+      tog('showPreview', T('Pokaż podgląd wideo'), '', () => { applyLook(); P.place(); }),
+      tog('showNum', T('Pokaż numery kanałów'), '', renderRows),
+      tog('showLogo', T('Pokaż logo kanałów'), '', renderRows),
+      head(T('Grupy')),
+      tog('showAll', T('Pokaż grupę „Wszystkie kanały”'), '', rebuild),
+      tog('showCount', T('Pokaż liczbę kanałów w grupach'), '', renderGroups),
+      act(T('Ukryte grupy'), () => openPage('hidden'), hidden.size ? String(hidden.size) : T('Brak')),
+    ] }),
+    hidden: () => ({ title: T('Ukryte grupy'), items: hidden.size ? [...hidden].map((id) => act(id.slice(id.indexOf('|') + 1) || T('Bez grupy'), () => { hidden.delete(id); store.set('hidden', [...hidden]); rebuild(); renderPanel(); }, T('Wybierz, aby przywrócić'))) : [{ type: 'info', label: T('Brak ukrytych grup') }] }),
+    play: () => ({ title: T('Odtwarzanie'), items: [
+      opt('buffer', T('Rozmiar bufora'), [['s', T('Mały')], ['m', T('Średni')], ['l', T('Duży')]]),
+      opt('aspect', T('Proporcje obrazu'), [['fit', T('Dopasuj')], ['fill', T('Rozciągnij')], ['zoom', T('Powiększ')]], null, () => { P.place(); if (android && A.setOpts) A.setOpts(JSON.stringify(nativeOpts())); }),
+      android ? opt('decoder', T('Dekoder wideo'), [['hw', T('Sprzętowy')], ['sw', T('Programowy')]]) : null,
+      android ? tog('afr', T('Funkcja Auto frame rate (AFR)'), T('Dopasowanie odświeżania ekranu do filmu')) : null,
+      android ? tog('passthrough', T('Przekazywanie dźwięku'), T('Dolby / DTS do amplitunera')) : null,
+      android ? tog('tunnel', T('Odtwarzanie tunelowane')) : null,
+      android ? tog('external', T('Użyj zewnętrznego odtwarzacza')) : null,
+      tog('retry', T('Ponawiaj połączenie po błędzie')),
+      desktop ? { type: 'info', label: T('Na komputerze dźwięk AC3/E-AC3 (Dolby) może być niedostępny – to ograniczenie silnika przeglądarki.') } : null,
+    ] }),
+    remote: () => ({ title: T('Pilot'), items: [
+      head(T('Odtwarzacz')),
+      tog('rcChan', T('Góra/Dół zmienia kanał')),
+      tog('rcInvert', T('Odwróć kierunek przełączania kanałów')),
+      tog('rcList', T('OK pokazuje listę kanałów')),
+      head(T('Opcje przewijania w odtwarzaczu')),
+      tog('rcSeek', T('Użyj Lewo/Prawo do przewijania podczas oglądania materiału catch-up')),
+      { type: 'info', label: T('Kanał+/Kanał− i cyfry na pilocie działają zawsze. Przytrzymaj OK na kanale lub grupie, aby otworzyć menu.') },
+    ] }),
+    parent: () => ({ title: T('Kontrola rodzicielska'), items: [
+      { type: 'toggle', key: 'pinOn', label: onoff(S.pinOn), before: async () => S.pin || setPin() },
+      act(S.pin ? T('Zmień PIN') : T('Ustaw PIN'), async () => { await setPin(); renderPanel(); }),
+      opt('pinKeep', T('Nie wymagaj PINu po odblokowaniu'), [['always', T('Zawsze wymagaj')], ['session', T('Do zamknięcia aplikacji')]]),
+      head(T('Wymagaj PINu dla')),
+      tog('pinSettings', T('Ustawienia')),
+      tog('pinLists', T('Ustawienia → Listy kanałów')),
+      tog('pinEpg', T('Ustawienia → Przewodnik TV')),
+      { type: 'info', label: T('Zablokowane grupy: {n}', { n: locked.size }), sub: T('Grupę zablokujesz z jej menu (przytrzymaj OK lub kliknij prawym przyciskiem).') },
+    ] }),
+    about: () => ({ title: T('O aplikacji'), items: [
+      { type: 'info', label: NAME, sub: T('Wersja') + ' ' + VERSION },
+      { type: 'info', label: T('Autor'), sub: 'jkusa87-art' },
+      { type: 'info', label: T('Licencja'), sub: 'GNU GPL v3' },
+      android && A.deviceName ? { type: 'info', label: T('Nazwa urządzenia'), sub: A.deviceName() } : null,
+      act(T('Strona programu'), () => openUrl('https://jkusa87-art.github.io/'), 'jkusa87-art.github.io'),
+      act(T('Kod źródłowy'), () => openUrl('https://github.com/jkusa87-art/IPTV-by-Paker'), 'github.com/jkusa87-art/IPTV-by-Paker'),
+      { type: 'info', label: T('Bez konta, bez reklam śledzących i bez statystyk. Program nie zawiera żadnych kanałów – odtwarza listy, które dodasz.') },
+    ] }),
+  };
+  function listInfo(l) {
+    const p = [l.type === 'xt' ? 'Xtream Codes' : l.type === 'file' ? T('Plik M3U') : 'M3U'];
+    if (l.count != null) p.push(T('Kanałów: {n}', { n: l.count }));
+    if (l.vod) p.push(T('filmy: {n}', { n: l.vod }));
+    if (l.series) p.push(T('seriale: {n}', { n: l.series }));
+    if (l.at) p.push(fmtDT.format(new Date(l.at)));
+    return p.join(' · ');
+  }
+  function moveList(l, d) { const i = lists.indexOf(l), j = i + d; if (j < 0 || j >= lists.length) return; lists.splice(i, 1); lists.splice(j, 0, l); saveLists(); rebuild(); renderPanel(); }
+  function openUrl(u) { if (A && A.openUrl) A.openUrl(u); else if (D && D.openUrl) D.openUrl(u); else window.open(u, '_blank', 'noopener'); }
+  let pSel = 0;
+  async function openSettings() {
+    if (S.pinOn && S.pinSettings && !(await askPin())) return;
+    pStack = [['root']]; pSel = 0; $('#panel').hidden = false; zone = 'panel'; renderPanel();
+  }
+  function openPage(id, arg) { pStack.push([id, arg]); pSel = 0; renderPanel(); }
+  function closePanel() { $('#panel').hidden = true; pStack = []; zone = view === 'live' ? 'rows' : 'rail'; renderRows(); }
+  let pItems = [];
+  function renderPanel() {
+    if ($('#panel').hidden || !pStack.length) return;
+    const [id, arg] = pStack[pStack.length - 1];
+    let pg = null;
+    if (id === 'list') { const l = listById(arg); if (!l) { pStack.pop(); return renderPanel(); } pg = PAGES.list(l); }
+    else if (id === 'choice') pg = arg();
+    else pg = page(id);
+    $('#pTitle').textContent = pg.title;
+    pItems = pg.items.filter(Boolean);
+    const sel = (i) => (i === pSel ? ' sel' : '');
+    let h = '';
+    pItems.forEach((it, i) => {
+      const f = it.type !== 'head' && !(it.type === 'info' && !it.fn);
+      if (!f && pSel === i) pSel++;
+      if (it.type === 'head') h += `<div class="pi head">${esc(it.label)}</div>`;
+      else if (it.type === 'info') h += `<div class="pi info${it.cls ? ' ' + it.cls : ''}" data-i="${i}"><span>${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>`;
+      else if (it.type === 'toggle' || it.type === 'toggleObj') { const v = it.type === 'toggle' ? S[it.key] : it.obj[it.key] !== false; h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><i class="sw${v ? ' on' : ''}"></i></div>`; }
+      else if (it.type === 'choice') { const o = it.options.find((x) => String(x[0]) === String(S[it.key])); h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(o ? o[1] : S[it.key])}</small></span></div>`; }
+      else if (it.type === 'radio') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}</span>${it.on ? IC.check : ''}</div>`;
+      else if (it.type === 'text') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(S[it.key] || it.ph || '')}</small></span></div>`;
+      else if (it.type === 'list') { const l = it.l; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${l.on !== false ? ' on' : ''}">${l.on !== false ? IC.check : ''}</i><span>${esc(l.name)}<small>${esc(l.err ? T('Błąd: {e}', { e: l.err }) : listInfo(l))}</small></span></div>`; }
+      else if (it.type === 'src') { const off = S.epgOff.indexOf(it.u) >= 0; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${off ? '' : ' on'}">${off ? '' : IC.check}</i><span class="url">${esc(it.u)}${S.epgExtra.indexOf(it.u) >= 0 ? `<small>${T('Dodane ręcznie – przytrzymaj OK, aby usunąć')}</small>` : ''}</span></div>`; }
+      else if (it.type === 'lang') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Język')}<small>${esc(I.NAMES[LANG])}</small></span></div>`;
+      else if (it.type === 'theme') { const tp = window.PakerTheme ? window.PakerTheme.get() : 'system'; h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Motyw')}<small>${esc({ system: T('Jak w systemie'), light: T('Jasny'), dark: T('Ciemny') }[tp])}</small></span></div>`; }
+      else h += `<div class="pi f${it.cls ? ' ' + it.cls : ''}${sel(i)}" data-i="${i}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.cls === 'busy' ? '<i class="spin"></i>' : ''}</div>`;
+    });
+    $('#pBody').innerHTML = h;
+    const s = $('#pBody .sel'); if (s) s.scrollIntoView({ block: 'nearest' });
+  }
+  async function panelActivate(i, long) {
+    const it = pItems[i]; if (!it) return;
+    pSel = i;
+    if (it.type === 'toggle') {
+      if (it.before && !S[it.key]) { const ok = await it.before(); if (!ok) return renderPanel(); }
+      S[it.key] = !S[it.key]; save(); if (it.after) it.after(); renderPanel();
+    } else if (it.type === 'toggleObj') { it.obj[it.key] = it.obj[it.key] === false; if (it.after) it.after(); renderPanel(); }
+    else if (it.type === 'choice') {
+      openPage('choice', () => ({ title: it.label, items: it.options.map((o) => ({ type: 'radio', label: o[1], on: String(o[0]) === String(S[it.key]), fn: () => { S[it.key] = o[0]; save(); pStack.pop(); if (it.after) it.after(); renderPanel(); } })) }));
+      pSel = Math.max(0, it.options.findIndex((o) => String(o[0]) === String(S[it.key]))); renderPanel();
+    } else if (it.type === 'radio') it.fn();
+    else if (it.type === 'text') { const v = await promptDlg(it.label, S[it.key], { ph: it.ph }); if (v != null) { S[it.key] = v.trim(); save(); if (D && D.setUA && it.key === 'ua') D.setUA(S.ua); renderPanel(); } }
+    else if (it.type === 'list') { if (long) { it.l.on = it.l.on === false; saveLists(); rebuild(); renderPanel(); } else openPage('list', it.l.id); }
+    else if (it.type === 'src') {
+      if (long && S.epgExtra.indexOf(it.u) >= 0) { if (await confirmDlg(T('Usunąć to źródło?'), T('Usuń'))) { S.epgExtra = S.epgExtra.filter((x) => x !== it.u); save(); renderPanel(); } return; }
+      const k = S.epgOff.indexOf(it.u); if (k >= 0) S.epgOff.splice(k, 1); else S.epgOff.push(it.u); save(); renderPanel();
+    } else if (it.type === 'lang') {
+      openPage('choice', () => ({ title: T('Język'), items: Object.keys(I.NAMES).map((c) => ({ type: 'radio', label: I.NAMES[c], on: c === LANG, fn: () => setLang(c) })) }));
+      pSel = Object.keys(I.NAMES).indexOf(LANG); renderPanel();
+    } else if (it.type === 'theme') {
+      const cur = window.PakerTheme ? window.PakerTheme.get() : 'system';
+      const o = [['system', T('Jak w systemie')], ['light', T('Jasny')], ['dark', T('Ciemny')]];
+      openPage('choice', () => ({ title: T('Motyw'), items: o.map(([k, t]) => ({ type: 'radio', label: t, on: k === (window.PakerTheme ? window.PakerTheme.get() : cur), fn: () => { if (window.PakerTheme) window.PakerTheme.set(k); pStack.pop(); renderPanel(); } })) }));
+      pSel = o.findIndex((x) => x[0] === cur); renderPanel();
+    } else if (it.fn) it.fn();
+  }
+  $('#pBody').addEventListener('click', (e) => { const r = e.target.closest('.pi.f'); if (r) panelActivate(+r.dataset.i); });
+  $('#pBody').addEventListener('contextmenu', (e) => { const r = e.target.closest('.pi.f'); if (r) { e.preventDefault(); panelActivate(+r.dataset.i, true); } });
+  function panelBack() { pStack.pop(); pSel = 0; if (!pStack.length) closePanel(); else renderPanel(); }
+  function setLang(c) { store.set('lang', c); try { localStorage.setItem('paker-lang', c); } catch (e) { /* ignoruj */ } location.reload(); }
+  $('#lang').onchange = (e) => setLang(e.target.value);
+
+  /* ---------- kopia danych ---------- */
+  async function exportData() {
+    const files = {};
+    for (const l of lists) if (l.type === 'file') { try { files[l.id] = await DB.get('file:' + l.id); } catch (e) { /* brak */ } }
+    const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
+    const name = 'IPTV-by-Paker-' + new Date().toISOString().slice(0, 10) + '.json';
+    if (A && A.saveText) { A.saveText(name, data); return; }
+    if (D && D.saveText) { if (await D.saveText(name, data)) toast(T('Zapisano.')); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; a.click();
+  }
+  function importData() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      try {
+        const d = JSON.parse(await f.text());
+        if (d.app !== 'iptv-by-paker') throw new Error(T('To nie jest plik z kopią danych IPTV by Paker.'));
+        if (!(await confirmDlg(T('Wczytać dane z pliku? Obecne listy i ustawienia zostaną zastąpione.'), T('Wczytaj')))) return;
+        store.set('settings', Object.assign({}, S, d.settings || {}));
+        store.set('lists', d.lists || []); store.set('favs', d.favs || []); store.set('locked', d.locked || []); store.set('hidden', d.hidden || []);
+        for (const k in d.files || {}) await DB.put('file:' + k, d.files[k]);
+        if (d.theme && window.PakerTheme) window.PakerTheme.set(d.theme);
+        store.set('needUpdate', true);
+        location.reload();
+      } catch (e) { toast(T('Nie udało się wczytać pliku: {e}', { e: e.message || e }), 5000); }
+    };
+    inp.click();
+  }
+
+  /* ====================== szukaj ====================== */
+  function searchDialog() {
+    const d = dialog(`<h2>${T('Szukaj')}</h2><input id="sIn" placeholder="${T('Nazwa kanału lub programu')}" autocomplete="off" autofocus><div id="sRes" class="mlist sres"></div>`, {});
+    let tm = 0, res = [];
+    const run = () => {
+      const q = C.fold($('#sIn', d).value.trim());
+      if (q.length < 2) { $('#sRes', d).innerHTML = ''; res = []; return; }
+      res = [];
+      for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) { if (res.length >= 150) break; if (C.fold(c.name).indexOf(q) >= 0) res.push([c, null]); }
+      const now = Date.now(); let n = 0;
+      outer: for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) {
+        for (const p of progs(c)) { if (p[1] < now - 86400000) continue; if (C.fold(p[2]).indexOf(q) >= 0) { res.push([c, p]); if (++n >= 100) break outer; break; } }
+      }
+      $('#sRes', d).innerHTML = res.length ? res.map(([c, p], i) => `<button class="mi sr" data-a="r${i}">${logoTag(c, 'cl')}<span><b>${esc(p ? p[2] : c.name)}</b>${p ? `<small>${esc(c.name)} · ${fmtD.format(new Date(p[0]))}, ${hm(p[0])}</small>` : ''}</span></button>`).join('') : `<p class="muted">${T('Nic nie znaleziono.')}</p>`;
+    };
+    $('#sIn', d).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 250); });
+    $('#sRes', d).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      const [c, p] = res[+b.dataset.a.slice(1)]; closeDialog();
+      setView('live');
+      const g = groups.find((x) => !x.head && !x.special && x.chans.indexOf(c) >= 0) || groups.find((x) => x.id === '@all');
+      if (g) selectGroup(g.id); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows';
+      if (p) { tStart = Math.floor(p[0] / 1800000) * 1800000; renderTicks(); cellT = p[0]; zone = 'cells'; scrollToRow(); showInfo(); cellAction(c, p); }
+      else { play(c); scrollToRow(); showInfo(); }
+    });
+  }
+
+  /* ====================== nawigacja ====================== */
+  function setView(v) {
+    view = v;
+    $$('#rail .ri').forEach((b) => b.classList.toggle('cur', b.dataset.nav === v));
+    if (v === 'fav') { const g = groups.find((x) => x.id === '@fav'); if (g) selectGroup('@fav'); view = 'live'; v = 'fav'; $$('#rail .ri').forEach((b) => b.classList.toggle('cur', b.dataset.nav === 'fav')); }
+    renderEmpty();
+    if (v === 'fav' && !groupChans.length) { view = 'fav'; renderEmpty(); view = 'live'; }
+  }
+  $('#rail').onclick = (e) => { const b = e.target.closest('.ri'); if (b) railGo(b.dataset.nav); };
+  function railGo(k) {
+    if (k === 'settings') return openSettings();
+    if (k === 'search') return searchDialog();
+    setView(k);
+    if (k === 'live' || k === 'fav') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); }
+  }
+  function focusZone(z, i) { zone = z; zoneIdx = i == null ? zoneIdx : i; paintFocus(); }
+  function paintFocus() {
+    $$('#rail .ri').forEach((b, i) => b.classList.toggle('sel', zone === 'rail' && i === zoneIdx));
+    $$('#glist .gi').forEach((li) => li.classList.toggle('sel', zone === 'groups' && +li.dataset.i === zoneIdx));
+    $$('#recent .rc').forEach((li, i) => li.classList.toggle('sel', zone === 'recent' && i === zoneIdx));
+    $('#recentMore').classList.toggle('sel', zone === 'recentMore');
+    const s = zone === 'groups' ? $('#glist .gi.sel') : zone === 'rail' ? $('#rail .ri.sel') : zone === 'recent' ? $('#recent .rc.sel') : null;
+    if (s) s.scrollIntoView({ block: 'nearest' });
+    renderRows(); showInfo();
+  }
+  const navGroups = () => groups.map((g, i) => (g.head ? -1 : i)).filter((i) => i >= 0);
+  function stepGroup(d) {
+    const ids = navGroups(); let k = ids.indexOf(zoneIdx);
+    if (k < 0) k = 0; else k += d;
+    if (k < 0) { if (!$('#recentBox').hidden) { zone = 'recent'; zoneIdx = $$('#recent .rc').length - 1; if (!$('#recentMore').hidden) zone = 'recentMore'; } return paintFocus(); }
+    zoneIdx = ids[Math.min(ids.length - 1, k)]; paintFocus();
+  }
+
+  let lastBack = 0, longOk = false;
+  function key(k, e) {
+    // zwraca true, gdy klawisz obsłużono
+    if (!$('#splash').hidden) return splashKey(k);
+    if (!$('#dlg').hidden) {
+      if (k === 'back') { closeDialog(); return true; }
+      if (k === 'up' || k === 'down') {
+        const f = $$('#dlg button:not([hidden]), #dlg input, #dlg select').filter((x) => x.offsetParent);
+        let i = f.indexOf(document.activeElement);
+        if (document.activeElement && document.activeElement.tagName === 'SELECT' && !isTv) return false;
+        i = Math.max(0, Math.min(f.length - 1, i + (k === 'down' ? 1 : -1)));
+        if (f[i]) f[i].focus(); return true;
+      }
+      if ((k === 'left' || k === 'right') && document.activeElement && document.activeElement.tagName === 'BUTTON') {
+        const f = $$('#dlg button').filter((x) => x.offsetParent);
+        const i = f.indexOf(document.activeElement); const j = Math.max(0, Math.min(f.length - 1, i + (k === 'right' ? 1 : -1))); if (f[j]) f[j].focus(); return true;
+      }
+      return false;
+    }
+    if (fs) return fsKey(k);
+    if (zone === 'panel' && !$('#panel').hidden) {
+      const f = pItems.map((it, i) => (it.type === 'head' || (it.type === 'info' && !it.fn) ? -1 : i)).filter((i) => i >= 0);
+      let j = f.indexOf(pSel);
+      if (k === 'up') { pSel = f[Math.max(0, j - 1)]; renderPanel(); return true; }
+      if (k === 'down') { pSel = f[Math.min(f.length - 1, j + 1)]; renderPanel(); return true; }
+      if (k === 'ok') { panelActivate(pSel); return true; }
+      if (k === 'long') { panelActivate(pSel, true); return true; }
+      if (k === 'back' || k === 'left') { panelBack(); return true; }
+      return true;
+    }
+    if (k === 'back') {
+      if (zone === 'cells') { zone = 'rows'; renderRows(); showInfo(); return true; }
+      if (zone !== 'rail') { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex((b) => b.classList.contains('cur'))); paintFocus(); return true; }
+      if (android) {
+        if (S.confirmExit && Date.now() - lastBack > 2500) { lastBack = Date.now(); toast(T('Naciśnij Wstecz ponownie, aby wyjść.'), 2500); return true; }
+        A.exit(); return true;
+      }
+      return true;
+    }
+    if (k === 'menu' || k === 'long') {
+      if (zone === 'rows' || zone === 'cells') { chanMenu(groupChans[selRow]); return true; }
+      if (zone === 'groups') { groupMenu(groups[zoneIdx]); return true; }
+      return true;
+    }
+    if (k === 'chup' || k === 'chdown') { if (P.cur) { zap(k === 'chup' ? -1 : 1); goFull(); } return true; }
+    if (zone === 'rail') {
+      const n = $$('#rail .ri').length;
+      if (k === 'up') { zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
+      if (k === 'down') { zoneIdx = Math.min(n - 1, zoneIdx + 1); paintFocus(); return true; }
+      if (k === 'ok') { railGo($$('#rail .ri')[zoneIdx].dataset.nav); paintFocus(); return true; }
+      if (k === 'right') { if (view === 'live' && !$('#gcol').hidden) { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } else if (!$('#empty').hidden) { const b = $('#empty button'); if (b) b.focus(); } return true; }
+      return true;
+    }
+    if (zone === 'recent' || zone === 'recentMore') {
+      const n = $$('#recent .rc').length;
+      if (k === 'up') { if (zone === 'recentMore') { zone = 'recent'; zoneIdx = n - 1; } else zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
+      if (k === 'down') { if (zone === 'recent' && zoneIdx < n - 1) zoneIdx++; else if (zone === 'recent' && !$('#recentMore').hidden) zone = 'recentMore'; else { zone = 'groups'; zoneIdx = navGroups()[0]; } paintFocus(); return true; }
+      if (k === 'ok') { if (zone === 'recentMore') { $('#recentMore').click(); paintFocus(); } else { const li = $$('#recent .rc')[zoneIdx]; if (li) li.click(); } return true; }
+      if (k === 'left') { zone = 'rail'; zoneIdx = 1; paintFocus(); return true; }
+      if (k === 'right') { zone = 'rows'; paintFocus(); return true; }
+      return true;
+    }
+    if (zone === 'groups') {
+      if (k === 'up') { stepGroup(-1); return true; }
+      if (k === 'down') { stepGroup(1); return true; }
+      if (k === 'ok' || k === 'right') { const g = groups[zoneIdx]; openGroup(g, () => { zone = 'rows'; selRow = 0; renderRows(); showInfo(); }); return true; }
+      if (k === 'left') { zone = 'rail'; zoneIdx = 1; paintFocus(); return true; }
+      return true;
+    }
+    if (zone === 'rows' || zone === 'cells') {
+      if (!groupChans.length) { if (k === 'left') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } return true; }
+      if (k === 'up' || k === 'down' || k === 'pgup' || k === 'pgdn') {
+        const d = { up: -1, down: 1, pgup: -8, pgdn: 8 }[k];
+        selRow = Math.max(0, Math.min(groupChans.length - 1, selRow + d)); scrollToRow(); showInfo(); return true;
+      }
+      if (zone === 'rows') {
+        if (k === 'left') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); return true; }
+        if (k === 'right') { zone = 'cells'; cellT = Math.max(Date.now(), tStart); renderRows(); showInfo(); return true; }
+        if (k === 'ok') { const c = groupChans[selRow]; if (P.cur && P.cur.ch.id === c.id && !P.cur.arch) goFull(); else play(c); return true; }
+      } else {
+        const c = groupChans[selRow]; const hit = progAt(c, cellT);
+        if (k === 'left' || k === 'right') {
+          const a = hit.a;
+          if (!a.length) { cellT += (k === 'right' ? 1 : -1) * 1800000; }
+          else if (k === 'right') { const nx = hit.p ? a[hit.i + 1] : a[hit.i]; cellT = nx ? nx[0] : cellT + 1800000; }
+          else { const pv = hit.p ? a[hit.i - 1] : a[hit.i - 1]; if (pv) cellT = Math.max(pv[0], cellT - 6 * 3600000); else { zone = 'rows'; } }
+          if (cellT < tStart) { tStart = Math.floor(cellT / 1800000) * 1800000; renderTicks(); }
+          if (cellT >= tStart + SPAN) { tStart = Math.floor(cellT / 1800000) * 1800000 - 1800000; renderTicks(); }
+          if (zone === 'cells' && hit.p && k === 'left' && cellT < tStart) zone = 'rows';
+          renderRows(); showInfo(); return true;
+        }
+        if (k === 'ok') { if (hit.p) cellAction(c, hit.p); else play(c); return true; }
+      }
+      return true;
+    }
+    return false;
+  }
+  function fsKey(k) {
+    const L = $('#fsList');
+    if (!L.hidden) {
+      if (k === 'up' || k === 'down') { fsSel = Math.max(0, Math.min(groupChans.length - 1, fsSel + (k === 'up' ? -1 : 1))); fsListRender(); return true; }
+      if (k === 'ok') { play(groupChans[fsSel]); selRow = fsSel; fsListRender(); return true; }
+      if (k === 'back' || k === 'left' || k === 'right') { L.hidden = true; return true; }
+      return true;
+    }
+    if (k === 'back') { if (!$('#osd').hidden) { $('#osd').hidden = true; return true; } exitFull(); return true; }
+    if (k === 'up' || k === 'down') { if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
+    if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
+    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else osdShow(); return true; }
+    if (k === 'ok') { if (S.rcList && groupChans.length) fsListShow(); else osdShow(); return true; }
+    if (k === 'info' || k === 'menu' || k === 'long') { osdShow(8000); return true; }
+    if (k === 'pause') { P.pause(); osdShow(); return true; }
+    return true;
+  }
+  /* wpisywanie numeru kanału cyframi */
+  let digits = '', digT = 0;
+  function digit(n) {
+    digits += n; clearTimeout(digT);
+    toast(digits, 0);
+    digT = setTimeout(() => {
+      const num = +digits; digits = ''; toast('', 1);
+      const all = groups.find((g) => g.id === '@all') ? groups.find((g) => g.id === '@all').chans : [...chans.values()];
+      let c = all.find((x) => x.chno === num) || groupChans[num - 1];
+      if (c) { if (groupChans.indexOf(c) < 0) { const g = groups.find((x) => !x.head && !x.special && x.chans.indexOf(c) >= 0); if (g) selectGroup(g.id); } selRow = groupChans.indexOf(c); play(c); if (fs) osdShow(); else scrollToRow(); }
+    }, 1500);
+  }
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', BrowserBack: 'back', Backspace: 'back', PageUp: 'pgup', PageDown: 'pgdn', ContextMenu: 'menu', MediaPlayPause: 'pause', ChannelUp: 'chup', ChannelDown: 'chdown', F11: 'f11', Info: 'info' };
+  let okDown = 0;
+  document.addEventListener('keydown', (e) => {
+    const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (t.tagName === 'SELECT' && !isTv));
+    let k = KEYS[e.key];
+    if (typing && k !== 'back' && !(k === 'up' || k === 'down')) return;
+    if (typing && k === 'back' && e.key === 'Backspace') return;
+    if (!$('#dlg').hidden && k === 'ok' && t && t.tagName === 'BUTTON') return; // przycisk w oknie sam obsłuży Enter
+    if (/^[0-9]$/.test(e.key) && !typing && $('#dlg').hidden) { digit(e.key); e.preventDefault(); return; }
+    if (k === 'f11') { if (fs) exitFull(); else goFull(); e.preventDefault(); return; }
+    if (!k) return;
+    if (k === 'ok') { if (e.repeat) { if (!longOk) { longOk = true; key('long', e); } e.preventDefault(); return; } okDown = Date.now(); longOk = false; e.preventDefault(); return; }
+    if (key(k, e)) e.preventDefault();
+  });
+  document.addEventListener('keyup', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && okDown) {
+      const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+      const wasLong = longOk; okDown = 0; longOk = false;
+      if (typing || wasLong) return;
+      if (!$('#dlg').hidden && t && t.tagName === 'BUTTON') return;
+      if (t && t.tagName === 'BUTTON' && t.closest('#empty')) { t.click(); return; }
+      key('ok', e); e.preventDefault();
+    }
+  });
+  // klawisze przekazane z Androida (Wstecz, Kanał+/-, Menu, Info, Pauza)
+  window.IPTV.key = (k) => { if (k === 'back') { key('back'); return 'ok'; } key(k); return 'ok'; };
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest('#rail')) zone = 'rail';
+    else if (e.target.closest('#gcol')) zone = 'groups';
+    else if (e.target.closest('#rows')) zone = 'rows';
+    else if (e.target.closest('#panel')) zone = 'panel';
+  });
+  $('#hlogo').onclick = () => { if (!$('#panel').hidden) closePanel(); };
+  document.addEventListener('click', (e) => { if (!$('#panel').hidden && !e.target.closest('#panel') && !e.target.closest('#dlg') && !e.target.closest('#rail')) closePanel(); }, true);
+
+  /* ====================== pierwsze uruchomienie (Android) ====================== */
+  let splashSel = 0;
+  function splash() {
+    const s = $('#splash'); s.hidden = false;
+    s.innerHTML = `<img class="anim big" src="icon-anim.webp" alt=""><h1>${esc(NAME)}</h1>`;
+    setTimeout(() => {
+      const codes = Object.keys(I.NAMES); splashSel = codes.indexOf(LANG);
+      s.innerHTML = `<img class="anim" src="icon-anim.webp" alt=""><h2>${T('Wybierz język')}</h2><div class="langs">${codes.map((c, i) => `<button class="lb${i === splashSel ? ' sel' : ''}" data-c="${c}">${I.NAMES[c]}</button>`).join('')}</div>`;
+      s.onclick = (e) => { const b = e.target.closest('.lb'); if (b) finishSplash(b.dataset.c); };
+    }, 1600);
+  }
+  function splashKey(k) {
+    const b = $$('#splash .lb'); if (!b.length) return true;
+    const cols = isTv ? 4 : 2;
+    if (k === 'left') splashSel--; else if (k === 'right') splashSel++; else if (k === 'up') splashSel -= cols; else if (k === 'down') splashSel += cols;
+    else if (k === 'ok') { finishSplash(b[splashSel].dataset.c); return true; }
+    splashSel = Math.max(0, Math.min(b.length - 1, splashSel));
+    b.forEach((x, i) => x.classList.toggle('sel', i === splashSel)); b[splashSel].scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  function finishSplash(c) { store.set('welcomed', true); if (c !== LANG) setLang(c); else { $('#splash').hidden = true; } }
+
+  /* ====================== start ====================== */
+  (async function start() {
+    if (android && !store.get('welcomed', false)) splash();
+    if (D && D.setUA) D.setUA(S.ua);
+    setView('live');
+    await loadStored();
+    rebuild();
+    zone = chans.size ? 'rows' : 'rail'; zoneIdx = 1; paintFocus();
+    if (S.lastOnStart) { const c = chans.get(store.get('last', '')); if (c) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
+    const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000));
+    if (store.get('needUpdate', false) || (S.listsOnStart && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
+    if (S.epgOnStart || Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true);
+    setInterval(() => { if (Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true); }, 3600000);
+  })();
+})();

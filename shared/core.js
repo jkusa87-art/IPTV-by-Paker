@@ -1,0 +1,196 @@
+/* IPTV by Paker – rdzeń bez interfejsu: listy M3U, Xtream Codes, przewodnik XMLTV, catch-up.
+   GPL-3.0, (C) 2026 jkusa87-art. Działa w przeglądarce i w Node (testy). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PakerIPTV = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ---------- pomocnicze ---------- */
+  function hash(s) { // FNV-1a 32 bit, krótki stały identyfikator
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36);
+  }
+  const VOD_RE = /\/(movie|movies|series|vod)\/|\.(mp4|mkv|avi|mov|wmv|m4v)(\?|$)/i;
+  function attrs(s) {
+    const o = {}; const re = /([\w-]+)\s*=\s*"([^"]*)"|([\w-]+)\s*=\s*'([^']*)'|([\w-]+)\s*=\s*([^\s"',]+)/g; let m;
+    while ((m = re.exec(s))) o[(m[1] || m[3] || m[5]).toLowerCase()] = m[2] != null ? m[2] : m[4] != null ? m[4] : m[6];
+    return o;
+  }
+  function splitExtinf(line) { // przecinek poza cudzysłowem oddziela atrybuty od nazwy
+    let q = null;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === ',') return [line.slice(0, i), line.slice(i + 1)];
+    }
+    return [line, ''];
+  }
+  function normUrl(u) { u = String(u || '').trim(); if (u && !/^[a-z][\w+.-]*:\/\//i.test(u)) u = 'http://' + u; return u.replace(/\/+$/, ''); }
+
+  /* ---------- M3U ---------- */
+  function parseM3U(text, listId) {
+    const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
+    const out = { channels: [], vod: 0, epg: [], groups: [] };
+    const gset = new Set();
+    let cur = null, grp = '', opts = {}, n = 0;
+    for (let raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (/^#EXTM3U/i.test(line)) {
+        const a = attrs(line);
+        for (const k of ['url-tvg', 'x-tvg-url', 'tvg-url']) if (a[k]) a[k].split(',').forEach((u) => { u = u.trim(); if (u && out.epg.indexOf(u) < 0) out.epg.push(u); });
+        if (a.catchup) out.catchup = a.catchup;
+        continue;
+      }
+      if (/^#EXTINF/i.test(line)) {
+        const [a, name] = splitExtinf(line.replace(/^#EXTINF:\s*/i, ''));
+        const at = attrs(a);
+        cur = { name: (name || at['tvg-name'] || '').trim(), tvgId: at['tvg-id'] || '', tvgName: at['tvg-name'] || '', logo: at['tvg-logo'] || at.logo || '',
+          group: at['group-title'] || '', chno: at['tvg-chno'] || at['channel-number'] || '', catchup: at.catchup || at['catchup-type'] || '',
+          catchupDays: +(at['catchup-days'] || at.timeshift || 0) || 0, catchupSrc: at['catchup-source'] || '', shift: +(at['tvg-shift'] || 0) || 0 };
+        if (/^(1|true)$/i.test(at['tvg-rec'] || '') && !cur.catchup) { cur.catchup = 'default'; cur.catchupDays = cur.catchupDays || +at['tvg-rec'] || 1; }
+        continue;
+      }
+      if (/^#EXTGRP:/i.test(line)) { grp = line.slice(8).trim(); continue; }
+      if (/^#EXTVLCOPT:/i.test(line)) { const m = /http-user-agent=(.*)$/i.exec(line); if (m) opts.ua = m[1].trim(); const r = /http-referrer=(.*)$/i.exec(line); if (r) opts.ref = r[1].trim(); continue; }
+      if (line[0] === '#') continue;
+      // adres strumienia
+      const c = cur || { name: line, tvgId: '', tvgName: '', logo: '', group: '', chno: '', catchup: '', catchupDays: 0, catchupSrc: '', shift: 0 };
+      if (!c.group) c.group = grp;
+      let url = line, ua = opts.ua || '';
+      const pipe = url.indexOf('|'); // kodi: url|User-Agent=...
+      if (pipe > 0) { const q = url.slice(pipe + 1); url = url.slice(0, pipe); const m = /User-Agent=([^&]+)/i.exec(q); if (m) ua = decodeURIComponent(m[1]); }
+      if (VOD_RE.test(url)) { out.vod++; cur = null; grp = ''; opts = {}; continue; }
+      n++;
+      const ch = { id: listId + ':' + hash(url), list: listId, n, name: c.name || ('#' + n), url, group: c.group || '', logo: c.logo, tvg: c.tvgId || c.tvgName || '', tvgName: c.tvgName || c.name, chno: +c.chno || 0 };
+      if (ua) ch.ua = ua;
+      if (c.catchup || out.catchup) { ch.cu = c.catchup || out.catchup; ch.cud = c.catchupDays || 1; if (c.catchupSrc) ch.cus = c.catchupSrc; }
+      if (c.shift) ch.shift = c.shift;
+      out.channels.push(ch);
+      if (ch.group && !gset.has(ch.group)) { gset.add(ch.group); out.groups.push(ch.group); }
+      cur = null; grp = ''; opts = {};
+    }
+    return out;
+  }
+
+  /* ---------- Xtream Codes ---------- */
+  function xtApi(l, action, extra) {
+    return normUrl(l.server) + '/player_api.php?username=' + encodeURIComponent(l.user) + '&password=' + encodeURIComponent(l.pass) + (action ? '&action=' + action : '') + (extra || '');
+  }
+  function xtEpgUrl(l) { return normUrl(l.server) + '/xmltv.php?username=' + encodeURIComponent(l.user) + '&password=' + encodeURIComponent(l.pass); }
+  function xtBuild(l, info, cats, streams) {
+    const base = (info && info.server_info && info.server_info.url) ? null : null; // adres zostaje taki, jaki podał użytkownik
+    void base;
+    const srv = normUrl(l.server);
+    const cmap = {}; const groups = [];
+    for (const c of cats || []) { cmap[c.category_id] = c.category_name; groups.push(c.category_name); }
+    const ext = l.fmt === 'hls' ? 'm3u8' : 'ts';
+    const out = { channels: [], vod: 0, epg: [xtEpgUrl(l)], groups };
+    let n = 0;
+    for (const s of streams || []) {
+      n++;
+      const url = srv + '/live/' + encodeURIComponent(l.user) + '/' + encodeURIComponent(l.pass) + '/' + s.stream_id + '.' + ext;
+      const ch = { id: l.id + ':' + s.stream_id, list: l.id, n, name: String(s.name || '').trim() || ('#' + n), url, group: cmap[s.category_id] || '', logo: s.stream_icon || '',
+        tvg: s.epg_channel_id || '', tvgName: s.name || '', chno: +s.num || 0, sid: s.stream_id };
+      if (+s.tv_archive) { ch.cu = 'xc'; ch.cud = +s.tv_archive_duration || 1; }
+      out.channels.push(ch);
+    }
+    return out;
+  }
+
+  /* ---------- catch-up (archiwum) ---------- */
+  const pad = (x) => String(x).padStart(2, '0');
+  function catchupUrl(ch, start, stop, list) {
+    // start/stop w ms (UTC). Zwraca adres archiwum albo '' gdy kanał go nie ma.
+    if (!ch.cu) return '';
+    const dur = Math.max(1, Math.round((stop - start) / 60000));
+    const d = new Date(start);
+    if (ch.cu === 'xc' && list) {
+      const loc = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ':' + pad(d.getHours()) + '-' + pad(d.getMinutes());
+      return normUrl(list.server) + '/timeshift/' + encodeURIComponent(list.user) + '/' + encodeURIComponent(list.pass) + '/' + dur + '/' + loc + '/' + ch.sid + '.ts';
+    }
+    const s = Math.floor(start / 1000), e = Math.floor(stop / 1000), now = Math.floor(Date.now() / 1000);
+    const vars = { utc: s, start: s, end: e, utcend: e, lutc: now, now, timestamp: now, duration: dur * 60, offset: now - s,
+      Y: d.getUTCFullYear(), m: pad(d.getUTCMonth() + 1), d: pad(d.getUTCDate()), H: pad(d.getUTCHours()), M: pad(d.getUTCMinutes()), S: pad(d.getUTCSeconds()) };
+    const fill = (tpl) => tpl.replace(/\$\{(\w+)\}|\{(\w+)(?::[^}]*)?\}/g, (m, a, b) => { const k = a || b; return k in vars ? String(vars[k]) : m; });
+    if (ch.cus) {
+      const src = fill(ch.cus);
+      return /^[a-z]+:\/\//i.test(src) ? src : ch.url + src;
+    }
+    if (ch.cu === 'append') return ch.url + (ch.url.indexOf('?') >= 0 ? '&' : '?') + 'utc=' + s + '&lutc=' + now;
+    if (ch.cu === 'shift' || ch.cu === 'default' || ch.cu === 'timeshift') return ch.url + (ch.url.indexOf('?') >= 0 ? '&' : '?') + 'utc=' + s + '&lutc=' + now;
+    if (ch.cu === 'flussonic' || ch.cu === 'fs') {
+      return ch.url.replace(/\/(index|video|mono)(-[^/]*)?\.(m3u8|ts)(\?.*)?$/i, (m, kind, x, ext, q) => '/' + (kind === 'index' ? 'index' : kind) + '-' + s + '-' + (dur * 60) + '.' + ext + (q || ''))
+        .replace(/\/mpegts(\?.*)?$/i, (m, q) => '/timeshift_abs-' + s + '.ts' + (q || ''));
+    }
+    return '';
+  }
+
+  /* ---------- XMLTV (strumieniowo, bez DOM) ---------- */
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  function unesc(s) {
+    return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e] != null ? ENT[e] : m));
+  }
+  function xmltvTime(s) {
+    const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*([+-]\d{4}|Z)?/.exec(String(s || '').trim());
+    if (!m) return 0;
+    let t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    if (m[7] && m[7] !== 'Z') { const sg = m[7][0] === '-' ? -1 : 1; t -= sg * ((+m[7].slice(1, 3)) * 60 + (+m[7].slice(3, 5))) * 60000; }
+    return t;
+  }
+  function tag(body, name) {
+    const re = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'); const m = re.exec(body);
+    return m ? unesc(m[1]).trim() : '';
+  }
+  /* Parser przyrostowy: push(tekst) wiele razy, potem end(). Woła onChannel({id,names,icon}) i onProg(id,[start,stop,tytuł,opis]). */
+  function XmlTv(onChannel, onProg, opt) {
+    opt = opt || {};
+    let buf = '';
+    const from = opt.from || 0, to = opt.to || Infinity, want = opt.want || null, desc = opt.desc !== false;
+    function scan(final) {
+      let i = 0;
+      for (;;) {
+        const a = buf.indexOf('<', i);
+        if (a < 0) { buf = ''; return; }
+        if (buf.startsWith('<programme', a)) {
+          const e = buf.indexOf('</programme>', a);
+          if (e < 0) { buf = buf.slice(a); return; }
+          const block = buf.slice(a, e);
+          i = e + 12;
+          const head = block.slice(0, block.indexOf('>') + 1);
+          const at = attrs(head);
+          const ch = at.channel;
+          if (!ch || (want && !want.has(ch))) continue;
+          const st = xmltvTime(at.start), sp = xmltvTime(at.stop) || st + 3600000;
+          if (sp < from || st > to) continue;
+          onProg(ch, [st, sp, tag(block, 'title'), desc ? tag(block, 'desc').slice(0, 600) : '']);
+        } else if (buf.startsWith('<channel', a) && /^<channel[\s>]/.test(buf.slice(a, a + 9))) {
+          const e = buf.indexOf('</channel>', a);
+          if (e < 0) { buf = buf.slice(a); return; }
+          const block = buf.slice(a, e);
+          i = e + 10;
+          const at = attrs(block.slice(0, block.indexOf('>') + 1));
+          const names = []; const re = /<display-name[^>]*>([\s\S]*?)<\/display-name>/gi; let m;
+          while ((m = re.exec(block))) names.push(unesc(m[1]).trim());
+          const ic = /<icon[^>]*src="([^"]*)"/i.exec(block);
+          if (at.id) onChannel({ id: at.id, names, icon: ic ? unesc(ic[1]) : '' });
+        } else {
+          const e = buf.indexOf('>', a);
+          if (e < 0) { buf = buf.slice(a); return; }
+          i = e + 1;
+        }
+        if (final && i >= buf.length) { buf = ''; return; }
+      }
+    }
+    return { push(t) { buf += t; scan(false); }, end() { scan(true); buf = ''; } };
+  }
+
+  /* dopasowanie kanału do przewodnika: tvg-id, potem nazwa */
+  const normName = (s) => String(s || '').toLowerCase().replace(/^\s*(\|[^|]*\||[a-z]{2,3}\s*[|:-])\s*/i, '').replace(/\b(fhd|uhd|hd|sd|4k|hevc|h265|raw|backup|\+1)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+
+  /* szukanie: bez wielkości liter i polskich znaków */
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+
+  return { hash, attrs, parseM3U, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, fold, VOD_RE };
+});

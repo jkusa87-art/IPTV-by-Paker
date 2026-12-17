@@ -1,0 +1,68 @@
+/* IPTV by Paker — komputer (Electron).
+   Okno pokazuje wspólny interfejs (app/). Proces główny: nagłówki CORS dla list, przewodnika i strumieni
+   (serwery IPTV ich nie wysyłają), własny User-Agent, pełny ekran, zapis kopii danych i autostart. */
+const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+let win = null, ua = '';
+const OK_URL = /^(https?:|mailto:)/i;
+function appTitle() {
+  try { const I = require(path.join(__dirname, 'app', 'i18n.js')); return I.APP_NAMES[I.pick('', [app.getLocale()])]; }
+  catch { return 'IPTV by Paker'; }
+}
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 780, minWidth: 720, minHeight: 480, backgroundColor: '#0d1526',
+    title: appTitle(), icon: path.join(__dirname, 'icon.png'), show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
+  });
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (OK_URL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (OK_URL.test(url)) shell.openExternal(url); } });
+  win.on('closed', () => { win = null; });
+}
+
+Menu.setApplicationMenu(null);
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  ipcMain.on('sync', (e, k) => { e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'loginItem' ? app.getLoginItemSettings().openAtLogin : null; });
+  ipcMain.on('setLang', (e, l) => { if (win) { try { const I = require(path.join(__dirname, 'app', 'i18n.js')); win.setTitle(I.APP_NAMES[l] || I.APP_NAMES.en); } catch { /* ignoruj */ } } });
+  ipcMain.on('setUA', (e, s) => { ua = String(s || '').slice(0, 400); });
+  ipcMain.on('fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
+  ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
+  ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
+  ipcMain.handle('saveText', async (e, name, text) => {
+    const safe = String(name).replace(/[^\w.\- ]+/g, '_');
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), safe), filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return false;
+    fs.writeFileSync(r.filePath, String(text), 'utf8');
+    return true;
+  });
+
+  app.whenReady().then(() => {
+    const ses = session.defaultSession;
+    ses.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'fullscreen'));
+    // Serwery IPTV nie wysyłają nagłówków CORS – dodajemy je, żeby listy, przewodnik i strumienie dało się wczytać.
+    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
+      const h = d.requestHeaders;
+      if (!/^https:\/\/jkusa87-art\.github\.io\//.test(d.url)) { delete h.Origin; delete h.Referer; }
+      if (ua) h['User-Agent'] = ua;
+      cb({ requestHeaders: h });
+    });
+    ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
+      const h = {};
+      for (const k of Object.keys(d.responseHeaders || {})) if (!/^access-control-/i.test(k)) h[k] = d.responseHeaders[k];
+      h['Access-Control-Allow-Origin'] = ['*'];
+      h['Access-Control-Allow-Headers'] = ['*'];
+      h['Access-Control-Allow-Methods'] = ['GET, HEAD, OPTIONS'];
+      h['Access-Control-Expose-Headers'] = ['*'];
+      const pre = d.method === 'OPTIONS';
+      cb({ responseHeaders: h, statusLine: pre ? 'HTTP/1.1 200 OK' : d.statusLine });
+    });
+    createWindow();
+  });
+  app.on('window-all-closed', () => app.quit());
+}
