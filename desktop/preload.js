@@ -1,0 +1,12 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const sync = (k) => ipcRenderer.sendSync('sync', k);
+contextBridge.exposeInMainWorld('paker', {
+  version: () => sync('version'),
+  platform: () => sync('platform'),
+  setLang: (l) => ipcRenderer.send('setLang', String(l)),
+  setUA: (s) => ipcRenderer.send('setUA', String(s || '')),
+  setFullScreen: (on) => ipcRenderer.send('fullscreen', !!on),
+  setAutostart: (on) => ipcRenderer.send('autostart', !!on),
+  openUrl: (u) => ipcRenderer.send('openUrl', String(u)),
+  saveText: (name, text) => ipcRenderer.invoke('saveText', String(name), String(text)),
+});

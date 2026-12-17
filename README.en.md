@@ -1,0 +1,25 @@
+# IPTV by Paker
+
+**Internet TV with a TV guide** — a free IPTV player from the Paker family for **Android TV, Android, Windows, Linux and macOS**. No account, no fees. [Polski](README.md)
+
+The program **contains no channels**. You add the playlist from your internet TV provider.
+
+## Features (version 1)
+
+- **Playlists**: M3U/M3U8 address, M3U file, **Xtream Codes** (server, user, password; TS or HLS). Several playlists at once, enable/disable, order, update on start.
+- **Live TV** like on a TV set: menu on the left, channel groups, **video preview** with programme details, **TV guide (EPG)** with a timeline and a "now" line.
+- **XMLTV guide** (also `.xml.gz`) from the playlist (`url-tvg`) or your own address; matched by `tvg-id` and channel name.
+- **Catch-up**: pick a past programme in the guide (Xtream Codes, `catchup`/`catchup-source` in M3U).
+- **Full screen** with an info bar, Up/Down and Channel+/− zapping, channel list on OK, number keys.
+- **Favourites** ("My list"), **Recently watched**, **search** for channels and programmes.
+- **Parental control**: PIN, locked groups, PIN for settings, playlists and the guide.
+- TiviMate-style settings: buffer, hardware/software decoder, **AFR**, audio passthrough, tunnelled playback, aspect ratio, external player, User-Agent, UDP proxy, backup to a file.
+- Paker standard: 14 languages, system / light / dark theme, animated icon, Paker programs bar at the bottom.
+
+Movies, series and recording are coming in later versions.
+
+## Download
+
+Latest version: **[Releases](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest)** — `IPTV-Windows.exe`, `IPTV-Android.apk`, `IPTV-Linux.AppImage`, `IPTV-macOS-AppleSilicon.dmg`, `IPTV-macOS-Intel.dmg`. Also available in the **Paker Manager**.
+
+Licence: GNU GPL v3. Author: jkusa87-art.

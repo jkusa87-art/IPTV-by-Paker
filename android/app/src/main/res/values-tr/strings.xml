@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IPTV by Paker</string>
+    <string name="saved">İndirilenler’de “IPTV by Paker” klasörüne kaydedildi</string>
+    <string name="save_failed">Dosya kaydedilemedi</string>
+    <string name="no_app">Bunu açabilecek uygulama yok</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IPTV by Paker</string>
+    <string name="saved">Uložené do Stiahnutých súborov, priečinok „IPTV by Paker“</string>
+    <string name="save_failed">Súbor sa nepodarilo uložiť</string>
+    <string name="no_app">Žiadna aplikácia to neotvorí</string>
+</resources>

@@ -1,0 +1,45 @@
+# IPTV by Paker
+
+**Telewizja internetowa z przewodnikiem TV** — darmowy odtwarzacz IPTV z rodziny programów Paker dla **Android TV, Androida, Windows, Linuxa i macOS**. Bez konta i bez opłat. [English](README.en.md)
+
+Program **nie zawiera żadnych kanałów**. Dodajesz listę od swojego dostawcy telewizji internetowej.
+
+## Co potrafi (wersja 1)
+
+- **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
+- **TV na żywo** jak w telewizorze: menu po lewej, grupy kanałów, **podgląd wideo** z opisem programu, **przewodnik TV (EPG)** z osią czasu i linią „teraz”.
+- **Przewodnik TV z XMLTV** (także `.xml.gz`) – adres z listy (`url-tvg`) albo własny; dopasowanie po `tvg-id` i nazwie kanału.
+- **Archiwum (catch-up)**: wybierz miniony program w przewodniku (Xtream Codes, `catchup`/`catchup-source` z list M3U).
+- **Pełny ekran** z paskiem informacji, przełączanie Góra/Dół i Kanał+/−, lista kanałów pod OK, numery kanałów z pilota.
+- **Ulubione** („Moja lista”), **Ostatnio oglądane**, **wyszukiwanie** kanałów i programów.
+- **Kontrola rodzicielska**: PIN, blokada grup, PIN dla ustawień, list i przewodnika.
+- Ustawienia wzorowane na TiviMate: bufor, dekoder sprzętowy/programowy, **AFR**, przekazywanie dźwięku, odtwarzanie tunelowane, proporcje obrazu, zewnętrzny odtwarzacz, User-Agent, UDP proxy, kopia danych do pliku.
+- Standard Paker: 14 języków, motyw jak w systemie / jasny / ciemny, animowana ikona, pasek programów Paker na dole.
+
+Filmy, seriale i nagrywanie pojawią się w kolejnych wersjach.
+
+## Pobieranie
+
+Najnowsza wersja: **[Releases](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest)**
+
+| System | Plik |
+|---|---|
+| Windows 10/11 (64-bit) | `IPTV-Windows.exe` |
+| Android / Android TV | `IPTV-Android.apk` |
+| Linux | `IPTV-Linux.AppImage` |
+| macOS | `IPTV-macOS-AppleSilicon.dmg`, `IPTV-macOS-Intel.dmg` |
+
+Program jest też dostępny w **Menedżerze Paker**.
+
+## Sterowanie pilotem
+
+- **OK** – odtwórz w podglądzie, drugie OK – pełny ekran; na pełnym ekranie OK pokazuje listę kanałów.
+- **Przytrzymaj OK** (lub Menu) – menu kanału/grupy: ulubione, blokada, ukrycie.
+- **Prawo** w przewodniku – przejście po programach; OK na minionym programie – archiwum.
+- **Wstecz** – wyjście z pełnego ekranu, potem do menu po lewej.
+
+## Budowanie
+
+Wspólny interfejs jest w `shared/`. `./sync.sh` kopiuje go do `desktop/app` (Electron) i `android/app/src/main/assets` (WebView + ExoPlayer). Wydania buduje GitHub Actions po wypchnięciu tagu `v*`.
+
+Licencja: GNU GPL v3. Autor: jkusa87-art.
