@@ -3652,6 +3652,21 @@
 "Добавьте список от вашего провайдера, чтобы видеть фильмы и сериалы.",
 "Filmleri ve dizileri görmek için sağlayıcından bir liste ekle.",
 "添加服务商提供的列表即可观看电影和剧集。"
+],
+"Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.": [
+"Browser version: M3U files and HTTPS lists and streams that the server allows browsers to load (CORS) work. Play other lists in the desktop or Android app.",
+"Browser-Version: M3U-Dateien sowie HTTPS-Listen und -Streams, die der Server für Browser freigibt (CORS), funktionieren. Andere Listen spielst du in der Desktop- oder Android-App ab.",
+"Version navigateur : les fichiers M3U ainsi que les listes et flux HTTPS autorisés par le serveur pour les navigateurs (CORS) fonctionnent. Lisez les autres listes dans l’application bureau ou Android.",
+"Versión web: funcionan los archivos M3U y las listas y flujos HTTPS que el servidor permite a los navegadores (CORS). Reproduce las demás listas en la app de escritorio o Android.",
+"Versione browser: funzionano i file M3U e le liste e i flussi HTTPS che il server consente ai browser (CORS). Le altre liste si riproducono nell’app desktop o Android.",
+"Versão no navegador: funcionam arquivos M3U e listas e streams HTTPS que o servidor permite aos navegadores (CORS). Reproduza as outras listas no app de computador ou Android.",
+"Browserversie: M3U-bestanden en HTTPS-lijsten en -streams die de server voor browsers toestaat (CORS) werken. Andere lijsten speel je af in de desktop- of Android-app.",
+"Verze v prohlížeči: fungují soubory M3U a seznamy i streamy HTTPS, které server povoluje prohlížečům (CORS). Ostatní seznamy přehrajete v aplikaci pro počítač nebo Android.",
+"Verzia v prehliadači: fungujú súbory M3U a zoznamy aj streamy HTTPS, ktoré server povoľuje prehliadačom (CORS). Ostatné zoznamy prehráte v aplikácii pre počítač alebo Android.",
+"Версія в браузері: працюють файли M3U, а також списки й потоки HTTPS, які сервер дозволяє браузерам (CORS). Інші списки відтворюйте в програмі для комп’ютера або Android.",
+"Версия в браузере: работают файлы M3U, а также списки и потоки HTTPS, которые сервер разрешает браузерам (CORS). Остальные списки воспроизводите в программе для компьютера или Android.",
+"Tarayıcı sürümü: M3U dosyaları ile sunucunun tarayıcılara izin verdiği (CORS) HTTPS listeleri ve akışları çalışır. Diğer listeleri masaüstü veya Android uygulamasında oynat.",
+"网页版:支持 M3U 文件,以及服务器允许浏览器访问(CORS)的 HTTPS 列表和流。其他列表请在电脑或 Android 应用中播放。"
 ]
 };
   function pick(saved, system) {
