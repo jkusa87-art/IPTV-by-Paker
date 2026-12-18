@@ -16,7 +16,7 @@ Program **nie zawiera żadnych kanałów**. Dodajesz listę od swojego dostawcy 
 - Ustawienia wzorowane na TiviMate: bufor, dekoder sprzętowy/programowy, **AFR**, przekazywanie dźwięku, odtwarzanie tunelowane, proporcje obrazu, zewnętrzny odtwarzacz, User-Agent, UDP proxy, kopia danych do pliku.
 - Standard Paker: 14 języków, motyw jak w systemie / jasny / ciemny, animowana ikona, pasek programów Paker na dole.
 
-Filmy, seriale i nagrywanie pojawią się w kolejnych wersjach.
+Filmy i seriale (z list Xtream Codes i M3U): kategorie, plakaty, sortowanie, wyszukiwanie, sezony i odcinki, blokada kategorii PIN-em. Nagrywanie pojawi się w kolejnej wersji.
 
 ## Pobieranie
 

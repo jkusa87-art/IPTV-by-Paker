@@ -12,6 +12,7 @@
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(36);
   }
+  const SE_RE = /\bS(\d{1,2})\s*E(\d{1,3})\b/i;
   const VOD_RE = /\/(movie|movies|series|vod)\/|\.(mp4|mkv|avi|mov|wmv|m4v)(\?|$)/i;
   function attrs(s) {
     const o = {}; const re = /([\w-]+)\s*=\s*"([^"]*)"|([\w-]+)\s*=\s*'([^']*)'|([\w-]+)\s*=\s*([^\s"',]+)/g; let m;
@@ -31,7 +32,8 @@
   /* ---------- M3U ---------- */
   function parseM3U(text, listId) {
     const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
-    const out = { channels: [], vod: 0, epg: [], groups: [] };
+    const out = { channels: [], vod: 0, epg: [], groups: [], movies: [], series: [] };
+    const sermap = new Map();
     const gset = new Set();
     let cur = null, grp = '', opts = {}, n = 0;
     for (let raw of lines) {
@@ -61,7 +63,23 @@
       let url = line, ua = opts.ua || '';
       const pipe = url.indexOf('|'); // kodi: url|User-Agent=...
       if (pipe > 0) { const q = url.slice(pipe + 1); url = url.slice(0, pipe); const m = /User-Agent=([^&]+)/i.exec(q); if (m) ua = decodeURIComponent(m[1]); }
-      if (VOD_RE.test(url)) { out.vod++; cur = null; grp = ''; opts = {}; continue; }
+      if (VOD_RE.test(url) || SE_RE.test(c.name)) {
+        const g = c.group || grp || '';
+        const m = SE_RE.exec(c.name);
+        if (m || /\/series\//i.test(url)) {
+          const mm = m || /(\d+)\D+(\d+)\s*$/.exec(c.name);
+          const title = (m ? c.name.slice(0, m.index) : c.name).replace(/[\s\-–:_.|]+$/, '').trim() || c.name;
+          const key = fold(title);
+          let sr = sermap.get(key);
+          if (!sr) { sr = { id: listId + ':s' + hash(key), list: listId, name: title, logo: c.logo, group: g, eps: [] }; sermap.set(key, sr); out.series.push(sr); }
+          if (!sr.logo && c.logo) sr.logo = c.logo;
+          sr.eps.push([mm ? +(m ? m[1] : mm[1]) : 1, mm ? +(m ? m[2] : mm[2]) : sr.eps.length + 1, c.name, url]);
+        } else {
+          const y = /[(\[](19|20)\d\d[)\]]/.exec(c.name);
+          out.movies.push({ id: listId + ':m' + hash(url), list: listId, name: c.name || url, url, logo: c.logo, group: g, y: y ? +y[0].slice(1, 5) : 0 });
+        }
+        out.vod = out.movies.length; cur = null; grp = ''; opts = {}; continue;
+      }
       n++;
       const ch = { id: listId + ':' + hash(url), list: listId, n, name: c.name || ('#' + n), url, group: c.group || '', logo: c.logo, tvg: c.tvgId || c.tvgName || '', tvgName: c.tvgName || c.name, chno: +c.chno || 0 };
       if (ua) ch.ua = ua;
@@ -97,6 +115,49 @@
       out.channels.push(ch);
     }
     return out;
+  }
+
+
+  /* ---------- Xtream: filmy i seriale ---------- */
+  function xtVodUrl(l, kind, id, ext) { return normUrl(l.server) + '/' + kind + '/' + encodeURIComponent(l.user) + '/' + encodeURIComponent(l.pass) + '/' + id + '.' + (ext || 'mp4'); }
+  function xtMovies(l, cats, streams) {
+    const cm = {}; for (const c of cats || []) cm[c.category_id] = c.category_name;
+    const out = [];
+    for (const s of streams || []) {
+      const y = /(19|20)\d\d/.exec(s.year || s.releasedate || '') || /[(\[]((19|20)\d\d)[)\]]/.exec(s.name || '');
+      out.push({ id: l.id + ':m' + s.stream_id, list: l.id, name: String(s.name || '').trim() || ('#' + s.stream_id), logo: s.stream_icon || '', group: cm[s.category_id] || '', y: y ? +(y[1] && y[1].length === 4 ? y[1] : y[0]) : 0,
+        r: +s.rating_5based ? Math.round(+s.rating_5based * 20) / 10 : (+s.rating || 0), t: +s.added || 0, sid: s.stream_id, ext: s.container_extension || 'mp4' });
+    }
+    return out;
+  }
+  function xtSeriesList(l, cats, list) {
+    const cm = {}; for (const c of cats || []) cm[c.category_id] = c.category_name;
+    const out = [];
+    for (const s of list || []) {
+      const y = /(19|20)\d\d/.exec(s.releaseDate || s.release_date || s.year || '');
+      out.push({ id: l.id + ':s' + s.series_id, list: l.id, name: String(s.name || '').trim() || ('#' + s.series_id), logo: s.cover || '', group: cm[s.category_id] || '', y: y ? +y[0] : 0,
+        r: +s.rating_5based ? Math.round(+s.rating_5based * 20) / 10 : (+s.rating || 0), t: +s.last_modified || 0, sid: s.series_id, plot: s.plot || '' });
+    }
+    return out;
+  }
+  /* odpowiedź get_series_info -> sezony z odcinkami */
+  function xtEpisodes(l, info) {
+    const seasons = {};
+    const e = info && info.episodes;
+    const arr = Array.isArray(e) ? e.map((x, i) => (Array.isArray(x) ? x : [x])) : Object.keys(e || {}).map((k) => e[k]);
+    arr.forEach((list) => { for (const x of list || []) {
+      const n = +x.season || 1;
+      (seasons[n] || (seasons[n] = [])).push({ num: +x.episode_num || 0, name: x.title || '', url: xtVodUrl(l, 'series', x.id, x.container_extension), plot: (x.info && x.info.plot) || '', dur: (x.info && x.info.duration) || '' });
+    } });
+    const out = Object.keys(seasons).map(Number).sort((a, b) => a - b).map((n) => ({ n, eps: seasons[n].sort((a, b) => a.num - b.num) }));
+    const i = (info && info.info) || {};
+    return { seasons: out, plot: i.plot || '', cast: i.cast || '', genre: i.genre || '', year: i.releaseDate || i.release_date || '' };
+  }
+  /* odcinki z listy M3U -> sezony */
+  function m3uEpisodes(sr) {
+    const seasons = {};
+    for (const [s, n, name, url] of sr.eps) (seasons[s] || (seasons[s] = [])).push({ num: n, name, url, plot: '', dur: '' });
+    return { seasons: Object.keys(seasons).map(Number).sort((a, b) => a - b).map((k) => ({ n: k, eps: seasons[k].sort((a, b) => a.num - b.num) })), plot: '', cast: '', genre: '', year: '' };
   }
 
   /* ---------- catch-up (archiwum) ---------- */
@@ -192,5 +253,5 @@
   /* szukanie: bez wielkości liter i polskich znaków */
   const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 
-  return { hash, attrs, parseM3U, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, fold, VOD_RE };
+  return { hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, fold, VOD_RE };
 });
