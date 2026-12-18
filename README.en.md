@@ -16,7 +16,7 @@ The program **contains no channels**. You add the playlist from your internet TV
 - TiviMate-style settings: buffer, hardware/software decoder, **AFR**, audio passthrough, tunnelled playback, aspect ratio, external player, User-Agent, UDP proxy, backup to a file.
 - Paker standard: 14 languages, system / light / dark theme, animated icon, Paker programs bar at the bottom.
 
-Movies, series and recording are coming in later versions.
+Movies and series (from Xtream Codes and M3U lists): categories, posters, sorting, search, seasons and episodes, PIN lock for categories. Recording is coming in a later version.
 
 ## Download
 

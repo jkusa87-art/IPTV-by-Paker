@@ -16,6 +16,7 @@ http://s/live/4.ts|User-Agent=Abc%201
 const r = C.parseM3U(m3u, 'L1');
 assert.strictEqual(r.channels.length, 3);
 assert.strictEqual(r.vod, 1);
+assert.strictEqual(r.movies.length, 1);
 assert.deepStrictEqual(r.epg, ['http://e.pl/epg.xml.gz']);
 assert.strictEqual(r.channels[0].name, 'PL| TVP 1 HD');
 assert.strictEqual(r.channels[0].tvg, 'tvp1.pl');
@@ -37,6 +38,35 @@ assert.strictEqual(C.catchupUrl(x.channels[0], t0, t0 + 55 * 60000, l), 'http://
 assert.match(C.catchupUrl(r.channels[0], t0, t0 + 60000), /^http:\/\/s\/live\/1\.ts\?utc=\d+&lutc=\d+$/);
 assert.strictEqual(C.catchupUrl({ url: 'http://a/b.m3u8', cu: 'default', cus: '?start={utc}&d={duration}' }, 1000000, 1060000), 'http://a/b.m3u8?start=1000&d=60');
 assert.strictEqual(C.catchupUrl(r.channels[1], t0, t0 + 1), '');
+
+// filmy i seriale z M3U
+const vm = C.parseM3U(`#EXTM3U
+#EXTINF:-1 group-title="Kino" tvg-logo="http://l/f.png",Matrix (1999)
+http://s/movie/u/p/10.mkv
+#EXTINF:-1 group-title="Seriale",Dom S01E02 - Drugi
+http://s/series/u/p/21.mp4
+#EXTINF:-1 group-title="Seriale",Dom S01E01 - Pierwszy
+http://s/series/u/p/20.mp4
+#EXTINF:-1 group-title="Seriale",Dom S02E01
+http://s/series/u/p/22.mp4
+#EXTINF:-1,Kanał
+http://s/live/1.ts
+`, 'V');
+assert.strictEqual(vm.channels.length, 1);
+assert.strictEqual(vm.movies.length, 1);
+assert.strictEqual(vm.movies[0].y, 1999);
+assert.strictEqual(vm.series.length, 1);
+assert.strictEqual(vm.series[0].name, 'Dom');
+const me = C.m3uEpisodes(vm.series[0]);
+assert.deepStrictEqual(me.seasons.map((x) => [x.n, x.eps.map((e) => e.num)]), [[1, [1, 2]], [2, [1]]]);
+// Xtream: filmy, seriale, odcinki
+const xm = C.xtMovies(l, [{ category_id: '1', category_name: 'Akcja' }], [{ stream_id: 7, name: 'Film (2020)', category_id: '1', rating_5based: '3.5', container_extension: 'mkv', added: '100' }]);
+assert.strictEqual(xm[0].group, 'Akcja'); assert.strictEqual(xm[0].y, 2020); assert.strictEqual(xm[0].r, 7);
+assert.strictEqual(C.xtVodUrl(l, 'movie', 7, 'mkv'), 'http://host.tv:8080/movie/u/p%20w/7.mkv');
+const xs = C.xtSeriesList(l, [], [{ series_id: 3, name: 'Serial', cover: 'c.jpg', plot: 'x' }]);
+assert.strictEqual(xs[0].sid, 3);
+const xe = C.xtEpisodes(l, { episodes: { 1: [{ id: '55', episode_num: 2, title: 'B', season: 1, container_extension: 'mp4' }, { id: '54', episode_num: 1, title: 'A', season: 1, container_extension: 'mp4' }], 2: [{ id: '60', episode_num: 1, title: 'C', season: 2 }] }, info: { plot: 'p' } });
+assert.strictEqual(xe.seasons.length, 2); assert.strictEqual(xe.seasons[0].eps[0].url, 'http://host.tv:8080/series/u/p%20w/54.mp4'); assert.strictEqual(xe.plot, 'p');
 // XMLTV
 assert.strictEqual(C.xmltvTime('20261217212500 +0100'), Date.UTC(2026, 11, 17, 20, 25));
 const chans = [], progs = [];

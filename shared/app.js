@@ -113,9 +113,12 @@
   async function loadStored() {
     for (const l of lists) {
       try { const d = await DB.get('ch:' + l.id); if (d) setListData(l, d); } catch (e) { /* uszkodzony wpis */ }
+      try { const v = await DB.get('vod:' + l.id); if (v) setVodData(l, v); } catch (e) { /* brak */ }
     }
     try { const e = await DB.get('epg'); if (e) { epg = new Map(Object.entries(e.p)); epgNames = new Map(Object.entries(e.n || {})); } } catch (e) { /* brak */ }
   }
+  const vodMov = new Map(), vodSer = new Map(); // listId -> pozycje
+  function setVodData(l, v) { vodMov.set(l.id, v.movies || []); vodSer.set(l.id, v.series || []); }
   function setListData(l, d) {
     const old = listCh.get(l.id) || [];
     for (const c of old) chans.delete(c.id);
@@ -134,8 +137,18 @@
       const cats = await getJson(C.xtApi(l, 'get_live_categories'));
       const streams = await getJson(C.xtApi(l, 'get_live_streams'));
       d = C.xtBuild(l, info, cats, streams);
-      try { const v = await getJson(C.xtApi(l, 'get_vod_streams')); d.vod = Array.isArray(v) ? v.length : 0; } catch (e) { d.vod = 0; }
-      try { const s = await getJson(C.xtApi(l, 'get_series')); l.series = Array.isArray(s) ? s.length : 0; } catch (e) { l.series = 0; }
+      let vm = [], vs = [];
+      try {
+        const vc = await getJson(C.xtApi(l, 'get_vod_categories')).catch(() => []);
+        const v = await getJson(C.xtApi(l, 'get_vod_streams'));
+        vm = Array.isArray(v) ? C.xtMovies(l, vc, v) : [];
+      } catch (e) { vm = []; }
+      try {
+        const sc = await getJson(C.xtApi(l, 'get_series_categories')).catch(() => []);
+        const sl = await getJson(C.xtApi(l, 'get_series'));
+        vs = Array.isArray(sl) ? C.xtSeriesList(l, sc, sl) : [];
+      } catch (e) { vs = []; }
+      d.movies = vm; d.series = vs; d.vod = vm.length;
     } else if (l.type === 'file') {
       const t = await DB.get('file:' + l.id);
       if (t == null) throw new Error(T('Brak zapisanego pliku listy.'));
@@ -143,9 +156,11 @@
     } else {
       d = C.parseM3U(await getText(l.url), l.id);
     }
-    if (!d.channels.length && !d.vod) throw new Error(T('Lista jest pusta albo ma nieznany format.'));
-    l.count = d.channels.length; l.vod = d.vod; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg;
+    if (!d.channels.length && !d.vod && !(d.series || []).length) throw new Error(T('Lista jest pusta albo ma nieznany format.'));
+    l.count = d.channels.length; l.vod = (d.movies || []).length; l.series = (d.series || []).length; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg;
     await DB.put('ch:' + l.id, { channels: d.channels, groups: d.groups });
+    const vd = { movies: d.movies || [], series: d.series || [] };
+    await DB.put('vod:' + l.id, vd); setVodData(l, vd);
     setListData(l, d);
     saveLists();
     return l;
@@ -300,6 +315,10 @@
         <div id="rows"><div id="rowsIn"></div></div>
       </div>
       <div id="empty" hidden></div>
+      <div id="vod" hidden>
+        <ul id="vclist"></ul>
+        <div id="vmain"><div id="vbar"><b id="vtitle"></b><span class="sp"></span><button class="btn" id="vsort"></button><button class="btn" id="vq">${IC.search}</button></div><div id="vgrid"></div></div>
+      </div>
     </section>
   </div>
   <div id="player"><video id="vid" playsinline></video></div>
@@ -516,11 +535,12 @@
   function renderEmpty() {
     const e = $('#empty');
     let msg = '', btn = '';
-    if (view === 'movies' || view === 'series' || view === 'rec') {
-      const what = { movies: T('Filmy'), series: T('Seriale'), rec: T('Nagrania') }[view];
-      msg = `<h2>${what}</h2><p>${T('Ta część pojawi się w kolejnej wersji programu.')}</p>`;
-      const vod = enabledLists().reduce((s, l) => s + (view === 'movies' ? (l.vod || 0) : view === 'series' ? (l.series || 0) : 0), 0);
-      if (vod) msg += `<p class="muted">${T('Twoje listy mają już {n} pozycji – będą tu dostępne.', { n: vod })}</p>`;
+    const showVod = isVodView() && vodCount() > 0;
+    if (view === 'rec') {
+      msg = `<h2>${T('Nagrania')}</h2><p>${T('Ta część pojawi się w kolejnej wersji programu.')}</p>`;
+    } else if (isVodView() && !showVod) {
+      msg = `<h2>${view === 'movies' ? T('Filmy') : T('Seriale')}</h2><p>${lists.length ? T('Twoje listy nie zawierają pozycji tego rodzaju. Zaktualizuj listy w Ustawienia → Listy kanałów.') : T('Dodaj listę od swojego dostawcy, aby zobaczyć filmy i seriale.')}</p>`;
+      btn = lists.length ? `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>` : `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
     } else if (!lists.length) {
       msg = `<h2>${T('Witaj w {n}', { n: esc(NAME) })}</h2><p>${T('Dodaj listę kanałów od swojego dostawcy telewizji internetowej: adres M3U, plik M3U albo dane Xtream Codes.')}</p>`;
       btn = `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
@@ -531,9 +551,11 @@
       msg = `<h2>${T('Moja lista jest pusta')}</h2><p>${T('Przytrzymaj OK (albo kliknij prawym przyciskiem) na kanale i wybierz „Dodaj do ulubionych”.')}</p>`;
     }
     const empty = !!msg;
-    e.hidden = !empty; $('#top').hidden = empty; $('#epg').hidden = empty;
-    $('#gcol').hidden = view === 'movies' || view === 'series' || view === 'rec' || !chans.size;
-    if (empty) {
+    e.hidden = !empty; $('#top').hidden = empty || showVod; $('#epg').hidden = empty || showVod;
+    $('#vod').hidden = !showVod;
+    $('#gcol').hidden = isVodView() || view === 'rec' || !chans.size;
+    if (showVod) { vodRender(); }
+    else if (empty) {
       e.innerHTML = `<img class="anim" src="icon-anim.webp" alt="">${msg}${btn}`;
       const a = $('#emptyAdd'); if (a) a.onclick = () => addListDialog();
       const u = $('#emptyUpd'); if (u) u.onclick = () => updateLists();
@@ -548,7 +570,7 @@
     play(ch, opt) {
       opt = opt || {};
       const url = playUrl(opt.url || ch.url);
-      this.cur = { ch, url, arch: opt.arch || null };
+      this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod };
       this.retries = 0;
       msg('');
       if (android && S.external) { A.openExternal(url); return; }
@@ -568,7 +590,7 @@
           this.hls.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) this.fail(d.details || d.type); });
           this.hls.loadSource(url); this.hls.attachMedia(v);
         } else if (!isHls && !isProg && window.mpegts && window.mpegts.isSupported()) {
-          this.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: !this.cur.arch, url }, { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: S.buffer === 's', stashInitialSize: buf * 16 * 1024, autoCleanupSourceBuffer: true });
+          this.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: !(this.cur.arch || this.cur.vod), url }, { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: S.buffer === 's', stashInitialSize: buf * 16 * 1024, autoCleanupSourceBuffer: true });
           this.ts.on(window.mpegts.Events.ERROR, (t, d) => this.fail(d || t));
           this.ts.attachMediaElement(v); this.ts.load();
         } else v.src = url;
@@ -609,11 +631,12 @@
       $('#vid').style.objectFit = { fit: 'contain', fill: 'fill', zoom: 'cover' }[S.aspect] || 'contain';
     },
   };
-  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, live: !(P.cur && P.cur.arch) }; }
+  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
   function msg(t) { $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
   $('#vid').addEventListener('error', () => P.fail(''));
+  $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) exitFull(); });
   $('#pv').onclick = () => { if (P.cur) goFull(); };
   // zdarzenia odtwarzacza z Androida
   window.IPTV = window.IPTV || {};
@@ -621,7 +644,7 @@
     if (state === 'playing') { P.retries = 0; msg(''); }
     else if (state === 'buffering') { /* nic */ }
     else if (state === 'error') P.fail(info);
-    else if (state === 'ended' && P.cur && P.cur.arch) { /* koniec nagrania */ }
+    else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
   };
 
   function play(ch, opt) {
@@ -634,6 +657,8 @@
 
   /* ---------- pełny ekran ---------- */
   let osdT = 0;
+  const pad2 = (x) => String(x).padStart(2, '0');
+  setInterval(() => { if (fs && P.cur && P.cur.vod && !$('#osd').hidden) osdUpdate(); }, 1000);
   function goFull() {
     if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); }
     fs = true; document.documentElement.classList.add('fsmode');
@@ -644,12 +669,21 @@
     fs = false; document.documentElement.classList.remove('fsmode');
     $('#osd').hidden = true; $('#fsList').hidden = true;
     if (D && D.setFullScreen) D.setFullScreen(false);
+    if (P.cur && P.cur.vod) { P.stop(); if (isVodView()) vodRender(true); return; }
     if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } }
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
   }
   function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; }, ms || 4500); }
   function osdUpdate() {
     if (!fs || !P.cur) return;
+    if (P.cur.vod) {
+      const v = $('#vid'), d = v.duration, t = v.currentTime, f = (x) => { x = Math.floor(x); const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), s2 = x % 60; return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2); };
+      const known = !android && isFinite(d) && d > 0;
+      $('#osd').innerHTML = `<div class="ob">${logoTag(P.cur.ch, 'ol')}<div class="oc"><div class="on"><b></b>${esc(P.cur.ch.name)}<span class="sp"></span><span class="oclk">${hm(Date.now())}</span></div>
+        ${P.cur.ch.vodSub ? `<div class="ot">${esc(P.cur.ch.vodSub)}</div>` : ''}
+        ${known ? `<div class="otime">${f(t)} / ${f(d)}<span class="bar"><i style="width:${Math.min(100, t / d * 100)}%"></i></span></div>` : ''}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div></div>`;
+      return;
+    }
     const c = P.cur.ch, now = Date.now();
     const p = P.cur.arch || progAt(c, now).p;
     const nx = p ? progAt(c, p[1]).p : null;
@@ -852,7 +886,7 @@
         lists = lists.filter((x) => x !== l); saveLists();
         for (const c of listCh.get(l.id) || []) chans.delete(c.id);
         listCh.delete(l.id); listGroups.delete(l.id);
-        DB.del('ch:' + l.id); DB.del('file:' + l.id);
+        DB.del('ch:' + l.id); DB.del('file:' + l.id); DB.del('vod:' + l.id); vodMov.delete(l.id); vodSer.delete(l.id);
         pStack.pop(); rebuild(); renderPanel();
       }, '', 'bad'),
     ] }),
@@ -1064,6 +1098,156 @@
     });
   }
 
+  /* ====================== filmy i seriale ====================== */
+  const VS = { movies: { cat: '@all', sort: 'def', q: '', idx: 0, lim: 120, ci: 0 }, series: { cat: '@all', sort: 'def', q: '', idx: 0, lim: 120, ci: 0 } };
+  const SORTS = ['def', 'name', 'year', 'rate', 'new'];
+  const sortName = (k) => ({ def: T('Domyślnie'), name: T('Nazwa A–Z'), year: T('Rok (najnowsze)'), rate: T('Ocena'), new: T('Ostatnio dodane') }[k]);
+  const vodAll = (kind) => { const out = []; for (const l of enabledLists()) for (const x of (kind === 'movies' ? vodMov : vodSer).get(l.id) || []) out.push(x); return out; };
+  const vodCount = () => vodAll(view === 'series' ? 'series' : 'movies').length;
+  const isVodView = () => view === 'movies' || view === 'series';
+  const vodLocked = new Set(store.get('vlocked', []));
+  let vCats = [], vItems = [];
+  function vodCompute() {
+    const st = VS[view], all = vodAll(view);
+    const cm = new Map();
+    for (const x of all) { const g = x.group || T('Bez kategorii'); cm.set(g, (cm.get(g) || 0) + 1); }
+    vCats = [{ id: '@all', name: T('Wszystkie'), n: all.length }].concat([...cm.entries()].sort((a, b) => a[0].localeCompare(b[0], LANG)).map(([g, n]) => ({ id: g, name: g, n })));
+    if (!vCats.some((c) => c.id === st.cat)) st.cat = '@all';
+    const q = C.fold(st.q);
+    let a = all.filter((x) => (st.cat === '@all' || (x.group || T('Bez kategorii')) === st.cat) && (!q || C.fold(x.name).indexOf(q) >= 0));
+    if (st.cat === '@all') a = a.filter((x) => !vodLocked.has(x.group || T('Bez kategorii')));
+    if (st.sort === 'name') a.sort((x, y) => x.name.localeCompare(y.name, LANG));
+    else if (st.sort === 'year') a.sort((x, y) => (y.y || 0) - (x.y || 0));
+    else if (st.sort === 'rate') a.sort((x, y) => (y.r || 0) - (x.r || 0));
+    else if (st.sort === 'new') a.sort((x, y) => (y.t || 0) - (x.t || 0));
+    vItems = a;
+  }
+  function vodPoster(x) {
+    if (S.showLogo && x.logo) return `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.logo)}" alt="" onerror="this.remove()">`;
+    return '';
+  }
+  function vodRender(keepScroll) {
+    const st = VS[view]; vodCompute();
+    $('#vclist').innerHTML = vCats.map((c, i) => `<li class="gi${c.id === st.cat ? ' cur' : ''}${zone === 'vcats' && i === st.ci ? ' sel' : ''}" data-i="${i}">${vodLocked.has(c.id) ? IC.lock : ''}<span class="gn">${esc(c.name)}</span><small>${c.n}</small></li>`).join('');
+    $('#vtitle').textContent = (view === 'movies' ? T('Filmy') : T('Seriale')) + ' · ' + vItems.length;
+    $('#vsort').textContent = T('Sortuj') + ': ' + sortName(st.sort);
+    $('#vq').value = st.q;
+    st.idx = Math.max(0, Math.min(st.idx, vItems.length - 1));
+    if (st.idx >= st.lim) st.lim = Math.ceil((st.idx + 1) / 120) * 120;
+    const g = $('#vgrid');
+    const top = keepScroll ? g.scrollTop : 0;
+    g.innerHTML = vItems.slice(0, st.lim).map((x, i) => `<div class="vc${zone === 'vgrid' && i === st.idx ? ' sel' : ''}" data-i="${i}"><div class="vp"><b class="vn">${esc((x.name || '?').replace(/^\W+/, '').slice(0, 2))}</b>${vodPoster(x)}${x.r ? `<span class="vr">★ ${x.r.toFixed(1)}</span>` : ''}</div><div class="vt">${esc(x.name)}</div><div class="vs">${x.y ? x.y : ''}</div></div>`).join('')
+      + (st.lim < vItems.length ? `<div class="vmore muted">…</div>` : '') + (!vItems.length ? `<div class="vempty muted">${T('Brak pozycji.')}</div>` : '');
+    g.scrollTop = top;
+    const bs = $('#vsort'); bs.classList.toggle('sel', zone === 'vbar' && zoneIdx === 0);
+    const bq = $('#vq'); bq.classList.toggle('sel', zone === 'vbar' && zoneIdx === 1);
+    const s = zone === 'vgrid' ? $('#vgrid .vc.sel') : zone === 'vcats' ? $('#vclist .gi.sel') : null;
+    if (s) s.scrollIntoView({ block: 'nearest' });
+  }
+  function vodCols() {
+    const cs = $$('#vgrid .vc'); if (!cs.length) return 1;
+    const t = cs[0].offsetTop; let n = 0; for (const c of cs) { if (c.offsetTop === t) n++; else break; } return Math.max(1, n);
+  }
+  function vodOpen(x) {
+    if (view === 'movies') {
+      const l = listById(x.list);
+      const url = x.url || C.xtVodUrl(l, 'movie', x.sid, x.ext);
+      const meta = [x.y || '', x.r ? '★ ' + x.r.toFixed(1) : '', x.group || ''].filter(Boolean).join(' · ');
+      dialog(`<div class="vdet"><div class="vpost">${vodPoster(x)}</div><div class="vinfo"><h2>${esc(x.name)}</h2><p class="muted" id="vmeta">${esc(meta)}</p><p id="vplot" class="vplot"></p></div></div>
+        <div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button><button class="btn pri" data-a="play">${T('Odtwórz')}</button></div>`,
+      { close: () => closeDialog(), play: () => vodPlay(x.name, url, '', x.logo) });
+      if (x.sid && l && l.type === 'xt') getJson(C.xtApi(l, 'get_vod_info', '&vod_id=' + x.sid)).then((d) => {
+        const i = (d && d.info) || {}; const pl = $('#vplot'); if (!pl) return;
+        pl.textContent = i.plot || i.description || '';
+        const m = [x.y || (i.releasedate || '').slice(0, 4), x.r ? '★ ' + x.r.toFixed(1) : '', i.genre || x.group, i.duration || ''].filter(Boolean).join(' · ');
+        $('#vmeta').textContent = m;
+      }).catch(() => { /* brak opisu */ });
+      return;
+    }
+    // serial
+    const l = listById(x.list);
+    dialog(`<h2>${esc(x.name)}</h2><p class="muted">${T('Pobieram odcinki…')}</p>`, { close: () => closeDialog() });
+    const p = x.eps ? Promise.resolve(C.m3uEpisodes(x)) : getJson(C.xtApi(l, 'get_series_info', '&series_id=' + x.sid)).then((d) => C.xtEpisodes(l, d));
+    p.then((d) => seriesDialog(x, d)).catch((e) => { dialog(`<h2>${esc(x.name)}</h2><p>${esc(String(e.message || e))}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); });
+  }
+  function seriesDialog(x, d, si) {
+    if (!d.seasons.length) { dialog(`<h2>${esc(x.name)}</h2><p>${T('Brak odcinków.')}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); return; }
+    si = si || 0; const se = d.seasons[si];
+    const meta = [x.y || (d.year || '').slice(0, 4), x.r ? '★ ' + x.r.toFixed(1) : '', d.genre || x.group].filter(Boolean).join(' · ');
+    const acts = { close: () => closeDialog(), season: () => seriesDialog(x, d, (si + 1) % d.seasons.length) };
+    se.eps.forEach((e, i) => { acts['e' + i] = () => vodPlay(x.name, e.url, T('Sezon {s}, odcinek {e}', { s: se.n, e: e.num || i + 1 }) + (e.name ? ' · ' + e.name.replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') : ''), x.logo); });
+    dialog(`<div class="vdet"><div class="vpost">${vodPoster(x)}</div><div class="vinfo"><h2>${esc(x.name)}</h2><p class="muted">${esc(meta)}</p><p class="vplot">${esc(d.plot || x.plot || '')}</p></div></div>
+      <div class="dbtns" style="justify-content:flex-start">${d.seasons.length > 1 ? `<button class="btn" data-a="season">${T('Sezon {s}', { s: se.n })} ▸</button>` : `<span class="muted">${T('Sezon {s}', { s: se.n })}</span>`}<span class="sp"></span><button class="btn" data-a="close">${T('Zamknij')}</button></div>
+      <div class="mlist vep">${se.eps.map((e, i) => `<button class="mi" data-a="e${i}"><b>${e.num || i + 1}</b><span>${esc((e.name || '').replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') || T('Odcinek {n}', { n: e.num || i + 1 }))}</span>${e.dur ? `<small class="muted">${esc(e.dur)}</small>` : ''}</button>`).join('')}</div>`, acts);
+    const b = $('#dlg .vep .mi'); if (b) setTimeout(() => b.focus(), 40);
+  }
+  function vodPlay(title, url, sub, logo) {
+    closeDialog();
+    P.play({ id: 'vod:' + C.hash(url), name: title, url, logo: logo || '', vodSub: sub || '' }, { vod: true });
+    goFull();
+  }
+  function vodKey(k) {
+    const st = VS[view];
+    if (zone === 'vcats') {
+      if (k === 'up') { st.ci = Math.max(0, st.ci - 1); vodRender(true); return true; }
+      if (k === 'down') { st.ci = Math.min(vCats.length - 1, st.ci + 1); vodRender(true); return true; }
+      if (k === 'left') { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex((b) => b.classList.contains('cur'))); paintFocus(); vodRender(true); return true; }
+      if (k === 'ok' || k === 'right') { vodPickCat(vCats[st.ci], k === 'right'); return true; }
+      if (k === 'long' || k === 'menu') { vodCatMenu(vCats[st.ci]); return true; }
+      return false;
+    }
+    if (zone === 'vbar') {
+      if (k === 'left' && zoneIdx > 0) { zoneIdx = 0; vodRender(true); return true; }
+      if (k === 'left') { zone = 'vcats'; vodRender(true); return true; }
+      if (k === 'right') { zoneIdx = 1; vodRender(true); return true; }
+      if (k === 'down') { zone = 'vgrid'; vodRender(true); return true; }
+      if (k === 'up') return true;
+      if (k === 'ok') {
+        if (zoneIdx === 0) { st.sort = SORTS[(SORTS.indexOf(st.sort) + 1) % SORTS.length]; st.idx = 0; st.lim = 120; vodRender(); }
+        else promptDlg(T('Szukaj'), st.q, { ph: T('Tytuł…') }).then((v) => { if (v != null) { st.q = v.trim(); st.idx = 0; st.lim = 120; vodRender(); } });
+        return true;
+      }
+      return false;
+    }
+    if (zone === 'vgrid') {
+      const cols = vodCols(), n = vItems.length;
+      if (!n) { if (k === 'up') { zone = 'vbar'; zoneIdx = 0; vodRender(true); return true; } if (k === 'left') { zone = 'vcats'; vodRender(true); return true; } return k !== 'back'; }
+      let i = st.idx;
+      if (k === 'left') { if (i % cols === 0) { zone = 'vcats'; vodRender(true); return true; } i--; }
+      else if (k === 'right') i = Math.min(n - 1, i + 1);
+      else if (k === 'down') { if (i + cols < Math.min(n, st.lim + 0)) i += cols; else if (i + cols < n) { st.lim += 120; i += cols; } else i = Math.min(n - 1, i); }
+      else if (k === 'up') { if (i < cols) { zone = 'vbar'; zoneIdx = 0; vodRender(true); return true; } i -= cols; }
+      else if (k === 'pgdn' || k === 'chdown') i = Math.min(n - 1, i + cols * 3);
+      else if (k === 'pgup' || k === 'chup') i = Math.max(0, i - cols * 3);
+      else if (k === 'ok') { vodOpen(vItems[i]); return true; }
+      else return false;
+      st.idx = i; vodRender(true); return true;
+    }
+    return false;
+  }
+  async function vodPickCat(c, enter) {
+    if (!c) return;
+    const st = VS[view];
+    if (vodLocked.has(c.id) && !(await askPin())) return;
+    st.cat = c.id; st.idx = 0; st.lim = 120;
+    if (enter) zone = 'vgrid';
+    vodRender();
+  }
+  function vodCatMenu(c) {
+    if (!c || c.id === '@all') return;
+    menu(c.name, [[vodLocked.has(c.id) ? T('Odblokuj grupę') : T('Zablokuj grupę (PIN)'), async () => {
+      if (!S.pin) { if (!(await setPin())) return; S.pinOn = true; save(); } else if (!(await askPin(true))) return;
+      if (vodLocked.has(c.id)) vodLocked.delete(c.id); else vodLocked.add(c.id);
+      store.set('vlocked', [...vodLocked]); vodRender(true);
+    }]]);
+  }
+  $('#vclist').onclick = (e) => { const li = e.target.closest('.gi'); if (!li) return; zone = 'vcats'; VS[view].ci = +li.dataset.i; vodPickCat(vCats[+li.dataset.i]); };
+  $('#vclist').addEventListener('contextmenu', (e) => { const li = e.target.closest('.gi'); if (li) { e.preventDefault(); vodCatMenu(vCats[+li.dataset.i]); } });
+  $('#vgrid').onclick = (e) => { const c = e.target.closest('.vc'); if (!c) return; zone = 'vgrid'; VS[view].idx = +c.dataset.i; vodRender(true); vodOpen(vItems[+c.dataset.i]); };
+  $('#vgrid').addEventListener('scroll', () => { const g = $('#vgrid'), st = VS[view]; if (st && st.lim < vItems.length && g.scrollTop + g.clientHeight > g.scrollHeight - 300) { st.lim += 120; vodRender(true); } });
+  $('#vsort').onclick = () => { zone = 'vbar'; zoneIdx = 0; vodKey('ok'); };
+  $('#vq').onclick = () => { zone = 'vbar'; zoneIdx = 1; vodKey('ok'); };
+
   /* ====================== nawigacja ====================== */
   function setView(v) {
     view = v;
@@ -1117,6 +1301,7 @@
       return false;
     }
     if (fs) return fsKey(k);
+    if ((zone === 'vcats' || zone === 'vgrid' || zone === 'vbar') && isVodView() && !$('#vod').hidden && $('#panel').hidden) { if (vodKey(k)) return true; }
     if (zone === 'panel' && !$('#panel').hidden) {
       const f = pItems.map((it, i) => (it.type === 'head' || (it.type === 'info' && !it.fn) ? -1 : i)).filter((i) => i >= 0);
       let j = f.indexOf(pSel);
@@ -1147,7 +1332,7 @@
       if (k === 'up') { zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
       if (k === 'down') { zoneIdx = Math.min(n - 1, zoneIdx + 1); paintFocus(); return true; }
       if (k === 'ok') { railGo($$('#rail .ri')[zoneIdx].dataset.nav); paintFocus(); return true; }
-      if (k === 'right') { if (view === 'live' && !$('#gcol').hidden) { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } else if (!$('#empty').hidden) { const b = $('#empty button'); if (b) b.focus(); } return true; }
+      if (k === 'right') { if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex((c) => c.id === VS[view].cat)); vodRender(true); } else if (view === 'live' && !$('#gcol').hidden) { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } else if (!$('#empty').hidden) { const b = $('#empty button'); if (b) b.focus(); } return true; }
       return true;
     }
     if (zone === 'recent' || zone === 'recentMore') {
@@ -1203,6 +1388,14 @@
       return true;
     }
     if (k === 'back') { if (!$('#osd').hidden) { $('#osd').hidden = true; return true; } exitFull(); return true; }
+    if (P.cur && P.cur.vod) {
+      if (k === 'left' || k === 'right') { P.seek(k === 'left' ? -10 : 10); osdShow(); return true; }
+      if (k === 'pgup' || k === 'chup') { P.seek(-60); osdShow(); return true; }
+      if (k === 'pgdn' || k === 'chdown') { P.seek(60); osdShow(); return true; }
+      if (k === 'ok' || k === 'pause') { P.pause(); osdShow(8000); return true; }
+      if (k === 'up' || k === 'down' || k === 'info' || k === 'menu' || k === 'long') { osdShow(8000); return true; }
+      return true;
+    }
     if (k === 'up' || k === 'down') { if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
     if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
     if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else osdShow(); return true; }
