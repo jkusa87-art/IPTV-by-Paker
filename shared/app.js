@@ -42,6 +42,22 @@
   }, store.get('settings', {}));
   const save = () => store.set('settings', S);
   let lists = store.get('lists', []);
+  const langText = (pl, en) => LANG === 'pl' ? pl : en;
+  const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
+  const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.url) || unsafeHttp(l.epgUser);
+  const httpWarning = langText('HTTP nie szyfruje danych logowania. Użyj HTTPS, jeśli dostawca go obsługuje.', 'HTTP does not encrypt credentials. Prefer HTTPS if your provider supports it.');
+  const errorText = (e) => {
+    if (e && e.safeMessage) return e.safeMessage;
+    const k = C.networkError(e);
+    return k === 'NETWORK' ? langText('Błąd połączenia lub danych.', 'Connection or data error.') : k === 'LIMIT' ? langText('Przekroczono limit rozmiaru danych.', 'Data size limit exceeded.') : k;
+  };
+  function safeError(message) { const e = new Error(message); e.safeMessage = message; return e; }
+  // Zachowaj schemat istniejących list bez schematu (wcześniej był to HTTP).
+  for (const l of lists) {
+    if (l.type === 'xt' && l.server && !/^[a-z][\w+.-]*:\/\//i.test(l.server)) l.server = 'http://' + l.server;
+    if (l.err && !store.get('privacy-v2', false)) l.err = '';
+  }
+  store.set('lists', lists);
   const favs = new Set(store.get('favs', []));
   const locked = new Set(store.get('locked', []));
   const hidden = new Set(store.get('hidden', []));
@@ -67,14 +83,16 @@
   /* ====================== sieć ====================== */
   const uaFor = (ch) => (ch && ch.ua) || S.ua || '';
   function net(url, ua) {
-    if (android) return fetch('/proxy?u=' + encodeURIComponent(url) + '&ua=' + encodeURIComponent(ua || S.ua || ''), { cache: 'no-store' });
-    return fetch(url, { cache: 'no-store', credentials: 'omit' });
+    if (!C.httpUrl(url)) throw safeError(T('Podaj adres zaczynający się od http:// lub https://.'));
+    const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(120000) : undefined;
+    if (android) return fetch('/proxy?u=' + encodeURIComponent(url) + '&ua=' + encodeURIComponent(ua || S.ua || ''), { cache: 'no-store', signal });
+    return fetch(url, { cache: 'no-store', credentials: 'omit', signal });
   }
   async function getJson(url) {
     const r = await net(url);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const t = await r.text();
-    try { return JSON.parse(t); } catch (e) { throw new Error(T('Serwer zwrócił nieprawidłowe dane.')); }
+    const t = await readAll(r.body);
+    try { return JSON.parse(t); } catch (e) { throw safeError(T('Serwer zwrócił nieprawidłowe dane.')); }
   }
   async function getText(url) {
     const r = await net(url);
@@ -82,17 +100,7 @@
     return readAll(r.body);
   }
   /* strumień tekstu z automatycznym rozpakowaniem gzip */
-  async function textStream(body, onText) {
-    const rd = body.getReader();
-    const first = await rd.read();
-    if (first.done) return;
-    const head = first.value;
-    let src = new ReadableStream({ start(c) { c.enqueue(head); }, async pull(c) { const x = await rd.read(); if (x.done) c.close(); else c.enqueue(x.value); }, cancel() { rd.cancel(); } });
-    if (head[0] === 0x1f && head[1] === 0x8b) src = src.pipeThrough(new DecompressionStream('gzip'));
-    const r2 = src.pipeThrough(new TextDecoderStream()).getReader();
-    for (;;) { const x = await r2.read(); if (x.done) break; onText(x.value); }
-  }
-  async function readAll(body) { let s = ''; await textStream(body, (t) => { s += t; }); return s; }
+  async function readAll(body) { let s = ''; await C.textStream(body, (t) => { s += t; }); return s; }
   function playUrl(url) {
     const m = /^(udp|rtp):\/\/@?([\d.]+:\d+)/i.exec(url);
     if (m && S.udpProxy) return 'http://' + S.udpProxy.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/' + m[1].toLowerCase() + '/' + m[2];
@@ -106,6 +114,10 @@
   let epg = new Map(); // klucz przewodnika -> [[start, stop, tytuł, opis]]
   let epgNames = new Map(); // znormalizowana nazwa -> klucz
   let epgMeta = store.get('epgMeta', { at: 0, status: '', count: 0 });
+  if (!store.get('privacy-v2', false)) {
+    if (epgMeta.status !== 'ok') { epgMeta.status = ''; store.set('epgMeta', epgMeta); }
+    store.set('privacy-v2', true);
+  }
   const listById = (id) => lists.find((l) => l.id === id);
   const enabledLists = () => sortedLists().filter((l) => l.on !== false);
   function sortedLists() { return S.listSort === 'name' ? lists.slice().sort((a, b) => a.name.localeCompare(b.name, LANG)) : lists; }
@@ -130,7 +142,7 @@
     let d;
     if (l.type === 'xt') {
       const info = await getJson(C.xtApi(l));
-      if (!info || !info.user_info || String(info.user_info.auth) === '0') throw new Error(T('Serwer odrzucił nazwę użytkownika lub hasło.'));
+      if (!info || !info.user_info || String(info.user_info.auth) === '0') throw safeError(T('Serwer odrzucił nazwę użytkownika lub hasło.'));
       const ui = info.user_info;
       l.exp = ui.exp_date ? +ui.exp_date * 1000 : 0;
       l.conns = ui.max_connections || '';
@@ -151,12 +163,12 @@
       d.movies = vm; d.series = vs; d.vod = vm.length;
     } else if (l.type === 'file') {
       const t = await DB.get('file:' + l.id);
-      if (t == null) throw new Error(T('Brak zapisanego pliku listy.'));
+      if (t == null) throw safeError(T('Brak zapisanego pliku listy.'));
       d = C.parseM3U(t, l.id);
     } else {
       d = C.parseM3U(await getText(l.url), l.id);
     }
-    if (!d.channels.length && !d.vod && !(d.series || []).length) throw new Error(T('Lista jest pusta albo ma nieznany format.'));
+    if (!d.channels.length && !d.vod && !(d.series || []).length) throw safeError(T('Lista jest pusta albo ma nieznany format.'));
     l.count = d.channels.length; l.vod = (d.movies || []).length; l.series = (d.series || []).length; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg;
     await DB.put('ch:' + l.id, { channels: d.channels, groups: d.groups });
     const vd = { movies: d.movies || [], series: d.series || [] };
@@ -170,7 +182,7 @@
     let ok = 0;
     for (const l of todo) {
       if (!quiet) toast(T('Aktualizuję listę „{n}”…', { n: l.name }), 0);
-      try { await fetchList(l); ok++; } catch (e) { l.err = String(e.message || e); saveLists(); toast(T('Lista „{n}”: {e}', { n: l.name, e: l.err }), 6000); }
+      try { await fetchList(l); ok++; } catch (e) { l.err = errorText(e); saveLists(); toast(T('Lista „{n}”: {e}', { n: l.name, e: l.err }), 6000); }
     }
     if (!quiet || ok) { toast(ok ? T('Listy zaktualizowane.') : '', ok ? 2500 : 1); }
     rebuild();
@@ -194,21 +206,28 @@
     if (!quiet) toast(T('Pobieram przewodnik TV…'), 0);
     const want = new Set(), names = new Set();
     for (const c of chans.values()) { if (c.tvg) want.add(c.tvg); names.add(C.normName(c.tvgName || c.name)); }
-    const p = {}, n = {};
+    const p = Object.create(null), n = Object.create(null);
     const from = Date.now() - S.epgPast * 86400000, to = Date.now() + 5 * 86400000;
     const errs = []; let got = 0;
     for (const u of src) {
       try {
         const r = await net(u);
         if (!r.ok) throw new Error('HTTP ' + r.status);
+        const sourceP = Object.create(null), sourceN = Object.create(null), sourceWant = new Set(want);
+        let sourceCount = 0;
         const px = C.XmlTv((ch) => {
-          let hit = want.has(ch.id);
-          for (const nm of ch.names) { const k = C.normName(nm); if (names.has(k)) { if (!n[k]) n[k] = ch.id; hit = true; } }
-          if (hit) want.add(ch.id);
-        }, (id, pr) => { (p[id] || (p[id] = [])).push(pr); got++; }, { from, to, want, desc: S.epgDesc });
-        await textStream(r.body, (t) => px.push(t));
+          let hit = sourceWant.has(ch.id);
+          for (const nm of ch.names) { const k = C.normName(nm); if (names.has(k)) { if (!n[k] && !sourceN[k]) sourceN[k] = ch.id; hit = true; } }
+          if (hit) sourceWant.add(ch.id);
+        }, (id, pr) => {
+          if (got + ++sourceCount > 500000) { const e = new Error('EPG limit'); e.code = 'LIMIT'; throw e; }
+          (sourceP[id] || (sourceP[id] = [])).push(pr);
+        }, { from, to, want: sourceWant, desc: S.epgDesc });
+        await C.textStream(r.body, (t) => px.push(t), C.MAX_EPG);
         px.end();
-      } catch (e) { errs.push((u.length > 60 ? u.slice(0, 57) + '…' : u) + ': ' + (e.message || e)); }
+        for (const [id, entries] of Object.entries(sourceP)) { const dest = p[id] || (p[id] = []); for (const pr of entries) dest.push(pr); }
+        Object.assign(n, sourceN); for (const id of sourceWant) want.add(id); got += sourceCount;
+      } catch (e) { errs.push(C.safeSource(u) + ': ' + errorText(e)); }
     }
     for (const k in p) p[k].sort((a, b) => a[0] - b[0]);
     if (got || !errs.length) {
@@ -596,12 +615,13 @@
           this.ts.attachMediaElement(v); this.ts.load();
         } else v.src = url;
         const pr = v.play(); if (pr && pr.catch) pr.catch(() => { /* autoodtwarzanie */ });
-      } catch (e) { this.fail(e.message || e); }
+      } catch (e) { this.fail(errorText(e)); }
     },
     fail(why) {
       if (!this.cur) return;
       if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(nativeOpts())); else this.load(u); } }, 2000); return; }
-      msg(T('Nie można odtworzyć kanału.') + (why ? ' (' + why + ')' : ''));
+      const detail = typeof why === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(why) ? why : '';
+      msg(T('Nie można odtworzyć kanału.') + (detail ? ' (' + detail + ')' : ''));
     },
     destroy() {
       const v = $('#vid');
@@ -796,13 +816,15 @@
     const d = dialog(`<h2>${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
       <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes']].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
       <label class="fl">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
-      <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="http://…/playlist.m3u" inputmode="url"></label></div>
+      <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="https://…/playlist.m3u" inputmode="url"></label></div>
       <div data-for="file"><label class="fl">${T('Plik .m3u / .m3u8')}<input id="lFile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label>${edit && l.type === 'file' ? `<small class="muted">${T('Zostaw puste, aby zachować obecny plik.')}</small>` : ''}</div>
-      <div data-for="xt"><label class="fl">${T('Adres serwera')}<input id="lSrv" value="${esc(l.server)}" placeholder="http://serwer:8080" inputmode="url"></label>
+      <div data-for="xt"><label class="fl">${T('Adres serwera')}<input id="lSrv" value="${esc(l.server)}" placeholder="https://serwer:8080" inputmode="url"></label>
         <label class="fl">${T('Nazwa użytkownika')}<input id="lUser" value="${esc(l.user)}" autocomplete="off"></label>
         <label class="fl">${T('Hasło')}<input id="lPass" type="password" value="${esc(l.pass)}" autocomplete="off"></label>
         <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
       <label class="fl">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
+      <label class="fl"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(langText('Zezwalam na HTTP.', 'Allow HTTP.'))}</span></label>
+      <p class="muted small">${esc(langText('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.', 'Playlist data and backups may contain passwords. Do not share them.'))}</p>
       <p class="muted small">${T('Program nie zawiera żadnych kanałów. Dodajesz listę od swojego dostawcy.')}</p>
       <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${edit ? T('Zapisz') : T('Dodaj')}</button></div>`,
     { no: () => closeDialog(), ok: () => submit() });
@@ -813,13 +835,21 @@
     async function submit() {
       const n = { id: l.id || ('l' + Date.now().toString(36)), on: l.on !== false, type, name: $('#lName', d).value.trim(), url: $('#lUrl', d).value.trim(), server: $('#lSrv', d).value.trim(), user: $('#lUser', d).value.trim(), pass: $('#lPass', d).value, fmt: $('#lFmt', d).value, epgUser: $('#lEpg', d).value.trim() };
       let fileText = null;
-      if (type === 'm3u' && !/^(https?|ftp):\/\//i.test(n.url)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
+      if (type === 'm3u' && !C.httpUrl(n.url)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
       if (type === 'xt' && (!n.server || !n.user)) { toast(T('Podaj adres serwera, nazwę użytkownika i hasło.'), 3500); return; }
+      if (type === 'xt') {
+        n.server = C.normUrl(n.server);
+        const u = C.httpUrl(n.server);
+        if (!u || u.username || u.password || u.search || u.hash) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
+      }
+      if (n.epgUser && !C.httpUrl(n.epgUser)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
+      if (insecureList(n) && !$('#lAllowHttp', d).checked) { toast(httpWarning, 5000); return; }
       if (type === 'file') {
         const f = $('#lFile', d).files[0];
+        if (f && f.size > C.MAX_LIST) { toast(errorText({code:'LIMIT'}), 5000); return; }
         if (f) fileText = await f.text(); else if (!(edit && l.type === 'file')) { toast(T('Wybierz plik listy.'), 3000); return; }
       }
-      if (!n.name) n.name = type === 'xt' ? n.server.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : n.url.replace(/^https?:\/\//, '').replace(/[/?].*$/, '');
+      if (!n.name) n.name = type === 'xt' ? C.safeSource(n.server) : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : C.safeSource(n.url);
       closeDialog();
       if (fileText != null) await DB.put('file:' + n.id, fileText);
       const old = listById(n.id);
@@ -830,7 +860,7 @@
         await fetchList(listById(n.id));
         const L = listById(n.id);
         toast(T('Dodano: kanałów {c}', { c: L.count }) + (L.vod ? ', ' + T('filmów {v}', { v: L.vod }) : ''), 3500);
-      } catch (e) { const L = listById(n.id); L.err = String(e.message || e); saveLists(); toast(T('Nie udało się wczytać listy: {e}', { e: L.err }), 6000); }
+      } catch (e) { const L = listById(n.id); L.err = errorText(e); saveLists(); toast(T('Nie udało się wczytać listy: {e}', { e: L.err }), 6000); }
       rebuild(); renderPanel();
       if (S.epgOnLists) updateEpg(true);
     }
@@ -896,7 +926,7 @@
       return { title: T('Przewodnik TV'), items: [
         head(T('Źródła przewodnika TV')),
         ...src.map((u) => ({ type: 'src', u })),
-        act(T('Dodaj źródło'), async () => { const u = await promptDlg(T('Adres przewodnika TV (XMLTV)'), '', { ph: 'http://…/epg.xml.gz' }); if (u && /^https?:\/\//i.test(u.trim())) { S.epgExtra.push(u.trim()); save(); renderPanel(); } }, '', 'accent'),
+        act(T('Dodaj źródło'), async () => { const u = await promptDlg(T('Adres przewodnika TV (XMLTV)'), '', { ph: 'http://…/epg.xml.gz' }); if (u && C.httpUrl(u.trim())) { if (unsafeHttp(u.trim()) && !(await confirmDlg(httpWarning, T('OK')))) return; S.epgExtra.push(u.trim()); save(); renderPanel(); } }, '', 'accent'),
         opt('epgPast', T('Liczba przechowywanych minionych dni'), [0, 1, 2, 3, 5, 7].map((n) => [n, String(n)])),
         tog('epgDesc', T('Przechowuj opisy programów')),
         head(T('Opcje aktualizacji')),
@@ -966,6 +996,7 @@
   };
   function listInfo(l) {
     const p = [l.type === 'xt' ? 'Xtream Codes' : l.type === 'file' ? T('Plik M3U') : 'M3U'];
+    if (insecureList(l)) p.push('HTTP ⚠');
     if (l.count != null) p.push(T('Kanałów: {n}', { n: l.count }));
     if (l.vod) p.push(T('filmy: {n}', { n: l.vod }));
     if (l.series) p.push(T('seriale: {n}', { n: l.series }));
@@ -1003,7 +1034,7 @@
       else if (it.type === 'radio') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}</span>${it.on ? IC.check : ''}</div>`;
       else if (it.type === 'text') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(S[it.key] || it.ph || '')}</small></span></div>`;
       else if (it.type === 'list') { const l = it.l; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${l.on !== false ? ' on' : ''}">${l.on !== false ? IC.check : ''}</i><span>${esc(l.name)}<small>${esc(l.err ? T('Błąd: {e}', { e: l.err }) : listInfo(l))}</small></span></div>`; }
-      else if (it.type === 'src') { const off = S.epgOff.indexOf(it.u) >= 0; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${off ? '' : ' on'}">${off ? '' : IC.check}</i><span class="url">${esc(it.u)}${S.epgExtra.indexOf(it.u) >= 0 ? `<small>${T('Dodane ręcznie – przytrzymaj OK, aby usunąć')}</small>` : ''}</span></div>`; }
+      else if (it.type === 'src') { const off = S.epgOff.indexOf(it.u) >= 0; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${off ? '' : ' on'}">${off ? '' : IC.check}</i><span class="url">${esc(C.safeSource(it.u))} · ${i+1}${S.epgExtra.indexOf(it.u) >= 0 ? `<small>${T('Dodane ręcznie – przytrzymaj OK, aby usunąć')}</small>` : ''}</span></div>`; }
       else if (it.type === 'lang') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Język')}<small>${esc(I.NAMES[LANG])}</small></span></div>`;
       else if (it.type === 'theme') { const tp = window.PakerTheme ? window.PakerTheme.get() : 'system'; h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Motyw')}<small>${esc({ system: T('Jak w systemie'), light: T('Jasny'), dark: T('Ciemny') }[tp])}</small></span></div>`; }
       else h += `<div class="pi f${it.cls ? ' ' + it.cls : ''}${sel(i)}" data-i="${i}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.cls === 'busy' ? '<i class="spin"></i>' : ''}</div>`;
@@ -1045,6 +1076,7 @@
 
   /* ---------- kopia danych ---------- */
   async function exportData() {
+    if (!(await confirmDlg(langText('Kopia może zawierać hasła i tajne adresy list. Zapisz ją w bezpiecznym miejscu.', 'Backups may contain passwords and private playlist URLs. Store them securely.'), T('Zapisz')))) return;
     const files = {};
     for (const l of lists) if (l.type === 'file') { try { files[l.id] = await DB.get('file:' + l.id); } catch (e) { /* brak */ } }
     const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
@@ -1169,7 +1201,7 @@
     const l = listById(x.list);
     dialog(`<h2>${esc(x.name)}</h2><p class="muted">${T('Pobieram odcinki…')}</p>`, { close: () => closeDialog() });
     const p = x.eps ? Promise.resolve(C.m3uEpisodes(x)) : getJson(C.xtApi(l, 'get_series_info', '&series_id=' + x.sid)).then((d) => C.xtEpisodes(l, d));
-    p.then((d) => seriesDialog(x, d)).catch((e) => { dialog(`<h2>${esc(x.name)}</h2><p>${esc(String(e.message || e))}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); });
+    p.then((d) => seriesDialog(x, d)).catch((e) => { dialog(`<h2>${esc(x.name)}</h2><p>${esc(errorText(e))}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); });
   }
   function seriesDialog(x, d, si) {
     if (!d.seasons.length) { dialog(`<h2>${esc(x.name)}</h2><p>${T('Brak odcinków.')}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); return; }

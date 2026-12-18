@@ -31,6 +31,24 @@ Najnowsza wersja: **[Releases](https://github.com/jkusa87-art/IPTV-by-Paker/rele
 
 Program jest też dostępny w **Menedżerze Paker**.
 
+## Prywatność i limity
+
+Nowe adresy Xtream bez schematu domyślnie używają HTTPS. Wcześniejsze listy
+bez schematu zachowują HTTP (dla zgodności); są oznaczone w ustawieniach.
+Nowy lub edytowany adres HTTP wymaga świadomego zaznaczenia zgody. Uwaga:
+listy M3U mogą wskazywać strumienie HTTP niezależnie od adresu samej listy.
+
+Komunikaty diagnostyczne nie wypisują pełnych adresów i ścieżek z hasłami.
+Kopie JSON nadal zawierają dane logowania i adresy, podobnie jak zapis
+ustawień na urządzeniu — przechowuj je prywatnie. Bezpieczny magazyn systemowy
+i dalsze ograniczenie CORS/redirectów w aplikacjach natywnych pozostają do wdrożenia.
+
+Pobieranie list M3U/JSON jest ograniczone do 64 MiB, źródeł XMLTV do 128 MiB
+(licząc zarówno dane odbierane, jak i rozpakowane), pojedynczy rekord XMLTV
+do 2 MiB i łącznie do 500 tys. programów na aktualizację. Przekroczenie limitu
+odrzuca niekompletne źródło EPG; część poprawnie wczytanych źródeł może zostać
+zachowana. Testy: `node tests/test.js` i `node tests/privacy-limits.test.js`.
+
 ## Sterowanie pilotem
 
 - **OK** – odtwórz w podglądzie, drugie OK – pełny ekran; na pełnym ekranie OK pokazuje listę kanałów.

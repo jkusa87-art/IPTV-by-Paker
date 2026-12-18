@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const { gzipSync } = require('node:zlib');
+const C = require('../shared/core.js');
+const stream = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(x); c.close(); } });
+async function main() {
+  assert.equal(C.normUrl('host.test:8080/'), 'https://host.test:8080');
+  assert.equal(C.normUrl('http://host.test:8080/'), 'http://host.test:8080');
+  assert.equal(C.safeSource('https://user:pass@host.test/live/user/pass/12?password=secret'), 'https://host.test');
+  assert.equal(C.safeSource('file:///etc/secret'), '—');
+  assert.equal(C.httpUrl('javascript:alert(1)'), null);
+  assert.equal(C.networkError(new Error('HTTP 403')), 'HTTP 403');
+  assert.equal(C.networkError(new Error('https://u:p@host.test?secret=123')), 'NETWORK');
+  const enc = new TextEncoder();
+  const raw = enc.encode('Zażółć gęślą jaźń');
+  let result = '';
+  await C.textStream(stream(raw.subarray(0,1),raw.subarray(1,4), raw.subarray(4)), t => result += t, 100);
+  assert.equal(result,'Zażółć gęślą jaźń');
+  const zip = gzipSync(raw);
+  result='';
+  await C.textStream(stream(zip.subarray(0,1), zip.subarray(1)), t => result+=t, 100);
+  assert.equal(result,'Zażółć gęślą jaźń');
+  await assert.rejects(C.textStream(stream(new Uint8Array(100)),()=>{},32), {code:'LIMIT'});
+  const bomb = gzipSync(Buffer.alloc(10000,65));
+  await assert.rejects(C.textStream(stream(bomb),()=>{},1000), {code:'LIMIT'});
+  const p = C.XmlTv(()=>{},()=>{});
+  assert.throws(()=>p.push('<programme>'+ 'x'.repeat(C.MAX_XML_RECORD)),{code:'LIMIT'});
+  const q = C.XmlTv(()=>{},()=>{});
+  assert.throws(()=>q.push('<channel>'+ 'x'.repeat(C.MAX_XML_RECORD)+'</channel>'),{code:'LIMIT'});
+  console.log('OK – HTTPS, redakcja adresów, limity strumieni i XMLTV');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
