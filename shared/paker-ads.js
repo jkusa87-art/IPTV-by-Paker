@@ -83,7 +83,7 @@
     '#paker-ad b,#paker-ad span,#paker-ad em{color:inherit}#paker-ad span{overflow:hidden;text-overflow:ellipsis;opacity:.75}' +
     '#paker-ad em{flex:none;font-style:normal;font-weight:700;border:1.5px solid var(--brand,#f08a24);border-radius:99px;padding:2px 12px}' +
     'html.paker-ad-on{--paker-ad-h:48px}html.paker-ad-on body{box-sizing:border-box;padding-bottom:48px}' +
-    '@media print,(max-height:420px){#paker-ad{display:none}html.paker-ad-on{--paker-ad-h:0px}html.paker-ad-on body{padding-bottom:0}}';
+    '@media print,(max-height:300px){#paker-ad{display:none}html.paker-ad-on{--paker-ad-h:0px}html.paker-ad-on body{padding-bottom:0}}';
   document.head.appendChild(css);
 
   var bar = document.createElement('a');

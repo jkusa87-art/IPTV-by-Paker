@@ -16,7 +16,16 @@ Program **nie zawiera żadnych kanałów**. Dodajesz listę od swojego dostawcy 
 - Ustawienia wzorowane na TiviMate: bufor, dekoder sprzętowy/programowy, **AFR**, przekazywanie dźwięku, odtwarzanie tunelowane, proporcje obrazu, zewnętrzny odtwarzacz, User-Agent, UDP proxy, kopia danych do pliku.
 - Standard Paker: 14 języków, motyw jak w systemie / jasny / ciemny, animowana ikona, pasek programów Paker na dole.
 
-Filmy i seriale (z list Xtream Codes i M3U): kategorie, plakaty, sortowanie, wyszukiwanie, sezony i odcinki, blokada kategorii PIN-em. Nagrywanie pojawi się w kolejnej wersji.
+Filmy i seriale (z list Xtream Codes i M3U): kategorie, plakaty, sortowanie, wyszukiwanie, sezony i odcinki, blokada kategorii PIN-em.
+
+Nowe w wersji 2.1:
+
+- **Dźwięk i napisy**: wybór ścieżki dźwięku (np. lektor albo oryginał) i napisów podczas oglądania – przycisk na pełnym ekranie albo przytrzymanie OK na pilocie.
+- **Kontynuuj oglądanie**: filmy i odcinki zapamiętują miejsce, w którym przerwano; przy ponownym włączeniu „Wznów od…” albo „Od początku”. Osobna kategoria i pasek postępu na plakacie.
+- **Pasek przewijania** w filmach i archiwum: przeciągnij albo dotknij w dowolnym miejscu, przyciski −10 s, pauza, +10 s.
+- Pasek w prawym górnym rogu zgodny ze standardem Paker (motyw, flaga języka) i pasek programów Paker także na telefonie w poziomie.
+
+Nagrywanie i przypomnienia pojawią się w kolejnej wersji.
 
 ## Pobieranie
 
