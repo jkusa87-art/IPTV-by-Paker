@@ -29,12 +29,12 @@ assert.strictEqual(r.channels[2].url, 'http://s/live/4.ts');
 assert.deepStrictEqual(r.groups, ['PL| OGÓLNE', 'Filmy', 'Inne']);
 // Xtream
 const l = { id: 'X', server: 'host.tv:8080/', user: 'u', pass: 'p w' };
-assert.strictEqual(C.xtApi(l, 'get_live_streams'), 'http://host.tv:8080/player_api.php?username=u&password=p%20w&action=get_live_streams');
+assert.strictEqual(C.xtApi(l, 'get_live_streams'), 'https://host.tv:8080/player_api.php?username=u&password=p%20w&action=get_live_streams');
 const x = C.xtBuild(l, {}, [{ category_id: '5', category_name: 'Sport' }], [{ stream_id: 9, name: 'Eurosport', category_id: '5', epg_channel_id: 'es.pl', tv_archive: 1, tv_archive_duration: 2 }]);
-assert.strictEqual(x.channels[0].url, 'http://host.tv:8080/live/u/p%20w/9.ts');
+assert.strictEqual(x.channels[0].url, 'https://host.tv:8080/live/u/p%20w/9.ts');
 assert.strictEqual(x.channels[0].group, 'Sport');
 const t0 = new Date(2026, 11, 17, 21, 25).getTime();
-assert.strictEqual(C.catchupUrl(x.channels[0], t0, t0 + 55 * 60000, l), 'http://host.tv:8080/timeshift/u/p%20w/55/2026-12-17:21-25/9.ts');
+assert.strictEqual(C.catchupUrl(x.channels[0], t0, t0 + 55 * 60000, l), 'https://host.tv:8080/timeshift/u/p%20w/55/2026-12-17:21-25/9.ts');
 assert.match(C.catchupUrl(r.channels[0], t0, t0 + 60000), /^http:\/\/s\/live\/1\.ts\?utc=\d+&lutc=\d+$/);
 assert.strictEqual(C.catchupUrl({ url: 'http://a/b.m3u8', cu: 'default', cus: '?start={utc}&d={duration}' }, 1000000, 1060000), 'http://a/b.m3u8?start=1000&d=60');
 assert.strictEqual(C.catchupUrl(r.channels[1], t0, t0 + 1), '');
@@ -62,11 +62,11 @@ assert.deepStrictEqual(me.seasons.map((x) => [x.n, x.eps.map((e) => e.num)]), [[
 // Xtream: filmy, seriale, odcinki
 const xm = C.xtMovies(l, [{ category_id: '1', category_name: 'Akcja' }], [{ stream_id: 7, name: 'Film (2020)', category_id: '1', rating_5based: '3.5', container_extension: 'mkv', added: '100' }]);
 assert.strictEqual(xm[0].group, 'Akcja'); assert.strictEqual(xm[0].y, 2020); assert.strictEqual(xm[0].r, 7);
-assert.strictEqual(C.xtVodUrl(l, 'movie', 7, 'mkv'), 'http://host.tv:8080/movie/u/p%20w/7.mkv');
+assert.strictEqual(C.xtVodUrl(l, 'movie', 7, 'mkv'), 'https://host.tv:8080/movie/u/p%20w/7.mkv');
 const xs = C.xtSeriesList(l, [], [{ series_id: 3, name: 'Serial', cover: 'c.jpg', plot: 'x' }]);
 assert.strictEqual(xs[0].sid, 3);
 const xe = C.xtEpisodes(l, { episodes: { 1: [{ id: '55', episode_num: 2, title: 'B', season: 1, container_extension: 'mp4' }, { id: '54', episode_num: 1, title: 'A', season: 1, container_extension: 'mp4' }], 2: [{ id: '60', episode_num: 1, title: 'C', season: 2 }] }, info: { plot: 'p' } });
-assert.strictEqual(xe.seasons.length, 2); assert.strictEqual(xe.seasons[0].eps[0].url, 'http://host.tv:8080/series/u/p%20w/54.mp4'); assert.strictEqual(xe.plot, 'p');
+assert.strictEqual(xe.seasons.length, 2); assert.strictEqual(xe.seasons[0].eps[0].url, 'https://host.tv:8080/series/u/p%20w/54.mp4'); assert.strictEqual(xe.plot, 'p');
 // XMLTV
 assert.strictEqual(C.xmltvTime('20261217212500 +0100'), Date.UTC(2026, 11, 17, 20, 25));
 const chans = [], progs = [];

@@ -15,7 +15,7 @@
   const SE_RE = /\bS(\d{1,2})\s*E(\d{1,3})\b/i;
   const VOD_RE = /\/(movie|movies|series|vod)\/|\.(mp4|mkv|avi|mov|wmv|m4v)(\?|$)/i;
   function attrs(s) {
-    const o = {}; const re = /([\w-]+)\s*=\s*"([^"]*)"|([\w-]+)\s*=\s*'([^']*)'|([\w-]+)\s*=\s*([^\s"',]+)/g; let m;
+    const o = Object.create(null); const re = /([\w-]+)\s*=\s*"([^"]*)"|([\w-]+)\s*=\s*'([^']*)'|([\w-]+)\s*=\s*([^\s"',]+)/g; let m;
     while ((m = re.exec(s))) o[(m[1] || m[3] || m[5]).toLowerCase()] = m[2] != null ? m[2] : m[4] != null ? m[4] : m[6];
     return o;
   }
@@ -27,10 +27,70 @@
     }
     return [line, ''];
   }
-  function normUrl(u) { u = String(u || '').trim(); if (u && !/^[a-z][\w+.-]*:\/\//i.test(u)) u = 'http://' + u; return u.replace(/\/+$/, ''); }
+  const MAX_LIST = 64 * 1024 * 1024, MAX_EPG = 128 * 1024 * 1024, MAX_XML_RECORD = 2 * 1024 * 1024;
+  function normUrl(u) {
+    u = String(u || '').trim();
+    if (u && !/^[a-z][\w+.-]*:\/\//i.test(u)) u = 'https://' + u;
+    return u.replace(/\/+$/, '');
+  }
+  function httpUrl(u) {
+    try { const x = new URL(u); return ['http:', 'https:'].includes(x.protocol) ? x : null; } catch { return null; }
+  }
+  function safeSource(u) { const x = httpUrl(u); return x ? x.origin : '—'; }
+  // Komunikat nigdy nie zawiera adresu z query, ścieżki Xtream ani danych logowania.
+  function networkError(e) {
+    const m = /^(HTTP [1-5]\d{2})$/.exec(String(e && e.message || e));
+    return m ? m[1] : e && e.code === 'LIMIT' ? 'LIMIT' : 'NETWORK';
+  }
+  function limitError() { const e = new Error('Data size limit exceeded'); e.code = 'LIMIT'; return e; }
+  async function textStream(body, onText, max = MAX_LIST) {
+    if (!body) return;
+    const rd = body.getReader();
+    let received = 0, decoded = 0, reader;
+    try {
+      const prefix = [];
+      while (received < 2) {
+        const first = await rd.read();
+        if (first.done) break;
+        received += first.value.byteLength;
+        if (received > max) throw limitError();
+        prefix.push(first.value);
+      }
+      if (!received) return;
+      const head = new Uint8Array(received);
+      let offset = 0; for (const part of prefix) { head.set(part, offset); offset += part.length; }
+      let src = new ReadableStream({
+        start(c) { c.enqueue(head); },
+        async pull(c) {
+          const x = await rd.read();
+          if (x.done) { c.close(); return; }
+          received += x.value.byteLength;
+          if (received > max) { c.error(limitError()); return; }
+          c.enqueue(x.value);
+        },
+        cancel() { return rd.cancel(); }
+      });
+      if (head[0] === 0x1f && head[1] === 0x8b) src = src.pipeThrough(new DecompressionStream('gzip'));
+      reader = src.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const x = await reader.read();
+        if (x.done) break;
+        decoded += x.value.byteLength;
+        if (decoded > max) throw limitError();
+        const t = decoder.decode(x.value, { stream: true });
+        if (t) onText(t);
+      }
+      const tail = decoder.decode(); if (tail) onText(tail);
+    } finally {
+      if (reader) { try { await reader.cancel(); } catch {} reader.releaseLock(); }
+      try { await rd.cancel(); } catch {} rd.releaseLock();
+    }
+  }
 
   /* ---------- M3U ---------- */
   function parseM3U(text, listId) {
+    if (String(text).length > MAX_LIST) throw limitError();
     const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
     const out = { channels: [], vod: 0, epg: [], groups: [], movies: [], series: [] };
     const sermap = new Map();
@@ -62,7 +122,7 @@
       if (!c.group) c.group = grp;
       let url = line, ua = opts.ua || '';
       const pipe = url.indexOf('|'); // kodi: url|User-Agent=...
-      if (pipe > 0) { const q = url.slice(pipe + 1); url = url.slice(0, pipe); const m = /User-Agent=([^&]+)/i.exec(q); if (m) ua = decodeURIComponent(m[1]); }
+      if (pipe > 0) { const q = url.slice(pipe + 1); url = url.slice(0, pipe); const m = /User-Agent=([^&]+)/i.exec(q); if (m) { try { ua = decodeURIComponent(m[1]); } catch { /* błędny opcjonalny nagłówek */ } } }
       if (VOD_RE.test(url) || SE_RE.test(c.name)) {
         const g = c.group || grp || '';
         const m = SE_RE.exec(c.name);
@@ -101,7 +161,7 @@
     const base = (info && info.server_info && info.server_info.url) ? null : null; // adres zostaje taki, jaki podał użytkownik
     void base;
     const srv = normUrl(l.server);
-    const cmap = {}; const groups = [];
+    const cmap = Object.create(null); const groups = [];
     for (const c of cats || []) { cmap[c.category_id] = c.category_name; groups.push(c.category_name); }
     const ext = l.fmt === 'hls' ? 'm3u8' : 'ts';
     const out = { channels: [], vod: 0, epg: [xtEpgUrl(l)], groups };
@@ -121,7 +181,7 @@
   /* ---------- Xtream: filmy i seriale ---------- */
   function xtVodUrl(l, kind, id, ext) { return normUrl(l.server) + '/' + kind + '/' + encodeURIComponent(l.user) + '/' + encodeURIComponent(l.pass) + '/' + id + '.' + (ext || 'mp4'); }
   function xtMovies(l, cats, streams) {
-    const cm = {}; for (const c of cats || []) cm[c.category_id] = c.category_name;
+    const cm = Object.create(null); for (const c of cats || []) cm[c.category_id] = c.category_name;
     const out = [];
     for (const s of streams || []) {
       const y = /(19|20)\d\d/.exec(s.year || s.releasedate || '') || /[(\[]((19|20)\d\d)[)\]]/.exec(s.name || '');
@@ -131,7 +191,7 @@
     return out;
   }
   function xtSeriesList(l, cats, list) {
-    const cm = {}; for (const c of cats || []) cm[c.category_id] = c.category_name;
+    const cm = Object.create(null); for (const c of cats || []) cm[c.category_id] = c.category_name;
     const out = [];
     for (const s of list || []) {
       const y = /(19|20)\d\d/.exec(s.releaseDate || s.release_date || s.year || '');
@@ -142,7 +202,7 @@
   }
   /* odpowiedź get_series_info -> sezony z odcinkami */
   function xtEpisodes(l, info) {
-    const seasons = {};
+    const seasons = Object.create(null);
     const e = info && info.episodes;
     const arr = Array.isArray(e) ? e.map((x, i) => (Array.isArray(x) ? x : [x])) : Object.keys(e || {}).map((k) => e[k]);
     arr.forEach((list) => { for (const x of list || []) {
@@ -155,7 +215,7 @@
   }
   /* odcinki z listy M3U -> sezony */
   function m3uEpisodes(sr) {
-    const seasons = {};
+    const seasons = Object.create(null);
     for (const [s, n, name, url] of sr.eps) (seasons[s] || (seasons[s] = [])).push({ num: n, name, url, plot: '', dur: '' });
     return { seasons: Object.keys(seasons).map(Number).sort((a, b) => a - b).map((k) => ({ n: k, eps: seasons[k].sort((a, b) => a.num - b.num) })), plot: '', cast: '', genre: '', year: '' };
   }
@@ -217,6 +277,7 @@
         if (buf.startsWith('<programme', a)) {
           const e = buf.indexOf('</programme>', a);
           if (e < 0) { buf = buf.slice(a); return; }
+          if (e - a > MAX_XML_RECORD) throw limitError();
           const block = buf.slice(a, e);
           i = e + 12;
           const head = block.slice(0, block.indexOf('>') + 1);
@@ -229,6 +290,7 @@
         } else if (buf.startsWith('<channel', a) && /^<channel[\s>]/.test(buf.slice(a, a + 9))) {
           const e = buf.indexOf('</channel>', a);
           if (e < 0) { buf = buf.slice(a); return; }
+          if (e - a > MAX_XML_RECORD) throw limitError();
           const block = buf.slice(a, e);
           i = e + 10;
           const at = attrs(block.slice(0, block.indexOf('>') + 1));
@@ -244,7 +306,7 @@
         if (final && i >= buf.length) { buf = ''; return; }
       }
     }
-    return { push(t) { buf += t; scan(false); }, end() { scan(true); buf = ''; } };
+    return { push(t) { buf += t; scan(false); if (buf.length > MAX_XML_RECORD) throw limitError(); }, end() { scan(true); buf = ''; } };
   }
 
   /* dopasowanie kanału do przewodnika: tvg-id, potem nazwa */
@@ -253,5 +315,5 @@
   /* szukanie: bez wielkości liter i polskich znaków */
   const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 
-  return { hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, fold, VOD_RE };
+  return { hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });
