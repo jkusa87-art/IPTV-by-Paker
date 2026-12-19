@@ -16,7 +16,16 @@ The program **contains no channels**. You add the playlist from your internet TV
 - TiviMate-style settings: buffer, hardware/software decoder, **AFR**, audio passthrough, tunnelled playback, aspect ratio, external player, User-Agent, UDP proxy, backup to a file.
 - Paker standard: 14 languages, system / light / dark theme, animated icon, Paker programs bar at the bottom.
 
-Movies and series (from Xtream Codes and M3U lists): categories, posters, sorting, search, seasons and episodes, PIN lock for categories. Recording is coming in a later version.
+Movies and series (from Xtream Codes and M3U lists): categories, posters, sorting, search, seasons and episodes, PIN lock for categories.
+
+New in version 2.1:
+
+- **Audio and subtitles**: choose the audio track and subtitles while watching – button in full screen, or hold OK on the remote.
+- **Continue watching**: movies and episodes remember where you stopped; “Resume from…” or “From the beginning”. Separate category and a progress bar on the poster.
+- **Seek bar** for movies and catch-up: drag or tap anywhere, −10 s, pause, +10 s buttons.
+- Top-right bar following the Paker standard (theme, language flag) and the Paker apps bar also on phones in landscape.
+
+Recording and reminders are coming in a later version.
 
 ## Download
 

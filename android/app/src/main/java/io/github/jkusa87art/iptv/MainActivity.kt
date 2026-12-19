@@ -33,6 +33,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -50,6 +51,7 @@ import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewAssetLoader
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -166,6 +168,34 @@ class MainActivity : Activity() {
 
     /* ---------- odtwarzacz ---------- */
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+    /* pozycja i długość materiału dla paska przewijania i „Kontynuuj oglądanie” (co sekundę) */
+    private val tick = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && p.mediaItemCount > 0) {
+                val d = p.duration.let { if (it == C.TIME_UNSET) -1L else it }
+                web.evaluateJavascript("window.IPTV&&IPTV.onPos&&IPTV.onPos(${p.currentPosition},$d,${p.isPlaying})", null)
+                web.postDelayed(this, 1000)
+            }
+        }
+    }
+    private fun startTick() { web.removeCallbacks(tick); web.postDelayed(tick, 500) }
+
+    /* ścieżki dźwięku i napisy: lista dla menu w programie */
+    private fun emitTracks(tracks: Tracks) {
+        val a = JSONArray()
+        tracks.groups.forEachIndexed { gi, g ->
+            val type = when (g.type) { C.TRACK_TYPE_AUDIO -> "audio"; C.TRACK_TYPE_TEXT -> "text"; else -> null } ?: return@forEachIndexed
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                a.put(JSONObject().put("type", type).put("g", gi).put("i", i).put("label", f.label ?: "").put("lang", f.language ?: "")
+                    .put("ch", if (f.channelCount > 0) f.channelCount else 0).put("codec", f.sampleMimeType ?: "").put("sel", g.isTrackSelected(i)))
+            }
+        }
+        js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(a.toString())})")
+    }
+
     private fun emit(state: String, info: String = "") = js("window.IPTV&&IPTV.onPlayer(${JSONObject.quote(state)},${JSONObject.quote(info)})")
 
     private fun buildPlayer(ua: String): ExoPlayer {
@@ -206,7 +236,7 @@ class MainActivity : Activity() {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
                 emit("error", error.errorCodeName)
             }
-            override fun onTracksChanged(tracks: Tracks) { autoFrameRate(tracks) }
+            override fun onTracksChanged(tracks: Tracks) { autoFrameRate(tracks); emitTracks(tracks) }
         })
         pv.player = p
         player = p
@@ -234,6 +264,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopPlayer() {
+        web.removeCallbacks(tick)
         player?.let { it.stop(); it.clearMediaItems() }
         pv.visibility = View.INVISIBLE
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -241,7 +272,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() { super.onStop(); hidden = true; player?.pause() }
-    override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { it.seekToDefaultPosition(); it.prepare(); it.play() } } } }
+    override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick() } } } }
     override fun onDestroy() { player?.release(); player = null; web.removeJavascriptInterface("PakerAndroid"); web.destroy(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
@@ -286,8 +317,11 @@ class MainActivity : Activity() {
                 val b = MediaItem.Builder().setUri(url)
                 if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
                 if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
-                p.setMediaItem(b.build())
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+                val start = opts.optLong("start", 0L)
+                if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
                 p.prepare(); p.playWhenReady = true
+                startTick()
                 p.volume = 1f
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
@@ -300,6 +334,22 @@ class MainActivity : Activity() {
                 if (w <= 0 || h <= 0 || p == null || p.mediaItemCount == 0) { pv.visibility = View.INVISIBLE; p?.volume = 0f; return@runOnUiThread }
                 val lp = FrameLayout.LayoutParams(w, h); lp.leftMargin = x; lp.topMargin = y
                 pv.layoutParams = lp; pv.visibility = View.VISIBLE; p.volume = 1f
+            }
+        }
+        @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.seekTo(ms.coerceAtLeast(0)) } }
+        /** type: "audio" albo "text"; i = -1 wyłącza napisy */
+        @JavascriptInterface fun selectTrack(type: String, g: Int, i: Int) {
+            runOnUiThread {
+                val p = player ?: return@runOnUiThread
+                val t = if (type == "text") C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO
+                val b = p.trackSelectionParameters.buildUpon()
+                if (i < 0) b.clearOverridesOfType(t).setTrackTypeDisabled(t, true)
+                else {
+                    val grp = p.currentTracks.groups.getOrNull(g) ?: return@runOnUiThread
+                    if (i >= grp.length) return@runOnUiThread
+                    b.setTrackTypeDisabled(t, false).setOverrideForType(TrackSelectionOverride(grp.mediaTrackGroup, i))
+                }
+                p.trackSelectionParameters = b.build()
             }
         }
         @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
