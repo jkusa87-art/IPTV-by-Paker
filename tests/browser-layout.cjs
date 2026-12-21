@@ -71,6 +71,21 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         console.log(host,w,h,empty?'empty':'data',metrics.ad);
       }
       for(const [w,h] of [[640,296],[720,360],[390,800],[1280,720],[720,360]])await geometry(w,h,true);
+      // Free TV is available even without a user playlist; catalog fallback is offline.
+      await p.locator('[data-nav=free]').click();
+      await p.locator('#freeTv').waitFor();
+      await p.locator('#freeQ').fill('NASA');
+      assert.equal(await p.locator('[data-free-open]').count(),1);
+      await p.locator('[data-free-fav=nasa]').click();
+      await p.locator('[data-a=favorites]').click();
+      await p.locator('#freeQ').fill('');
+      assert.equal(await p.locator('[data-free-open]').count(),1);
+      if(host!=='web'){
+        await p.locator('[data-free-open=nasa]').click();
+        assert.equal(await p.evaluate(()=>window.opened.pop()),'https://www.nasa.gov/live/');
+      }
+      await p.locator('[data-a=close]').click();
+      await p.locator('#freeTv').waitFor({state:'detached'});
       // Actual keyboard/D-pad sequence into the empty state.
       await p.locator('[data-nav=live]').focus();
       await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');

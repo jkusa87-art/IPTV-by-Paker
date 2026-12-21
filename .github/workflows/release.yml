@@ -35,6 +35,7 @@ jobs:
           ./sync.sh
           for d in web desktop/app android/app/src/main/assets; do diff -qr shared "$d"; done
           node tests/test.js
+          node tests/free-tv.test.js
           node tests/privacy-limits.test.js
           for f in shared/*.js web/*.js desktop/*.js tests/*.cjs; do node --check "$f"; done
   desktop-linux:
