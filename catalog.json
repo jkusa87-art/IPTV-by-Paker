@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "reviewed": "2026-12-21",
+  "checked": "2026-12-21",
+  "channels": [
+    {
+      "id": "abc-au",
+      "name": "ABC News Australia",
+      "country": "AU",
+      "language": "en",
+      "category": "news",
+      "url": "https://iview.abc.net.au/show/abc-news-24",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "ebs",
+      "name": "Europe by Satellite",
+      "country": "BE",
+      "language": "en",
+      "category": "news",
+      "url": "https://audiovisual.ec.europa.eu/en/ebs/live/1",
+      "account": false,
+      "pageStatus": "unknown"
+    },
+    {
+      "id": "ebs-plus",
+      "name": "Europe by Satellite+",
+      "country": "BE",
+      "language": "en",
+      "category": "news",
+      "url": "https://audiovisual.ec.europa.eu/en/ebs/live/2",
+      "account": false,
+      "pageStatus": "unknown"
+    },
+    {
+      "id": "dw",
+      "name": "DW News",
+      "country": "DE",
+      "language": "en",
+      "category": "news",
+      "url": "https://www.youtube.com/channel/UCknLrEdhRCp1aegoMqRaCZg",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-de",
+      "name": "Euronews Deutsch",
+      "country": "FR",
+      "language": "de",
+      "category": "news",
+      "url": "https://de.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-en",
+      "name": "Euronews English",
+      "country": "FR",
+      "language": "en",
+      "category": "news",
+      "url": "https://www.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-es",
+      "name": "Euronews Español",
+      "country": "FR",
+      "language": "es",
+      "category": "news",
+      "url": "https://es.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-fr",
+      "name": "Euronews Français",
+      "country": "FR",
+      "language": "fr",
+      "category": "news",
+      "url": "https://fr.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-it",
+      "name": "Euronews Italiano",
+      "country": "FR",
+      "language": "it",
+      "category": "news",
+      "url": "https://it.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-hu",
+      "name": "Euronews Magyar",
+      "country": "FR",
+      "language": "hu",
+      "category": "news",
+      "url": "https://hu.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-pl",
+      "name": "Euronews Polska",
+      "country": "FR",
+      "language": "pl",
+      "category": "news",
+      "url": "https://pl.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-pt",
+      "name": "Euronews Português",
+      "country": "FR",
+      "language": "pt",
+      "category": "news",
+      "url": "https://pt.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-tr",
+      "name": "Euronews Türkçe",
+      "country": "FR",
+      "language": "tr",
+      "category": "news",
+      "url": "https://tr.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "euronews-ru",
+      "name": "Euronews Русский",
+      "country": "FR",
+      "language": "ru",
+      "category": "news",
+      "url": "https://ru.euronews.com/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "france24-fr",
+      "name": "France 24",
+      "country": "FR",
+      "language": "fr",
+      "category": "news",
+      "url": "https://www.youtube.com/watch?v=a47ckXKZjxI",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "france24-en",
+      "name": "France 24 English",
+      "country": "FR",
+      "language": "en",
+      "category": "news",
+      "url": "https://www.youtube.com/watch?v=HvZt-nh9sGg",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "sky",
+      "name": "Sky News",
+      "country": "GB",
+      "language": "en",
+      "category": "news",
+      "url": "https://news.sky.com/watch-live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "tvp-vod",
+      "name": "TVP VOD – TV",
+      "country": "PL",
+      "language": "pl",
+      "category": "general",
+      "url": "https://vod.tvp.pl/",
+      "account": true,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "aj",
+      "name": "Al Jazeera English",
+      "country": "QA",
+      "language": "en",
+      "category": "news",
+      "url": "https://www.aljazeera.com/video/live",
+      "account": false,
+      "pageStatus": "reachable"
+    },
+    {
+      "id": "nasa",
+      "name": "NASA Live",
+      "country": "US",
+      "language": "en",
+      "category": "science",
+      "url": "https://www.nasa.gov/live/",
+      "account": false,
+      "pageStatus": "reachable"
+    }
+  ]
+}
