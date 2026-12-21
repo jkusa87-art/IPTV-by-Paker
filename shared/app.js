@@ -1469,7 +1469,7 @@
     const countryName=c=>label('region',c),languageName=c=>label('language',c);
     function setup(){options('#freeCountry','country',countryName);options('#freeLang','language',languageName);options('#freeCat','category',catName);}
     function render() {
-      const filtered=F.filter(catalog,{query:el('#freeQ').value,country:el('#freeCountry').value,language:el('#freeLang').value,category:el('#freeCat').value,favs:onlyFav?fav:null,countryName,languageName,categoryName});
+      const filtered=F.filter(catalog,{query:el('#freeQ').value,country:el('#freeCountry').value,language:el('#freeLang').value,category:el('#freeCat').value,favs:onlyFav?fav:null,countryName,languageName,categoryName:catName});
       const sorted=filtered.slice().sort((a,b)=>countryName(a.country).localeCompare(countryName(b.country),LANG)||a.name.localeCompare(b.name,LANG));
       el('#freeList').innerHTML=sorted.map(c=>`<div class="free-row"><button type="button" class="mi free-open" data-free-open="${esc(c.id)}"><span><strong>${esc(c.name)}</strong><small>${esc(countryName(c.country))} · ${esc(languageName(c.language))} · ${esc(catName(c.category))}${c.account?' · '+esc(langText('może wymagać konta','may require an account')):''}</small><small>${langText('Otwórz oficjalny odtwarzacz ↗','Open official player ↗')}</small></span></button><button type="button" class="btn free-star" data-free-fav="${esc(c.id)}" aria-pressed="${fav.has(c.id)}" aria-label="${esc(langText('Ulubione','Favorite')+': '+c.name)}">${fav.has(c.id)?'★':'☆'}</button></div>`).join('') || '<p class="muted">'+esc(langText('Brak pasujących kanałów.','No matching channels.'))+'</p>';
     }
