@@ -496,7 +496,13 @@
   }
   $('#rows').addEventListener('scroll', () => renderRows(), { passive: true });
   window.addEventListener('resize', () => { renderTicks(); renderRows(); P.place(); });
-  if (window.ResizeObserver) new ResizeObserver(() => { renderTicks(); renderRows(); P.place(); }).observe($('#body'));
+  if (window.ResizeObserver) {
+    // The EPG's own content width can change after the viewport event (e.g.
+    // scrollbars or the compact header/banner). Recalculate using its final box.
+    const reflow = new ResizeObserver(() => { renderTicks(); renderRows(); P.place(); });
+    reflow.observe($('#body'));
+    reflow.observe($('#rows'));
+  }
   function scrollToRow() {
     const box = $('#rows'), rh = ROW();
     if (selRow * rh < box.scrollTop) box.scrollTop = selRow * rh;
