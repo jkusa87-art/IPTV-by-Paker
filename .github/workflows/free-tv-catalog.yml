@@ -1,0 +1,58 @@
+name: Refresh official Free TV catalog
+on:
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'shared/free-tv-registry.json'
+      - 'shared/free-tv-catalog.json'
+      - 'shared/free-tv.js'
+      - 'tools/update_free_tv.py'
+      - '.github/workflows/free-tv-catalog.yml'
+permissions:
+  contents: read
+concurrency:
+  group: free-tv-catalog
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -p test_free_tv_updater.py
+      - name: Discover and validate approved official sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if git ls-remote --exit-code --heads origin refs/heads/free-tv-data; then
+            git fetch --no-tags origin refs/heads/free-tv-data:refs/remotes/origin/free-tv-data
+            git show origin/free-tv-data:catalog.json > "$RUNNER_TEMP/previous-free-tv.json"
+            args+=(--previous "$RUNNER_TEMP/previous-free-tv.json")
+          else
+            result=$?
+            test "$result" = 2
+          fi
+          python3 tools/update_free_tv.py "${args[@]}" --output "$RUNNER_TEMP/catalog.json"
+          node -e "require('./shared/free-tv.js').normalize(require(process.argv[1]))" "$RUNNER_TEMP/catalog.json"
+      - name: Publish data only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Paker catalog"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git show-ref --verify --quiet refs/remotes/origin/free-tv-data; then
+            git switch -c free-tv-data --track origin/free-tv-data
+          else
+            git switch --orphan free-tv-data
+          fi
+          cp "$RUNNER_TEMP/catalog.json" catalog.json
+          git add catalog.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh verified official Free TV pages"
+          git push origin HEAD:refs/heads/free-tv-data
