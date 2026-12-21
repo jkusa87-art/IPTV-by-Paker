@@ -1,5 +1,5 @@
 /* IPTV by Paker – rdzeń bez interfejsu: listy M3U, Xtream Codes, przewodnik XMLTV, catch-up.
-   GPL-3.0, (C) 2026 jkusa87-art. Działa w przeglądarce i w Node (testy). */
+   GPL-3.0, (C) 2026 PakerSoft (pakersoft.com). Działa w przeglądarce i w Node (testy). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PakerIPTV = factory();

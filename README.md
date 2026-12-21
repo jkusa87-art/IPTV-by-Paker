@@ -69,4 +69,4 @@ zachowana. Testy: `node tests/test.js` i `node tests/privacy-limits.test.js`.
 
 Wspólny interfejs jest w `shared/`. `./sync.sh` kopiuje go do `desktop/app` (Electron) i `android/app/src/main/assets` (WebView + ExoPlayer). Wydania buduje GitHub Actions po wypchnięciu tagu `v*`.
 
-Licencja: GNU GPL v3. Autor: jkusa87-art.
+Licencja: GNU GPL v3. Autor: pakersoft.com.

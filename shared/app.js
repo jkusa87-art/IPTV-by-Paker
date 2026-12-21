@@ -1,5 +1,5 @@
 /* IPTV by Paker — interfejs (komputer: Electron, Android/Android TV: WebView + ExoPlayer)
-   GPL-3.0, (C) 2026 jkusa87-art */
+   GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 (function () {
   'use strict';
   const C = window.PakerIPTV, I = window.PakerI18n;
@@ -1110,7 +1110,7 @@
     ] }),
     about: () => ({ title: T('O aplikacji'), items: [
       { type: 'info', label: NAME, sub: T('Wersja') + ' ' + VERSION },
-      { type: 'info', label: T('Autor'), sub: 'jkusa87-art' },
+      { type: 'info', label: T('Autor'), sub: 'pakersoft.com' },
       { type: 'info', label: T('Licencja'), sub: 'GNU GPL v3' },
       android && A.deviceName ? { type: 'info', label: T('Nazwa urządzenia'), sub: A.deviceName() } : null,
       act(T('Strona programu'), () => openUrl('https://jkusa87-art.github.io/'), 'jkusa87-art.github.io'),

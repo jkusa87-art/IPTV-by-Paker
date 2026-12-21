@@ -3,7 +3,7 @@
   "version": "2.3.0",
   "description": "IPTV by Paker — odtwarzacz telewizji internetowej z przewodnikiem TV",
   "main": "main.js",
-  "author": "jkusa87-art",
+  "author": "PakerSoft (https://pakersoft.com)",
   "license": "GPL-3.0",
   "homepage": "https://github.com/jkusa87-art/IPTV-by-Paker",
   "scripts": {

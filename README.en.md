@@ -31,4 +31,4 @@ Recording and reminders are coming in a later version.
 
 Latest version: **[Releases](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest)** — `IPTV-Windows.exe`, `IPTV-Android.apk`, `IPTV-Linux.AppImage`, `IPTV-macOS-AppleSilicon.dmg`, `IPTV-macOS-Intel.dmg`. Also available in the **Paker Manager**.
 
-Licence: GNU GPL v3. Author: jkusa87-art.
+Licence: GNU GPL v3. Author: pakersoft.com.
