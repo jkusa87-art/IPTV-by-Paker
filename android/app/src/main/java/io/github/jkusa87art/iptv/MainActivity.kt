@@ -87,6 +87,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isTv) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.statusBarColor = Color.parseColor("#0D1526")
         window.navigationBarColor = Color.parseColor("#0D1526")
         immersive()
@@ -384,3 +385,4 @@ class MainActivity : Activity() {
         }
     }
 }
+

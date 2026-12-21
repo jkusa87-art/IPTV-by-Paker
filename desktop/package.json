@@ -1,6 +1,6 @@
 {
   "name": "iptv-by-paker",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "IPTV by Paker — odtwarzacz telewizji internetowej z przewodnikiem TV",
   "main": "main.js",
   "author": "jkusa87-art",
@@ -27,3 +27,4 @@
     "mac": { "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
   }
 }
+
