@@ -2,9 +2,9 @@
 
 **Telewizja internetowa z przewodnikiem TV** — darmowy odtwarzacz IPTV z rodziny programów Paker dla **Android TV, Androida, Windows, Linuxa i macOS**. Bez konta i bez opłat. [English](README.en.md)
 
-Program **nie zawiera żadnych kanałów**. Dodajesz listę od swojego dostawcy telewizji internetowej.
+Program nie hostuje ani nie retransmituje kanałów. **Paker Free TV** to katalog oficjalnych bezpłatnych transmisji (kraje, języki, kategorie, wyszukiwanie i ulubione); otwiera odtwarzacz nadawcy. Własne listy M3U/Xtream pozostają niezależne. Dostępność i logowanie zależą od nadawcy.
 
-## Co potrafi (wersja 1)
+## Co potrafi
 
 - **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
 - **TV na żywo** jak w telewizorze: menu po lewej, grupy kanałów, **podgląd wideo** z opisem programu, **przewodnik TV (EPG)** z osią czasu i linią „teraz”.
