@@ -15,6 +15,7 @@ jobs:
           node-version: 22
       - run: node --check shared/app.js
       - run: node tests/test.js
+      - run: node tests/free-tv.test.js
       - run: node tests/privacy-limits.test.js
   android:
     runs-on: ubuntu-latest
