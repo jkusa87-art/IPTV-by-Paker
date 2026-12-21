@@ -1,0 +1,110 @@
+[
+  {
+    "id": "euronews-ar",
+    "name": "Euronews العربية",
+    "country": "FR",
+    "language": "ar",
+    "category": "news",
+    "url": "https://ar.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-de",
+    "name": "Euronews Deutsch",
+    "country": "FR",
+    "language": "de",
+    "category": "news",
+    "url": "https://de.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-el",
+    "name": "Euronews Ελληνικά",
+    "country": "FR",
+    "language": "el",
+    "category": "news",
+    "url": "https://el.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-es",
+    "name": "Euronews Español",
+    "country": "FR",
+    "language": "es",
+    "category": "news",
+    "url": "https://es.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-fa",
+    "name": "Euronews فارسی",
+    "country": "FR",
+    "language": "fa",
+    "category": "news",
+    "url": "https://fa.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-fr",
+    "name": "Euronews Français",
+    "country": "FR",
+    "language": "fr",
+    "category": "news",
+    "url": "https://fr.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-hu",
+    "name": "Euronews Magyar",
+    "country": "FR",
+    "language": "hu",
+    "category": "news",
+    "url": "https://hu.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-it",
+    "name": "Euronews Italiano",
+    "country": "FR",
+    "language": "it",
+    "category": "news",
+    "url": "https://it.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-pt",
+    "name": "Euronews Português",
+    "country": "FR",
+    "language": "pt",
+    "category": "news",
+    "url": "https://pt.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-ru",
+    "name": "Euronews Русский",
+    "country": "FR",
+    "language": "ru",
+    "category": "news",
+    "url": "https://ru.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "euronews-tr",
+    "name": "Euronews Türkçe",
+    "country": "FR",
+    "language": "tr",
+    "category": "news",
+    "url": "https://tr.euronews.com/live",
+    "account": false
+  },
+  {
+    "id": "un-webtv",
+    "name": "UN Web TV",
+    "country": "US",
+    "language": "en",
+    "category": "public",
+    "url": "https://webtv.un.org/",
+    "account": false
+  }
+]
