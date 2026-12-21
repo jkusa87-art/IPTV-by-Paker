@@ -1446,7 +1446,7 @@
     try { if(cached && cached.doc) { const c=F.normalize(cached.doc); if(c.reviewed>=catalog.reviewed) catalog=c; } } catch (_) {}
     const fav=new Set(store.get('free-tv-favorites',[]));
     const label=(kind,code)=>{try{return new Intl.DisplayNames([LANG],{type:kind}).of(code)||code;}catch(_){return code;}};
-    const catName=k=>({general:langText('Ogólne','General'),news:langText('Wiadomości','News'),science:langText('Nauka','Science')})[k]||k;
+    const catName=k=>({general:langText('Ogólne','General'),news:langText('Wiadomości','News'),science:langText('Nauka','Science'),public:langText('Instytucje publiczne','Public institutions')})[k]||k;
     const d=dialog(`<div id="freeTv"><h2>Paker Free TV</h2>
       <p class="muted small">${langText('Bezpłatne transmisje z oficjalnych źródeł. Otwierają się w odtwarzaczu nadawcy; dostępność i ewentualne logowanie zależą od kraju.','Free broadcasts from official sources. They open in the broadcaster’s player; availability and any sign-in depend on your region.')}</p>
       <label class="fl">${langText('Wyszukaj kanał','Find a channel')}<input id="freeQ" type="search" autocomplete="off" autofocus></label>
@@ -1454,6 +1454,7 @@
       <label class="fl">${langText('Kraj','Country')}<select id="freeCountry"></select></label>
       <label class="fl">${langText('Język','Language')}<select id="freeLang"></select></label>
       <label class="fl">${langText('Kategoria','Category')}<select id="freeCat"></select></label>
+      <label class="fl">${langText('Sortuj według','Sort by')}<select id="freeSort"><option value="country">${langText('Kraj','Country')}</option><option value="category">${langText('Kategoria','Category')}</option><option value="name">${langText('Nazwa','Name')}</option></select></label>
       </div>
       <div class="free-toolbar"><button class="btn" data-a="favorites" aria-pressed="false">${langText('Ulubione','Favorites')}</button><button class="btn" data-a="refresh">${langText('Odśwież katalog','Refresh catalog')}</button><button class="btn" data-a="close">${T('Zamknij')}</button></div>
       <p id="freeStatus" class="muted small" role="status"></p><div id="freeList" class="mlist"></div></div>`,
@@ -1470,24 +1471,26 @@
     function setup(){options('#freeCountry','country',countryName);options('#freeLang','language',languageName);options('#freeCat','category',catName);}
     function render() {
       const filtered=F.filter(catalog,{query:el('#freeQ').value,country:el('#freeCountry').value,language:el('#freeLang').value,category:el('#freeCat').value,favs:onlyFav?fav:null,countryName,languageName,categoryName:catName});
-      const sorted=filtered.slice().sort((a,b)=>countryName(a.country).localeCompare(countryName(b.country),LANG)||a.name.localeCompare(b.name,LANG));
-      el('#freeList').innerHTML=sorted.map(c=>`<div class="free-row"><button type="button" class="mi free-open" data-free-open="${esc(c.id)}"><span><strong>${esc(c.name)}</strong><small>${esc(countryName(c.country))} · ${esc(languageName(c.language))} · ${esc(catName(c.category))}${c.account?' · '+esc(langText('może wymagać konta','may require an account')):''}</small><small>${langText('Otwórz oficjalny odtwarzacz ↗','Open official player ↗')}</small></span></button><button type="button" class="btn free-star" data-free-fav="${esc(c.id)}" aria-pressed="${fav.has(c.id)}" aria-label="${esc(langText('Ulubione','Favorite')+': '+c.name)}">${fav.has(c.id)?'★':'☆'}</button></div>`).join('') || '<p class="muted">'+esc(langText('Brak pasujących kanałów.','No matching channels.'))+'</p>';
+      const sorted=F.sort(filtered,el('#freeSort').value,{countryName,categoryName:catName,locale:LANG});
+      const pageStatus=c=>({reachable:langText('Strona dostępna','Page reachable'),unavailable:langText('Strona niedostępna','Page unavailable'),unknown:langText('Dostępność niepotwierdzona','Availability unconfirmed')})[c.pageStatus]||langText('Dostępność niepotwierdzona','Availability unconfirmed');
+      el('#freeList').innerHTML=sorted.map(c=>`<div class="free-row"><button type="button" class="mi free-open" data-free-open="${esc(c.id)}"><span><strong>${esc(c.name)}</strong><small>${esc(countryName(c.country))} · ${esc(languageName(c.language))} · ${esc(catName(c.category))}${c.account?' · '+esc(langText('może wymagać konta','may require an account')):''}</small><small>${langText('Otwórz oficjalny odtwarzacz ↗','Open official player ↗')} · ${esc(pageStatus(c))}</small></span></button><button type="button" class="btn free-star" data-free-fav="${esc(c.id)}" aria-pressed="${fav.has(c.id)}" aria-label="${esc(langText('Ulubione','Favorite')+': '+c.name)}">${fav.has(c.id)?'★':'☆'}</button></div>`).join('') || '<p class="muted">'+esc(langText('Brak pasujących kanałów.','No matching channels.'))+'</p>';
     }
     const alive=()=>host.isConnected;
     function status(message){if(alive())el('#freeStatus').textContent=message;}
+    const catalogStatus=()=>langText('Źródła zweryfikowane: ','Sources reviewed: ')+catalog.reviewed+' · '+(catalog.checked?langText('Kontrola stron: ','Page check: ')+catalog.checked:langText('Brak aktualnej kontroli stron','No recent page check'));
     async function refresh(){
       if(busy)return; busy=true;
       status(langText('Aktualizuję katalog…','Updating catalog…'));
       try{
         const next=F.normalize(await getJson(F.endpoint));
-        if(next.reviewed<catalog.reviewed)throw new Error('Older catalog');
+        if(next.reviewed<catalog.reviewed || (catalog.checked && (!next.checked || next.checked<catalog.checked)))throw new Error('Older catalog');
         catalog=next;store.set('free-tv-catalog',{at:Date.now(),doc:catalog});
-        if(alive()){const active=document.activeElement,wasResult=active?.closest('#freeList');setup();render();if(wasResult)el('#freeQ').focus();status(langText('Katalog sprawdzony: ','Catalog reviewed: ')+catalog.reviewed);}
+        if(alive()){const active=document.activeElement,wasResult=active?.closest('#freeList');setup();render();if(wasResult)el('#freeQ').focus();status(catalogStatus());}
       }catch(_){status(langText('Aktualizacja niedostępna. Używam ostatniego katalogu.','Update unavailable. Using the last catalog.'));}
       finally{busy=false;}
     }
     el('#freeQ').addEventListener('input',render);
-    for(const id of ['#freeCountry','#freeLang','#freeCat'])el(id).addEventListener('change',render);
+    for(const id of ['#freeCountry','#freeLang','#freeCat','#freeSort'])el(id).addEventListener('change',render);
     el('#freeList').addEventListener('click',e=>{
       const b=e.target.closest('button');if(!b)return;
       const id=b.dataset.freeOpen||b.dataset.freeFav,c=catalog.channels.find(x=>x.id===id);if(!c)return;
@@ -1497,7 +1500,7 @@
       if(onlyFav){render();el('#freeQ').focus();}
       else{b.textContent=fav.has(id)?'★':'☆';b.setAttribute('aria-pressed',String(fav.has(id)));}
     });
-    setup();render();status(langText('Katalog sprawdzony: ','Catalog reviewed: ')+catalog.reviewed);
+    setup();render();status(catalogStatus());
     if(!cached||Date.now()-cached.at>86400000)refresh();
   }
 

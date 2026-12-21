@@ -74,6 +74,11 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       // Free TV is available even without a user playlist; catalog fallback is offline.
       await p.locator('[data-nav=free]').click();
       await p.locator('#freeTv').waitFor();
+      await p.locator('#freeSort').selectOption('category');
+      await p.locator('#freeCountry').selectOption('PL');
+      assert.equal(await p.locator('[data-free-open]').count(),1);
+      await p.locator('#freeCountry').selectOption('');
+      await p.locator('#freeSort').selectOption('name');
       await p.locator('#freeQ').fill('NASA');
       assert.equal(await p.locator('[data-free-open]').count(),1);
       await p.locator('[data-free-fav=nasa]').click();

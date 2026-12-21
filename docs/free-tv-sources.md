@@ -11,3 +11,7 @@ The catalog links to the official player, not extracted stream endpoints. No reb
 - ABC: https://help.abc.net.au/hc/en-us/articles/13845760226831-How-can-I-access-ABC-services-overseas.
 - NASA: https://www.nasa.gov/live/ and https://www.nasa.gov/ways-to-watch/ (programming is free, schedules and third-party rights vary).
 - European Commission: https://audiovisual.ec.europa.eu/en/about-ebs and https://audiovisual.ec.europa.eu/en/conditions-of-use.
+
+## Automatic catalog (2.3.0)
+
+The approved registry adds candidate language editions documented by Euronews at https://pl.euronews.com/about, and UN Web TV (https://webtv.un.org/; https://www.un.org/en/node/205121). Each Euronews edition is classified under the broadcaster's country (France), not the language's country. The daily job probes only the registered official HTTPS player pages, adds candidates whose pages respond successfully with HTML, and retains existing sources during outages. No arbitrary lists, redirected destinations, extracted streams, or native HLS. HTTP reachability is not a guarantee of broadcast playback, licensing of native playback, or regional availability. A 404/410 means the page is unavailable; other errors and redirects remain unconfirmed. New broadcasters require source review and an app update to approve exact player destinations. The data-only branch is updated automatically; the application refreshes on opening Free TV after 24 hours, or manually, with cached and bundled fallback.
