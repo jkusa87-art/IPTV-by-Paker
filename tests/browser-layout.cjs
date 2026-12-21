@@ -60,9 +60,13 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         assert(await p.locator('#paker-bar button').evaluateAll(buttons=>buttons.length>=3&&buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})), 'SDK controls must be reachable inside the header');
         if(empty){const b=p.locator('#emptyAdd');await b.scrollIntoViewIfNeeded();assert(await b.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));}
         else {
-          const channel=p.locator('.row .ch').first();
-          await channel.waitFor();
-          assert(await channel.evaluate(el=>{const r=el.getBoundingClientRect(),rows=document.querySelector('#rows').getBoundingClientRect(),ad=document.querySelector('#paker-ad').getBoundingClientRect(),top=document.querySelector('#top').getBoundingClientRect();const low=Math.max(r.top,rows.top),high=Math.min(r.bottom,rows.bottom,ad.top);return top.bottom<=ad.top+1&&high-low>=24&&el.contains(document.elementFromPoint(r.left+r.width/2,(low+high)/2));}));
+          // Virtual EPG rows may be replaced during resize; query the current
+          // DOM on animation frames and require its final computed width and hit target.
+          const channelGeometry=(details=false)=>{const el=document.querySelector('.row .ch'),box=document.querySelector('#rows');if(!el)return details?{ok:false,reason:'no channel'}:false;const r=el.getBoundingClientRect(),rows=box.getBoundingClientRect(),ad=document.querySelector('#paker-ad').getBoundingClientRect(),top=document.querySelector('#top').getBoundingClientRect();const low=Math.max(r.top,rows.top),high=Math.min(r.bottom,rows.bottom,ad.top),hit=document.elementFromPoint(r.left+r.width/2,(low+high)/2);const ok=top.bottom<=ad.top+1&&high-low>=24&&Math.abs(r.width-box.clientWidth*.34)<=1&&el.contains(hit);return details?{ok,visible:high-low,width:r.width,expected:box.clientWidth*.34,hit:String(hit?.className),top:top.bottom,ad:ad.top}:ok;};
+          try {await p.waitForFunction(channelGeometry,false,{timeout:3000});}
+          catch(e){throw Error('Channel geometry at '+host+' '+w+'x'+h+': '+JSON.stringify(await p.evaluate(channelGeometry,true)),{cause:e});}
+          const result=await p.evaluate(channelGeometry,true);
+          assert(result.ok,JSON.stringify(result));
         }
         console.log(host,w,h,empty?'empty':'data',metrics.ad);
       }
