@@ -281,7 +281,7 @@
     renderGroups();
     selectGroup(curGroup, true);
     renderEmpty();
-    if (chans.size && zone === 'rail' && view === 'live' && $('#panel').hidden) { zone = 'rows'; paintFocus(); }
+    if (chans.size && !$('#epg').hidden && zone === 'rail' && view === 'live' && $('#panel').hidden) { zone = 'rows'; paintFocus(); }
   }
 
   /* ====================== interfejs ====================== */
@@ -306,7 +306,7 @@
   };
   const NAV = [
     ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
-    ['rec', T('Nagrania'), IC.rec], ['fav', T('Moja lista'), IC.mark],
+    ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark],
   ];
   $('#app').innerHTML = `
   <header class="top">
@@ -317,10 +317,10 @@
     <select id="lang" class="langsel" hidden data-notr aria-label="${T('Język')}">${Object.keys(I.NAMES).map((c) => `<option value="${c}"${c === LANG ? ' selected' : ''}>${I.NAMES[c]}</option>`).join('')}</select>
   </header>
   <div id="body">
-    <nav id="rail">
-      ${NAV.map(([k, t, i]) => `<button class="ri" data-nav="${k}">${i}<span>${t}</span></button>`).join('')}
+    <nav id="rail" aria-label="${esc(NAME)}">
+      ${NAV.map(([k, t, i]) => `<button type="button" class="ri" data-nav="${k}" aria-label="${esc(t)}">${i}<span>${esc(t)}</span></button>`).join('')}
       <div class="sp"></div>
-      <button class="ri" data-nav="settings">${IC.gear}<span>${T('Ustawienia')}</span></button>
+      <button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>
     </nav>
     <section id="gcol">
       <div id="recentBox"><h3>${T('Ostatnio oglądane')}</h3><ul id="recent"></ul><button class="more" id="recentMore" hidden></button></div>
@@ -338,7 +338,7 @@
       <div id="empty" hidden></div>
       <div id="vod" hidden>
         <ul id="vclist"></ul>
-        <div id="vmain"><div id="vbar"><b id="vtitle"></b><span class="sp"></span><button class="btn" id="vsort"></button><button class="btn" id="vq">${IC.search}</button></div><div id="vgrid"></div></div>
+        <div id="vmain"><div id="vbar"><b id="vtitle"></b><span class="sp"></span><button class="btn" id="vsort"></button><button class="btn" id="vq" aria-label="${esc(T('Szukaj'))}">${IC.search}<span>${T('Szukaj')}</span></button></div><div id="vgrid"></div></div>
       </div>
     </section>
   </div>
@@ -383,7 +383,7 @@
     const ul = $('#glist');
     ul.innerHTML = groups.map((g, i) => g.head
       ? `<li class="gh">${esc(g.name)}</li>`
-      : `<li class="gi${g.id === curGroup ? ' cur' : ''}" data-i="${i}">${locked.has(g.id) ? IC.lock : ''}<span class="gn">${esc(g.name)}</span>${S.showCount ? `<small>${g.chans.length}</small>` : ''}</li>`).join('');
+      : `<li class="gi${g.id === curGroup ? ' cur' : ''}" role="button" aria-current="${g.id === curGroup}" data-i="${i}">${locked.has(g.id) ? IC.lock : ''}<span class="gn">${esc(g.name)}</span>${S.showCount ? `<small>${g.chans.length}</small>` : ''}</li>`).join('');
     renderRecent();
   }
   let recentOpen = false;
@@ -404,16 +404,21 @@
     if (!g || g.head) return;
     if (locked.has(g.id) && !(await askPin())) return;
     selectGroup(g.id);
+    renderEmpty();
     if (after) after();
   }
   function selectGroup(id, keep) {
     const g = groups.find((x) => x.id === id);
     curGroup = g ? g.id : '';
+    if (view === 'live' && curGroup) {
+      activeNav = curGroup === '@fav' ? 'fav' : 'live';
+      $$('#rail .ri').forEach(b => { const cur = b.dataset.nav === activeNav; b.classList.toggle('cur', cur); if (cur) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+    }
     store.set('group', curGroup);
     groupChans = g ? g.chans : [];
     if (!keep) { selRow = 0; if (zone === 'cells') zone = 'rows'; resetTime(); renderTicks(); }
     selRow = Math.min(selRow, Math.max(0, groupChans.length - 1));
-    $$('#glist .gi').forEach((li) => li.classList.toggle('cur', groups[+li.dataset.i].id === curGroup));
+    $$('#glist .gi').forEach((li) => {const current = groups[+li.dataset.i].id === curGroup; li.classList.toggle('cur', current); li.setAttribute('aria-current',String(current));});
     $('#rows').scrollTop = 0;
     renderRows(); scrollToRow(); showInfo();
   }
@@ -491,6 +496,7 @@
   }
   $('#rows').addEventListener('scroll', () => renderRows(), { passive: true });
   window.addEventListener('resize', () => { renderTicks(); renderRows(); P.place(); });
+  if (window.ResizeObserver) new ResizeObserver(() => { renderTicks(); renderRows(); P.place(); }).observe($('#body'));
   function scrollToRow() {
     const box = $('#rows'), rh = ROW();
     if (selRow * rh < box.scrollTop) box.scrollTop = selRow * rh;
@@ -552,7 +558,7 @@
   }
 
   /* ---------- pusty stan ---------- */
-  let view = 'live';
+  let view = 'live', activeNav = 'live';
   function renderEmpty() {
     const e = $('#empty');
     let msg = '', btn = '';
@@ -569,7 +575,7 @@
     } else if (!chans.size) {
       msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>`;
       btn = `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>`;
-    } else if (view === 'fav' && !groupChans.length) {
+    } else if (activeNav === 'fav' && !groupChans.length) {
       msg = `<h2>${T('Moja lista jest pusta')}</h2><p>${T('Przytrzymaj OK (albo kliknij prawym przyciskiem) na kanale i wybierz „Dodaj do ulubionych”.')}</p>`;
     }
     const empty = !!msg;
@@ -578,10 +584,12 @@
     $('#gcol').hidden = isVodView() || view === 'rec' || !chans.size;
     if (showVod) { vodRender(); }
     else if (empty) {
-      e.innerHTML = `<img class="anim" src="icon-anim.webp" alt="">${msg}${btn}`;
-      const a = $('#emptyAdd'); if (a) a.onclick = () => addListDialog();
+      e.innerHTML = `<div class="empty-content"><img class="anim" src="icon-anim.webp" alt="">${msg}<div class="empty-actions">${btn}</div></div>`;
+      const a = $('#emptyAdd'); if (a) a.onclick = async () => { if (!S.pinOn || !S.pinLists || await askPin()) addListDialog(); };
       const u = $('#emptyUpd'); if (u) u.onclick = () => updateLists();
     } else { renderTicks(); renderRows(); }
+    if (!empty && zone === 'empty') zone = showVod ? 'vcats' : 'rows';
+    if (empty && !['rail','panel','empty'].includes(zone)) { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex(b => b.dataset.nav === activeNav)); }
     P.place();
   }
 
@@ -1121,7 +1129,7 @@
     pStack = [['root']]; pSel = 0; $('#panel').hidden = false; zone = 'panel'; renderPanel();
   }
   function openPage(id, arg) { pStack.push([id, arg]); pSel = 0; renderPanel(); }
-  function closePanel() { $('#panel').hidden = true; pStack = []; zone = view === 'live' ? 'rows' : 'rail'; renderRows(); }
+  function closePanel() { $('#panel').hidden = true; pStack = []; toRail(); }
   let pItems = [];
   function renderPanel() {
     if ($('#panel').hidden || !pStack.length) return;
@@ -1150,7 +1158,7 @@
       else h += `<div class="pi f${it.cls ? ' ' + it.cls : ''}${sel(i)}" data-i="${i}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.cls === 'busy' ? '<i class="spin"></i>' : ''}</div>`;
     });
     $('#pBody').innerHTML = h;
-    const s = $('#pBody .sel'); if (s) s.scrollIntoView({ block: 'nearest' });
+    const s = $('#pBody .sel'); if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   async function panelActivate(i, long) {
     const it = pItems[i]; if (!it) return;
@@ -1350,6 +1358,11 @@
   function vodKey(k) {
     const st = VS[view];
     if (zone === 'vcats') {
+      if (railHorizontal()) {
+        if (k === 'up' || k === 'back') { toRail(); vodRender(true); return true; }
+        if (k === 'left' || k === 'right') { st.ci = Math.max(0, Math.min(vCats.length - 1, st.ci + (k === 'left' ? -1 : 1))); vodRender(true); return true; }
+        if (k === 'ok' || k === 'down') { vodPickCat(vCats[st.ci], true); return true; }
+      }
       if (k === 'up') { st.ci = Math.max(0, st.ci - 1); vodRender(true); return true; }
       if (k === 'down') { st.ci = Math.min(vCats.length - 1, st.ci + 1); vodRender(true); return true; }
       if (k === 'left') { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex((b) => b.classList.contains('cur'))); paintFocus(); vodRender(true); return true; }
@@ -1362,7 +1375,7 @@
       if (k === 'left') { zone = 'vcats'; vodRender(true); return true; }
       if (k === 'right') { zoneIdx = 1; vodRender(true); return true; }
       if (k === 'down') { zone = 'vgrid'; vodRender(true); return true; }
-      if (k === 'up') return true;
+      if (k === 'up') { if (railHorizontal()) { zone = 'vcats'; vodRender(true); } return true; }
       if (k === 'ok') {
         if (zoneIdx === 0) { st.sort = SORTS[(SORTS.indexOf(st.sort) + 1) % SORTS.length]; st.idx = 0; st.lim = 120; vodRender(); }
         else promptDlg(T('Szukaj'), st.q, { ph: T('Tytuł…') }).then((v) => { if (v != null) { st.q = v.trim(); st.idx = 0; st.lim = 120; vodRender(); } });
@@ -1418,27 +1431,47 @@
 
   /* ====================== nawigacja ====================== */
   function setView(v) {
-    view = v;
-    $$('#rail .ri').forEach((b) => b.classList.toggle('cur', b.dataset.nav === v));
-    if (v === 'fav') { const g = groups.find((x) => x.id === '@fav'); if (g) selectGroup('@fav'); view = 'live'; v = 'fav'; $$('#rail .ri').forEach((b) => b.classList.toggle('cur', b.dataset.nav === 'fav')); }
+    activeNav = v;
+    view = v === 'fav' ? 'live' : v;
+    $$('#rail .ri').forEach(b => {
+      const current = b.dataset.nav === activeNav;
+      b.classList.toggle('cur', current);
+      if (current) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
+    });
+    if (v === 'fav') { const g = groups.find(x => x.id === '@fav'); if (g) selectGroup('@fav'); }
+    else if (v === 'live' && curGroup === '@fav') {
+      const g = groups.find(x => !x.head && x.id !== '@fav' && !locked.has(x.id));
+      if (g) selectGroup(g.id); else selectGroup('@fav');
+    }
     renderEmpty();
-    if (v === 'fav' && !groupChans.length) { view = 'fav'; renderEmpty(); view = 'live'; }
   }
-  $('#rail').onclick = (e) => { const b = e.target.closest('.ri'); if (b) railGo(b.dataset.nav); };
+  const railHorizontal = () => getComputedStyle($('#rail')).flexDirection === 'row';
+  const compactGroups = () => getComputedStyle($('#glist')).display === 'flex';
+  const activeRailIndex = () => Math.max(0, $$('#rail .ri').findIndex(b => b.dataset.nav === activeNav));
+  function toRail() { zone = 'rail'; zoneIdx = activeRailIndex(); paintFocus(); }
+  $('#rail').onclick = (e) => { const b = e.target.closest('.ri'); if (b) { zone = 'rail'; zoneIdx = $$('#rail .ri').indexOf(b); railGo(b.dataset.nav); paintFocus(); } };
   function railGo(k) {
     if (k === 'settings') return openSettings();
     if (k === 'search') return searchDialog();
     setView(k);
-    if (k === 'live' || k === 'fav') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); }
+    if (!$('#empty').hidden) { zone = 'rail'; zoneIdx = activeRailIndex(); }
+    else if (k === 'live' || k === 'fav') { zone = 'groups'; zoneIdx = Math.max(0, groups.findIndex(g => g.id === curGroup)); }
+    else if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex(c => c.id === VS[view].cat)); vodRender(true); }
   }
   function focusZone(z, i) { zone = z; zoneIdx = i == null ? zoneIdx : i; paintFocus(); }
   function paintFocus() {
-    $$('#rail .ri').forEach((b, i) => b.classList.toggle('sel', zone === 'rail' && i === zoneIdx));
+    const rail = $$('#rail .ri');
+    rail.forEach((b, i) => b.classList.toggle('sel', zone === 'rail' && i === zoneIdx));
+    if (rail.includes(document.activeElement)) {
+      if (zone === 'rail' && rail[zoneIdx] && document.activeElement !== rail[zoneIdx]) rail[zoneIdx].focus({preventScroll:true});
+      else if (zone !== 'rail') document.activeElement.blur();
+    }
+    if (zone !== 'empty' && document.activeElement?.closest('#empty')) document.activeElement.blur();
     $$('#glist .gi').forEach((li) => li.classList.toggle('sel', zone === 'groups' && +li.dataset.i === zoneIdx));
     $$('#recent .rc').forEach((li, i) => li.classList.toggle('sel', zone === 'recent' && i === zoneIdx));
     $('#recentMore').classList.toggle('sel', zone === 'recentMore');
     const s = zone === 'groups' ? $('#glist .gi.sel') : zone === 'rail' ? $('#rail .ri.sel') : zone === 'recent' ? $('#recent .rc.sel') : null;
-    if (s) s.scrollIntoView({ block: 'nearest' });
+    if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     renderRows(); showInfo();
   }
   const navGroups = () => groups.map((g, i) => (g.head ? -1 : i)).filter((i) => i >= 0);
@@ -1481,6 +1514,7 @@
       return true;
     }
     if (k === 'back') {
+      if (zone === 'empty') { toRail(); return true; }
       if (zone === 'cells') { zone = 'rows'; renderRows(); showInfo(); return true; }
       if (zone !== 'rail') { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex((b) => b.classList.contains('cur'))); paintFocus(); return true; }
       if (android) {
@@ -1497,10 +1531,16 @@
     if (k === 'chup' || k === 'chdown') { if (P.cur) { zap(k === 'chup' ? -1 : 1); goFull(); } return true; }
     if (zone === 'rail') {
       const n = $$('#rail .ri').length;
-      if (k === 'up') { zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
-      if (k === 'down') { zoneIdx = Math.min(n - 1, zoneIdx + 1); paintFocus(); return true; }
+      const horizontal = railHorizontal();
+      if (k === (horizontal ? 'left' : 'up')) { zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
+      if (k === (horizontal ? 'right' : 'down')) { zoneIdx = Math.min(n - 1, zoneIdx + 1); paintFocus(); return true; }
       if (k === 'ok') { railGo($$('#rail .ri')[zoneIdx].dataset.nav); paintFocus(); return true; }
-      if (k === 'right') { if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex((c) => c.id === VS[view].cat)); vodRender(true); } else if (view === 'live' && !$('#gcol').hidden) { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } else if (!$('#empty').hidden) { const b = $('#empty button'); if (b) b.focus(); } return true; }
+      if (k === (horizontal ? 'down' : 'right')) { if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex((c) => c.id === VS[view].cat)); paintFocus(); vodRender(true); } else if (view === 'live' && !$('#gcol').hidden) { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } else if (!$('#empty').hidden) { const b = $('#empty button'); if (b) { zone = 'empty'; b.focus(); paintFocus(); } } return true; }
+      return true;
+    }
+    if (zone === 'empty') {
+      if (k === 'ok') { const b = $('#empty button'); if (b) b.click(); return true; }
+      if (k === 'left' || k === 'up' || k === 'back') { toRail(); return true; }
       return true;
     }
     if (zone === 'recent' || zone === 'recentMore') {
@@ -1509,18 +1549,20 @@
       if (k === 'down') { if (zone === 'recent' && zoneIdx < n - 1) zoneIdx++; else if (zone === 'recent' && !$('#recentMore').hidden) zone = 'recentMore'; else { zone = 'groups'; zoneIdx = navGroups()[0]; } paintFocus(); return true; }
       if (k === 'ok') { if (zone === 'recentMore') { $('#recentMore').click(); paintFocus(); } else { const li = $$('#recent .rc')[zoneIdx]; if (li) li.click(); } return true; }
       if (k === 'left') { zone = 'rail'; zoneIdx = 1; paintFocus(); return true; }
-      if (k === 'right') { zone = 'rows'; paintFocus(); return true; }
+      if (k === 'right') { if (!$('#epg').hidden && groupChans.length) { zone = 'rows'; paintFocus(); } else toRail(); return true; }
       return true;
     }
     if (zone === 'groups') {
-      if (k === 'up') { stepGroup(-1); return true; }
-      if (k === 'down') { stepGroup(1); return true; }
-      if (k === 'ok' || k === 'right') { const g = groups[zoneIdx]; openGroup(g, () => { zone = 'rows'; selRow = 0; renderRows(); showInfo(); }); return true; }
-      if (k === 'left') { zone = 'rail'; zoneIdx = 1; paintFocus(); return true; }
+      const horizontal = compactGroups();
+      if (k === (horizontal ? 'left' : 'up')) { stepGroup(-1); return true; }
+      if (k === (horizontal ? 'right' : 'down')) { stepGroup(1); return true; }
+      if (k === 'ok' || k === (horizontal ? 'down' : 'right')) { const g = groups[zoneIdx]; openGroup(g, () => { if ($('#epg').hidden || !groupChans.length) { zone = 'groups'; zoneIdx = groups.indexOf(g); paintFocus(); return; } zone = 'rows'; selRow = 0; renderRows(); showInfo(); }); return true; }
+      if (k === (horizontal ? 'up' : 'left')) { toRail(); return true; }
       return true;
     }
     if (zone === 'rows' || zone === 'cells') {
       if (!groupChans.length) { if (k === 'left') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } return true; }
+      if (zone === 'rows' && compactGroups() && k === 'up' && selRow === 0) { zone = 'groups'; zoneIdx = Math.max(0, groups.findIndex(g => g.id === curGroup)); paintFocus(); return true; }
       if (k === 'up' || k === 'down' || k === 'pgup' || k === 'pgdn') {
         const d = { up: -1, down: 1, pgup: -8, pgdn: 8 }[k];
         selRow = Math.max(0, Math.min(groupChans.length - 1, selRow + d)); scrollToRow(); showInfo(); return true;
@@ -1593,7 +1635,7 @@
     let k = KEYS[e.key];
     if (typing && k !== 'back' && !(k === 'up' || k === 'down')) return;
     if (typing && k === 'back' && e.key === 'Backspace') return;
-    if (!$('#dlg').hidden && k === 'ok' && t && t.tagName === 'BUTTON') return; // przycisk w oknie sam obsłuży Enter
+    if (k === 'ok' && t && (t.tagName === 'BUTTON' || t.tagName === 'A') && !fs) return; // natywny Enter/Space dla rzeczywistego fokusu
     if (/^[0-9]$/.test(e.key) && !typing && $('#dlg').hidden) { digit(e.key); e.preventDefault(); return; }
     if (k === 'f11') { if (fs) exitFull(); else goFull(); e.preventDefault(); return; }
     if (!k) return;
@@ -1612,12 +1654,26 @@
   });
   // klawisze przekazane z Androida (Wstecz, Kanał+/-, Menu, Info, Pauza)
   window.IPTV.key = (k) => { if (k === 'back') { key('back'); return 'ok'; } key(k); return 'ok'; };
+  document.addEventListener('focusin', (e) => {
+    const b = e.target.closest('#rail .ri'); if (b) { zone = 'rail'; zoneIdx = $$('#rail .ri').indexOf(b); paintFocus(); }
+    else if (e.target.closest('#empty button')) { zone = 'empty'; paintFocus(); }
+  });
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest('#rail')) zone = 'rail';
     else if (e.target.closest('#gcol')) zone = 'groups';
     else if (e.target.closest('#rows')) zone = 'rows';
     else if (e.target.closest('#panel')) zone = 'panel';
   });
+  document.addEventListener('click', e => {
+    const ad = e.target.closest('#paker-ad');
+    if (!ad || (!android && !desktop)) return;
+    try {
+      const u = new URL(ad.href);
+      if (u.protocol === 'https:' && ['pakersoft.com','jkusa87-art.github.io'].includes(u.hostname)) {
+        e.preventDefault(); e.stopImmediatePropagation(); openUrl(u.href);
+      }
+    } catch (_) {}
+  }, true);
   $('#hlogo').onclick = () => { if (!$('#panel').hidden) closePanel(); };
   document.addEventListener('click', (e) => { if (!$('#panel').hidden && !e.target.closest('#panel') && !e.target.closest('#dlg') && !e.target.closest('#rail')) closePanel(); }, true);
 
@@ -1650,7 +1706,7 @@
     setView('live');
     await loadStored();
     rebuild();
-    zone = chans.size ? 'rows' : 'rail'; zoneIdx = 1; paintFocus();
+    zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
     if (S.lastOnStart) { const c = chans.get(store.get('last', '')); if (c) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000));
     if (store.get('needUpdate', false) || (S.listsOnStart && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
@@ -1658,3 +1714,4 @@
     setInterval(() => { if (Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true); }, 3600000);
   })();
 })();
+
