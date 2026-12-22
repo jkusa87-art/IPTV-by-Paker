@@ -1,5 +1,5 @@
-## IPTV by Paker 2.3.2
+## IPTV by Paker 2.3.3
 
-Dezinstalator usuwa skróty programu z pulpitu i menu Start, a obce zostawia. Linki i dolny pasek prowadzą na pakersoft.com.
+W prawym górnym rogu jest jedna ikona ustawień. Tryb (jak w systemie, jasny, ciemny) i język wybiera się w ustawieniach. Ikona jest na stałe w pasku, w jednym poziomie z nazwą programu.
 
-The uninstaller removes the program’s shortcuts from the desktop and Start menu and leaves others alone. Links and the bottom bar point to pakersoft.com.
+There is a single settings icon in the top right corner. Theme (follow system, light, dark) and language are chosen in settings. The icon stays in the bar, level with the program name.

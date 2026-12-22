@@ -8,8 +8,8 @@ android {
         minSdk 24
         targetSdk 34
         // wersja z tagu wydania (np. v1.0.1 -> 1.0.1 / 10001)
-        versionName((project.findProperty('verName') ?: '2.3.2') as String)
-        versionCode((project.findProperty('verCode') ?: '20302') as Integer)
+        versionName((project.findProperty('verName') ?: '2.3.3') as String)
+        versionCode((project.findProperty('verCode') ?: '20303') as Integer)
     }
     // wspólny klucz rodziny Paker (alias „paker”), w GitHub Actions z sekretów
     signingConfigs {
