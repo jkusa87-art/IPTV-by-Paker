@@ -362,6 +362,10 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*")) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) }
             }
         }
+        @JavascriptInterface fun openSite(url: String, name: String) {
+            if (SiteActivity.address(url) == null) return
+            runOnUiThread { stopPlayer(); startActivity(Intent(this@MainActivity, SiteActivity::class.java).putExtra("url", url).putExtra("name", name.take(60))) }
+        }
         @JavascriptInterface fun openUrl(url: String) {
             if (!OK_SCHEME.containsMatchIn(url)) return
             runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) } }

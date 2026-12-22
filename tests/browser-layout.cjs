@@ -71,6 +71,18 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         console.log(host,w,h,empty?'empty':'data',metrics.ad);
       }
       for(const [w,h] of [[640,296],[720,360],[390,800],[1280,720],[720,360]])await geometry(w,h,true);
+      // Serwisy TV: lista, własny serwis (tylko https) i przekazanie adresu do okna programu.
+      await p.locator('[data-nav=sites]').click(); await p.locator('#tvSites').waitFor();
+      assert.equal(await p.locator('.tvgo').count(),11);
+      await p.locator('[data-a=add]').click(); await p.locator('#pIn').fill('Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#pIn').waitFor(); await p.locator('#pIn').fill('http://zly.invalid'); await p.locator('[data-a=ok]').click();
+      await p.locator('#tvSites').waitFor(); assert.equal(await p.locator('.tvgo').count(),11);
+      await p.locator('[data-a=add]').click(); await p.locator('#pIn').fill('Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#pIn').waitFor(); await p.locator('#pIn').fill('https://tv.invalid/'); await p.locator('[data-a=ok]').click();
+      await p.locator('.tvrm').waitFor(); assert.equal(await p.locator('.tvgo').count(),12);
+      await p.locator('.tvrm').click(); await p.waitForFunction(()=>document.querySelectorAll('.tvgo').length===11);
+      if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+host+'.png'});
+      await p.locator('#tvSites [data-a=close]').click(); await p.locator('#tvSites').waitFor({state:'detached'});
       // Actual keyboard/D-pad sequence into the empty state.
       await p.locator('[data-nav=live]').focus();
       await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');

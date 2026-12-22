@@ -305,7 +305,7 @@
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
   };
   const NAV = [
-    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
+    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['sites', T('Serwisy TV'), IC.series], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
     ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark],
   ];
   $('#app').innerHTML = `
@@ -1438,6 +1438,52 @@
   $('#vq').onclick = () => { zone = 'vbar'; zoneIdx = 1; vodKey('ok'); };
 
 
+  /* ====================== serwisy telewizyjne ====================== */
+  /* Legalne serwisy z własnym logowaniem; free = serwis sam udostępnia część kanałów bez opłat (sprawdzone w grudniu 2026). */
+  const SITES = [
+    { id: 'pilot', n: 'Pilot WP', u: 'https://pilot.wp.pl/', free: 1 },
+    { id: 'sweet', n: 'SWEET.TV', u: 'https://sweet.tv/pl', free: 1 },
+    { id: 'canal', n: 'CANAL+', u: 'https://www.canalplus.com/pl/ogladaj-za-darmo', free: 1 },
+    { id: 'tvp', n: 'TVP VOD', u: 'https://vod.tvp.pl/', free: 1 },
+    { id: 'player', n: 'Player', u: 'https://player.pl/', free: 1 },
+    { id: 'megogo', n: 'MEGOGO', u: 'https://megogo.net/pl', free: 1 },
+    { id: 'polsat', n: 'Polsat Box Go', u: 'https://polsatboxgo.pl/' },
+    { id: 'gonet', n: 'goNET.TV', u: 'https://www.gonet.tv/' },
+    { id: 'playnow', n: 'PLAY NOW', u: 'https://playnow.pl/' },
+    { id: 'tvsmart', n: 'TV Smart (Vectra)', u: 'https://tvsmart.pl/' },
+  ];
+  const siteUrl = (v) => { try { const u = new URL(String(v).trim()); return u.protocol === 'https:' && u.hostname.includes('.') && !u.username && !u.password ? u.href : ''; } catch (e) { return ''; } };
+  function openSite(x) {
+    const u = siteUrl(x.u); if (!u) return;
+    if (A && A.openSite) A.openSite(u, x.n); else if (D && D.openSite) D.openSite(u); else window.open(u, '_blank', 'noopener');
+  }
+  async function sitesDialog() {
+    if (S.pinOn && !(await askPin())) return; // blokada rodzicielska obejmuje też serwisy
+    const own = store.get('sites', []).filter((x) => x && siteUrl(x.u)), all = SITES.concat(own);
+    const acts = { close: () => closeDialog(), add: () => addSite() };
+    all.forEach((x, i) => { acts['s' + i] = () => { closeDialog(); openSite(x); }; });
+    own.forEach((x, i) => { acts['r' + i] = () => { own.splice(i, 1); store.set('sites', own); sitesDialog(); }; });
+    const d = dialog(`<div id="tvSites"><h2>${T('Serwisy TV')}</h2><p class="muted small">${T('Oglądaj na swoich kontach. Serwis otwiera się w osobnym oknie i pamięta logowanie.')}</p>
+      <div class="tvs">${all.map((x, i) => `<div class="tvsite"><button type="button" class="tvgo" data-a="s${i}"><b data-h="${i}">${esc(x.n.slice(0, 1))}</b><span>${esc(x.n)}${x.free ? `<small>${T('są darmowe kanały')}</small>` : ''}</span></button>${i >= SITES.length ? `<button type="button" class="tvrm" data-a="r${i - SITES.length}" aria-label="${T('Usuń')}: ${esc(x.n)}">${IC.x}</button>` : ''}</div>`).join('')}
+        <div class="tvsite"><button type="button" class="tvgo" data-a="add"><b>${IC.plus}</b><span>${T('Dodaj serwis')}</span></button></div></div>
+      <p class="muted small">${T('Darmowe kanały i ich lista zależą od serwisu i mogą się zmieniać.')}</p>
+      <div class="dbtns"><button type="button" class="btn" data-a="close">${T('Zamknij')}</button></div></div>`, acts, () => { const b = $('#rail [data-nav=sites]'); if (b) b.focus(); });
+    /* oryginalna ikona ze strony serwisu; gdy jej nie ma, zostaje pierwsza litera */
+    $$('[data-h]', d).forEach((b) => {
+      const x = all[+b.dataset.h], h = new URL(x.u), urls = [new URL('/favicon.ico', h).href].concat(x.id ? ['https://www.google.com/s2/favicons?sz=64&domain=' + h.hostname] : []);
+      const im = new Image(); let n = 0; im.alt = ''; im.referrerPolicy = 'no-referrer';
+      const next = () => { if (n < urls.length) im.src = urls[n++]; };
+      im.onload = () => { if (im.naturalWidth < 16) next(); else { b.textContent = ''; b.appendChild(im); b.classList.add('img'); } }; im.onerror = next; next();
+    });
+  }
+  async function addSite() {
+    closeDialog();
+    const n = await promptDlg(T('Nazwa serwisu'), ''); if (!n || !n.trim()) { sitesDialog(); return; }
+    const v = await promptDlg(T('Adres strony serwisu'), 'https://'); if (v == null) { sitesDialog(); return; }
+    const u = siteUrl(v); if (!u) { toast(T('Podaj adres strony zaczynający się od https://'), 3000); sitesDialog(); return; }
+    store.set('sites', store.get('sites', []).concat({ n: n.trim().slice(0, 40), u }).slice(-30)); sitesDialog();
+  }
+
   /* ====================== nawigacja ====================== */
   function setView(v) {
     activeNav = v;
@@ -1460,6 +1506,7 @@
   function toRail() { zone = 'rail'; zoneIdx = activeRailIndex(); paintFocus(); }
   $('#rail').onclick = (e) => { const b = e.target.closest('.ri'); if (b) { zone = 'rail'; zoneIdx = $$('#rail .ri').indexOf(b); railGo(b.dataset.nav); paintFocus(); } };
   function railGo(k) {
+    if (k === 'sites') return sitesDialog();
     if (k === 'settings') return openSettings();
     if (k === 'search') return searchDialog();
     setView(k);
@@ -1501,7 +1548,9 @@
         const f = $$('#dlg button:not([hidden]), #dlg input, #dlg select').filter((x) => x.offsetParent);
         let i = f.indexOf(document.activeElement);
         if (document.activeElement && document.activeElement.tagName === 'SELECT' && !isTv) return false;
-        i = Math.max(0, Math.min(f.length - 1, i + (k === 'down' ? 1 : -1)));
+        const grid = document.activeElement && document.activeElement.closest('.tvs'); // kafelki: góra i dół przechodzą między rzędami
+        const step = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length) : 1;
+        i = Math.max(0, Math.min(f.length - 1, i + (k === 'down' ? step : -step)));
         if (f[i]) f[i].focus(); return true;
       }
       if ((k === 'left' || k === 'right') && document.activeElement && document.activeElement.tagName === 'BUTTON') {

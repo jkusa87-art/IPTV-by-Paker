@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('paker', {
   setFullScreen: (on) => ipcRenderer.send('fullscreen', !!on),
   setAutostart: (on) => ipcRenderer.send('autostart', !!on),
   openUrl: (u) => ipcRenderer.send('openUrl', String(u)),
+  openSite: (u) => ipcRenderer.send('openSite', String(u)),
   saveText: (name, text) => ipcRenderer.invoke('saveText', String(name), String(text)),
 });

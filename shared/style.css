@@ -338,3 +338,15 @@ header h1{display:block;min-width:0}
 html.and #empty,html.and #vod{background:var(--bg)}
 @media (max-width:560px) and (orientation:portrait){html.paker-bar:not(.fsmode) body{padding-top:0!important}html.paker-bar.fsmode body{padding-top:0!important}header.top{min-height:max(54px,calc(var(--iptv-sdk-top) + 38px))}}
 
+
+/* serwisy TV */
+.dbox:has(#tvSites){width:52rem}
+.tvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(13.5rem,1fr));gap:10px;margin:12px 0}
+.tvsite{position:relative}
+.tvgo{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 12px;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--txt);cursor:pointer}
+.tvgo:hover,.tvgo:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 1px var(--acc)}
+.tvgo b{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--acc);color:#04101f;font-size:1.1rem;overflow:hidden}
+.tvgo b.img{background:#fff}.tvgo b img{width:30px;height:30px;object-fit:contain}
+.tvgo span{min-width:0;font-weight:600;overflow-wrap:anywhere}.tvgo small{display:block;font-weight:500;color:#2fbf83;font-size:.78rem}
+:root[data-theme="light"] .tvgo small{color:#0b7a4f}
+.tvrm{position:absolute;top:4px;right:4px;border:0;background:transparent;color:var(--mut);cursor:pointer;padding:6px}

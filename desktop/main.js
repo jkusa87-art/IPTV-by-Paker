@@ -4,6 +4,7 @@
 const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
 
 let win = null, ua = '';
 const OK_URL = /^(https?:|mailto:)/i;
@@ -24,6 +25,29 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
+/* Serwisy TV nadają obraz zabezpieczony (Widevine), którego okno programu nie odtworzy. Otwieramy je we własnym oknie bez pasków
+   przeglądarki Edge lub Chrome – obraz działa, a logowanie jest zapamiętane. Gdy ich nie ma, używamy domyślnej przeglądarki. */
+function siteUrl(v) {
+  if (typeof v !== 'string' || v.length > 2048 || /[\s\u0000-\u001f\\"]/.test(v)) return null;
+  try { const u = new URL(v); return u.protocol === 'https:' && u.hostname && !u.username && !u.password ? u.href : null; } catch { return null; }
+}
+function appBrowser() {
+  const e = process.env, found = (l) => l.find((f) => { try { return fs.existsSync(f); } catch { return false; } });
+  if (process.platform === 'win32') {
+    const dirs = [e['PROGRAMFILES(X86)'], e.PROGRAMFILES, e.LOCALAPPDATA].filter(Boolean);
+    return found(dirs.map((d) => path.join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe'))) || found(dirs.map((d) => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')));
+  }
+  if (process.platform === 'darwin') return found(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']);
+  return found(['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/microsoft-edge', '/usr/bin/brave-browser']);
+}
+function openSite(value) {
+  const url = siteUrl(value); if (!url) return false;
+  const exe = appBrowser(), fallback = () => shell.openExternal(url).catch(() => {});
+  if (!exe) { fallback(); return true; }
+  try { const c = spawn(exe, ['--app=' + url], { detached: true, stdio: 'ignore', shell: false }); c.on('error', fallback); c.unref(); } catch { fallback(); }
+  return true;
+}
+
 Menu.setApplicationMenu(null);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -33,6 +57,7 @@ else {
   ipcMain.on('setUA', (e, s) => { ua = String(s || '').slice(0, 400); });
   ipcMain.on('fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
   ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
+  ipcMain.on('openSite', (e, u) => { if (win && e.sender === win.webContents) openSite(u); });
   ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
   ipcMain.handle('saveText', async (e, name, text) => {
     const safe = String(name).replace(/[^\w.\- ]+/g, '_');
