@@ -305,7 +305,7 @@
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
   };
   const NAV = [
-    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['free', langText('Darmowa TV','Free TV'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
+    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
     ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark],
   ];
   $('#app').innerHTML = `
@@ -320,7 +320,7 @@
     <nav id="rail" aria-label="${esc(NAME)}">
       ${NAV.map(([k, t, i]) => `<button type="button" class="ri" data-nav="${k}" aria-label="${esc(t)}">${i}<span>${esc(t)}</span></button>`).join('')}
       <div class="sp"></div>
-      <button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>
+      ${isTv || !(android || desktop) ? `<button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>` : ''}
     </nav>
     <section id="gcol">
       <div id="recentBox"><h3>${T('Ostatnio oglądane')}</h3><ul id="recent"></ul><button class="more" id="recentMore" hidden></button></div>
@@ -1134,6 +1134,8 @@
     if (S.pinOn && S.pinSettings && !(await askPin())) return;
     pStack = [['root']]; pSel = 0; $('#panel').hidden = false; zone = 'panel'; renderPanel();
   }
+  /* Jedna ikona ustawień: ustawienia programu otwiera druga zakładka jej okna. Na telewizorze (pilot) zostaje też pozycja w menu. */
+  window.PakerProgramSettings = { mount(root, close) { setTimeout(() => { close(); openSettings(); }, 0); } };
   function openPage(id, arg) { pStack.push([id, arg]); pSel = 0; renderPanel(); }
   function closePanel() { $('#panel').hidden = true; pStack = []; toRail(); }
   let pItems = [];
@@ -1436,74 +1438,6 @@
   $('#vq').onclick = () => { zone = 'vbar'; zoneIdx = 1; vodKey('ok'); };
 
 
-  /* ====================== Paker Free TV ====================== */
-  async function freeTvDialog() {
-    // Official web players are external; do not make this a way to bypass parental PIN.
-    if (S.pinOn && !(await askPin(true))) return;
-    const F = window.PakerFreeTV;
-    let catalog=F.seed;
-    const cached=store.get('free-tv-catalog',null);
-    try { if(cached && cached.doc) { const c=F.normalize(cached.doc); if(c.reviewed>=catalog.reviewed) catalog=c; } } catch (_) {}
-    const fav=new Set(store.get('free-tv-favorites',[]));
-    const label=(kind,code)=>{try{return new Intl.DisplayNames([LANG],{type:kind}).of(code)||code;}catch(_){return code;}};
-    const catName=k=>({general:langText('Ogólne','General'),news:langText('Wiadomości','News'),science:langText('Nauka','Science'),public:langText('Instytucje publiczne','Public institutions')})[k]||k;
-    const d=dialog(`<div id="freeTv"><h2>Paker Free TV</h2>
-      <p class="muted small">${langText('Bezpłatne transmisje z oficjalnych źródeł. Otwierają się w odtwarzaczu nadawcy; dostępność i ewentualne logowanie zależą od kraju.','Free broadcasts from official sources. They open in the broadcaster’s player; availability and any sign-in depend on your region.')}</p>
-      <label class="fl">${langText('Wyszukaj kanał','Find a channel')}<input id="freeQ" type="search" autocomplete="off" autofocus></label>
-      <div class="free-filters">
-      <label class="fl">${langText('Kraj','Country')}<select id="freeCountry"></select></label>
-      <label class="fl">${langText('Język','Language')}<select id="freeLang"></select></label>
-      <label class="fl">${langText('Kategoria','Category')}<select id="freeCat"></select></label>
-      <label class="fl">${langText('Sortuj według','Sort by')}<select id="freeSort"><option value="country">${langText('Kraj','Country')}</option><option value="category">${langText('Kategoria','Category')}</option><option value="name">${langText('Nazwa','Name')}</option></select></label>
-      </div>
-      <div class="free-toolbar"><button class="btn" data-a="favorites" aria-pressed="false">${langText('Ulubione','Favorites')}</button><button class="btn" data-a="refresh">${langText('Odśwież katalog','Refresh catalog')}</button><button class="btn" data-a="close">${T('Zamknij')}</button></div>
-      <p id="freeStatus" class="muted small" role="status"></p><div id="freeList" class="mlist"></div></div>`,
-      {close:()=>closeDialog(),favorites: b=>{onlyFav=!onlyFav;b.setAttribute('aria-pressed',String(onlyFav));b.classList.toggle('pri',onlyFav);render();}, refresh:()=>refresh()},()=>{if($('#rail [data-nav=free]')) $('#rail [data-nav=free]').focus();});
-    const host=$('#freeTv',d), el=s=>$(s,host);
-    let onlyFav=false, busy=false;
-    function options(id,key,name) {
-      const field=el(id), prior=field.value;
-      const values=[...new Set(catalog.channels.map(c=>c[key]))].sort((a,b)=>name(a).localeCompare(name(b),LANG));
-      field.innerHTML='<option value="">'+esc(langText('Wszystkie','All'))+'</option>'+values.map(v=>`<option value="${esc(v)}">${esc(name(v))}</option>`).join('');
-      if(values.includes(prior)) field.value=prior;
-    }
-    const countryName=c=>label('region',c),languageName=c=>label('language',c);
-    function setup(){options('#freeCountry','country',countryName);options('#freeLang','language',languageName);options('#freeCat','category',catName);}
-    function render() {
-      const filtered=F.filter(catalog,{query:el('#freeQ').value,country:el('#freeCountry').value,language:el('#freeLang').value,category:el('#freeCat').value,favs:onlyFav?fav:null,countryName,languageName,categoryName:catName});
-      const sorted=F.sort(filtered,el('#freeSort').value,{countryName,categoryName:catName,locale:LANG});
-      const pageStatus=c=>({reachable:langText('Strona dostępna','Page reachable'),unavailable:langText('Strona niedostępna','Page unavailable'),unknown:langText('Dostępność niepotwierdzona','Availability unconfirmed')})[c.pageStatus]||langText('Dostępność niepotwierdzona','Availability unconfirmed');
-      el('#freeList').innerHTML=sorted.map(c=>`<div class="free-row"><button type="button" class="mi free-open" data-free-open="${esc(c.id)}"><span><strong>${esc(c.name)}</strong><small>${esc(countryName(c.country))} · ${esc(languageName(c.language))} · ${esc(catName(c.category))}${c.account?' · '+esc(langText('może wymagać konta','may require an account')):''}</small><small>${langText('Otwórz oficjalny odtwarzacz ↗','Open official player ↗')} · ${esc(pageStatus(c))}</small></span></button><button type="button" class="btn free-star" data-free-fav="${esc(c.id)}" aria-pressed="${fav.has(c.id)}" aria-label="${esc(langText('Ulubione','Favorite')+': '+c.name)}">${fav.has(c.id)?'★':'☆'}</button></div>`).join('') || '<p class="muted">'+esc(langText('Brak pasujących kanałów.','No matching channels.'))+'</p>';
-    }
-    const alive=()=>host.isConnected;
-    function status(message){if(alive())el('#freeStatus').textContent=message;}
-    const catalogStatus=()=>langText('Źródła zweryfikowane: ','Sources reviewed: ')+catalog.reviewed+' · '+(catalog.checked?langText('Kontrola stron: ','Page check: ')+catalog.checked:langText('Brak aktualnej kontroli stron','No recent page check'));
-    async function refresh(){
-      if(busy)return; busy=true;
-      status(langText('Aktualizuję katalog…','Updating catalog…'));
-      try{
-        const next=F.normalize(await getJson(F.endpoint));
-        if(next.reviewed<catalog.reviewed || (catalog.checked && (!next.checked || next.checked<catalog.checked)))throw new Error('Older catalog');
-        catalog=next;store.set('free-tv-catalog',{at:Date.now(),doc:catalog});
-        if(alive()){const active=document.activeElement,wasResult=active?.closest('#freeList');setup();render();if(wasResult)el('#freeQ').focus();status(catalogStatus());}
-      }catch(_){status(langText('Aktualizacja niedostępna. Używam ostatniego katalogu.','Update unavailable. Using the last catalog.'));}
-      finally{busy=false;}
-    }
-    el('#freeQ').addEventListener('input',render);
-    for(const id of ['#freeCountry','#freeLang','#freeCat','#freeSort'])el(id).addEventListener('change',render);
-    el('#freeList').addEventListener('click',e=>{
-      const b=e.target.closest('button');if(!b)return;
-      const id=b.dataset.freeOpen||b.dataset.freeFav,c=catalog.channels.find(x=>x.id===id);if(!c)return;
-      if(b.dataset.freeOpen){openUrl(c.url);return;}
-      if(fav.has(id))fav.delete(id);else fav.add(id);
-      store.set('free-tv-favorites',[...fav]);
-      if(onlyFav){render();el('#freeQ').focus();}
-      else{b.textContent=fav.has(id)?'★':'☆';b.setAttribute('aria-pressed',String(fav.has(id)));}
-    });
-    setup();render();status(catalogStatus());
-    if(!cached||Date.now()-cached.at>86400000)refresh();
-  }
-
   /* ====================== nawigacja ====================== */
   function setView(v) {
     activeNav = v;
@@ -1526,7 +1460,6 @@
   function toRail() { zone = 'rail'; zoneIdx = activeRailIndex(); paintFocus(); }
   $('#rail').onclick = (e) => { const b = e.target.closest('.ri'); if (b) { zone = 'rail'; zoneIdx = $$('#rail .ri').indexOf(b); railGo(b.dataset.nav); paintFocus(); } };
   function railGo(k) {
-    if (k === 'free') return freeTvDialog();
     if (k === 'settings') return openSettings();
     if (k === 'search') return searchDialog();
     setView(k);

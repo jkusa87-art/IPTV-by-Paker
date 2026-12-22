@@ -71,26 +71,6 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         console.log(host,w,h,empty?'empty':'data',metrics.ad);
       }
       for(const [w,h] of [[640,296],[720,360],[390,800],[1280,720],[720,360]])await geometry(w,h,true);
-      // Free TV is available even without a user playlist; catalog fallback is offline.
-      await p.locator('[data-nav=free]').click();
-      await p.locator('#freeTv').waitFor();
-      await p.locator('#freeSort').selectOption('category');
-      await p.locator('#freeCountry').selectOption('PL');
-      assert.equal(await p.locator('[data-free-open]').count(),1);
-      await p.locator('#freeCountry').selectOption('');
-      await p.locator('#freeSort').selectOption('name');
-      await p.locator('#freeQ').fill('NASA');
-      assert.equal(await p.locator('[data-free-open]').count(),1);
-      await p.locator('[data-free-fav=nasa]').click();
-      await p.locator('[data-a=favorites]').click();
-      await p.locator('#freeQ').fill('');
-      assert.equal(await p.locator('[data-free-open]').count(),1);
-      if(host!=='web'){
-        await p.locator('[data-free-open=nasa]').click();
-        assert.equal(await p.evaluate(()=>window.opened.pop()),'https://www.nasa.gov/live/');
-      }
-      await p.locator('[data-a=close]').click();
-      await p.locator('#freeTv').waitFor({state:'detached'});
       // Actual keyboard/D-pad sequence into the empty state.
       await p.locator('[data-nav=live]').focus();
       await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');
@@ -121,7 +101,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       await p.locator('[data-nav=live]').click();
       assert.equal(await p.locator('[data-nav=live]').getAttribute('aria-current'),'page');
       await p.locator('.row .cn').first().waitFor();
-      await p.locator('[data-nav=settings]').click();await p.locator('#panel').waitFor();
+      if(await p.locator('[data-nav=settings]').count())await p.locator('[data-nav=settings]').click();else if(await p.locator('#paker-settings').count()){await p.locator('#paker-settings').click();await p.locator('#paker-set .ps-t').nth(1).click();}else await p.evaluate(()=>window.PakerProgramSettings.mount(null,()=>{}));await p.locator('#panel').waitFor();assert.equal(await p.locator('#paker-set').count(),0);
       if(host==='web') {
         await p.locator('#panel').getByText('Listy kanałów',{exact:true}).click();
         await p.locator('#panel').getByText('Dodaj listę',{exact:true}).click();

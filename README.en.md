@@ -2,7 +2,7 @@
 
 **Internet TV with a TV guide** — a free IPTV player from the Paker family for **Android TV, Android, Windows, Linux and macOS**. No account, no fees. [Polski](README.md)
 
-The program does not host or rebroadcast channels. **Paker Free TV** lists official free broadcasts by country, language and category, with search and favorites. It opens the broadcaster’s official player. Your own M3U/Xtream playlists remain separate. Availability and sign-in depend on the broadcaster.
+The program does not host or rebroadcast channels. It plays the M3U/Xtream playlists you add.
 
 ## Features
 

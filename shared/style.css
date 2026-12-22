@@ -338,11 +338,3 @@ header h1{display:block;min-width:0}
 html.and #empty,html.and #vod{background:var(--bg)}
 @media (max-width:560px) and (orientation:portrait){html.paker-bar:not(.fsmode) body{padding-top:0!important}html.paker-bar.fsmode body{padding-top:0!important}header.top{min-height:max(54px,calc(var(--iptv-sdk-top) + 38px))}}
 
-/* Paker Free TV */
-.dbox:has(#freeTv){width:46rem}
-.free-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px}
-.free-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.free-row{display:flex;align-items:stretch;gap:4px;border-bottom:1px solid var(--line)}
-.free-row .free-open{flex:1;min-width:0;overflow-wrap:anywhere;min-height:48px}
-.free-row .free-star{align-self:center;flex:none;min-width:44px;min-height:44px;font-size:1.2rem}
-.free-row .free-star[aria-pressed=true]{color:var(--acc)}

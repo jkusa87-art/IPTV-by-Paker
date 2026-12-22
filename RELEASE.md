@@ -1,5 +1,11 @@
-## IPTV by Paker 2.3.3
+## IPTV by Paker 2.4.0
 
-W prawym górnym rogu jest jedna ikona ustawień. Tryb (jak w systemie, jasny, ciemny) i język wybiera się w ustawieniach. Ikona jest na stałe w pasku, w jednym poziomie z nazwą programu.
+- Usunięto „Darmową TV”. Program odtwarza listy M3U i Xtream, które dodasz.
+- Jedno wejście do ustawień: ikona w prawym górnym rogu, z zakładką „Ustawienia programu”. Na telewizorze ustawienia są też w menu, dla pilota.
+- Okno ustawień wygląda tak samo we wszystkich programach Paker, domyślnie „Język systemu”.
 
-There is a single settings icon in the top right corner. Theme (follow system, light, dark) and language are chosen in settings. The icon stays in the bar, level with the program name.
+---
+
+- “Free TV” has been removed. The program plays the M3U and Xtream playlists you add.
+- One way into settings: the icon in the top right corner, with a “Program settings” tab. On TV, settings also stay in the menu for the remote.
+- The settings window looks the same in all Paker programs, with “System language” as the default.
