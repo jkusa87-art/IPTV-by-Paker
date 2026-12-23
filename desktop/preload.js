@@ -11,3 +11,4 @@ contextBridge.exposeInMainWorld('paker', {
   openSite: (u) => ipcRenderer.send('openSite', String(u)),
   saveText: (name, text) => ipcRenderer.invoke('saveText', String(name), String(text)),
 });
+contextBridge.exposeInMainWorld('pakerFolder', (a) => ipcRenderer.invoke('paker-folder', a));

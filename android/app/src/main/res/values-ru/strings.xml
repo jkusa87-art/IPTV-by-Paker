@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Сохранено в Загрузках, папка «IPTV by Paker»</string>
+    <string name="saved">Сохранено в: %s</string>
     <string name="save_failed">Не удалось сохранить файл</string>
     <string name="no_app">Нет приложения, которое это откроет</string>
 </resources>

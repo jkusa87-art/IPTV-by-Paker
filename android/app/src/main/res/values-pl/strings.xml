@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Zapisano w Pobranych, w folderze „IPTV by Paker”</string>
+    <string name="saved">Zapisano w: %s</string>
     <string name="save_failed">Nie udało się zapisać pliku</string>
     <string name="no_app">Brak aplikacji, która to otworzy</string>
 </resources>

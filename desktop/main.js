@@ -3,6 +3,7 @@
    (serwery IPTV ich nie wysyłają), własny User-Agent, pełny ekran, zapis kopii danych i autostart. */
 const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
 const path = require('path');
+const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
 const { spawn } = require('child_process');
 
@@ -61,7 +62,7 @@ else {
   ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
   ipcMain.handle('saveText', async (e, name, text) => {
     const safe = String(name).replace(/[^\w.\- ]+/g, '_');
-    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), safe), filters: [{ name: 'JSON', extensions: ['json'] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(saveDir(), safe), filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled || !r.filePath) return false;
     fs.writeFileSync(r.filePath, String(text), 'utf8');
     return true;

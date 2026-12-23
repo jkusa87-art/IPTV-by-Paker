@@ -5,7 +5,6 @@ package io.github.jkusa87art.iptv
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -14,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
@@ -137,6 +135,7 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "PakerAndroid")
+        web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
         web.loadUrl("https://$HOST/assets/index.html")
     }
 
@@ -373,18 +372,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun saveText(name: String, text: String): Boolean {
             val safe = name.replace(Regex("[^\\w.\\- ]"), "_")
             return try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val v = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, safe); put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/IPTV by Paker")
-                    }
-                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw Exception()
-                    (contentResolver.openOutputStream(uri) ?: throw Exception()).use { it.write(text.toByteArray()) }
-                } else {
+                if (PakerFolder.save(this@MainActivity, safe, "application/json") { it.write(text.toByteArray()) } == null) {
+                    if (Build.VERSION.SDK_INT >= 29) throw Exception()
                     val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                     java.io.File(dir, safe).writeText(text)
                 }
-                toast(tr(R.string.saved)); true
+                toast(tr(R.string.saved).format(PakerFolder.label(this@MainActivity))); true
             } catch (e: Exception) { toast(tr(R.string.save_failed)); false }
         }
     }
