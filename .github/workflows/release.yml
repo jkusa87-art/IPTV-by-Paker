@@ -209,7 +209,7 @@ jobs:
     if: >-
       always() && (needs.version.outputs.release == 'true' && github.event_name != 'pull_request') &&
       needs.version.result == 'success' && needs.desktop-linux.result == 'success' && needs.desktop-windows.result == 'success' && needs.android.result == 'success' && needs.browser-layout.result == 'success' && needs.android-layout.result == 'success' &&
-      (needs.desktop-mac.result == 'success' || needs.desktop-mac.result == 'cancelled')
+      (needs.desktop-mac.result == 'success' || needs.desktop-mac.result == 'cancelled' || needs.desktop-mac.result == 'failure')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -225,7 +225,7 @@ jobs:
         if: needs.desktop-mac.result == 'success'
         with: { name: macos, path: dist }
       - name: Pliki Apple z poprzedniej wersji
-        if: needs.desktop-mac.result == 'cancelled'
+        if: needs.desktop-mac.result == 'cancelled' || needs.desktop-mac.result == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
