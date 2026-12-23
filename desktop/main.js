@@ -3,7 +3,7 @@
    (serwery IPTV ich nie wysyłają), własny User-Agent, pełny ekran, zapis kopii danych i autostart. */
 const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
 const path = require('path');
-const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
+const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
 const { spawn } = require('child_process');
 
