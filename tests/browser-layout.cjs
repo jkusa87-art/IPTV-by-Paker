@@ -57,7 +57,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         assert(metrics.content>100&&metrics.rail>0);
         assert(metrics.bar.left>=0 && metrics.bar.right<=w+1 && metrics.bar.top>=0 && metrics.bar.bottom<=metrics.bar.headerBottom+1,JSON.stringify(metrics.bar));
         assert(metrics.labels.every(x=>x.visible&&x.label&&x.aria));
-        assert(await p.locator('#paker-bar button').evaluateAll(all=>{const buttons=all.filter(b=>b.offsetWidth);return (document.documentElement.classList.contains('paker-app')?buttons.length===1&&buttons[0].id==='paker-settings':buttons.length>=2)&&buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});}), 'SDK controls must be reachable inside the header');
+        assert(await p.locator('#paker-bar button').evaluateAll(all=>{const buttons=all.filter(b=>b.offsetWidth);return buttons.some(b=>b.id==='paker-settings')&&buttons.every(b=>['paker-settings','paker-fav'].includes(b.id))&&buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});}), 'SDK controls must be reachable inside the header');
         if(empty){const b=p.locator('#emptyAdd');await b.scrollIntoViewIfNeeded();assert(await b.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));}
         else {
           // Virtual EPG rows may be replaced during resize; query the current
