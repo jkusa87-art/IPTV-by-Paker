@@ -205,7 +205,11 @@ jobs:
         with: {name: android-layout-results, path: android/app/build/reports/androidTests/connected, if-no-files-found: warn}
   publish:
     needs: [version, desktop-linux, desktop-windows, desktop-mac, android, browser-layout, android-layout]
-    if: needs.version.outputs.release == 'true' && github.event_name != 'pull_request'
+    # Gdy GitHub nie przydzieli komputera Mac (zadanie anulowane), wydanie nie czeka: dla macOS zostają pliki z poprzedniej wersji.
+    if: >-
+      always() && (needs.version.outputs.release == 'true' && github.event_name != 'pull_request') &&
+      needs.version.result == 'success' && needs.desktop-linux.result == 'success' && needs.desktop-windows.result == 'success' && needs.android.result == 'success' && needs.browser-layout.result == 'success' && needs.android-layout.result == 'success' &&
+      (needs.desktop-mac.result == 'success' || needs.desktop-mac.result == 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -218,7 +222,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: android, path: dist }
       - uses: actions/download-artifact@v4
+        if: needs.desktop-mac.result == 'success'
         with: { name: macos, path: dist }
+      - name: Pliki Apple z poprzedniej wersji
+        if: needs.desktop-mac.result == 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          old=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          mkdir -p dist
+          ls dist/IPTV-macOS-*.dmg >/dev/null 2>&1 || gh release download "$old" --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'IPTV-macOS-*.dmg'
+          printf '\nmacOS: w tym wydaniu są pliki z wersji %s. / macOS: this release carries the files from version %s.\n' "${old#v}" "${old#v}" >> RELEASE.md
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
