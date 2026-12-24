@@ -1,5 +1,5 @@
-## IPTV by Paker 2.4.6
+## IPTV by Paker 2.4.7
 
-Telefon: paski Androida (zegar, przyciski) nie zasłaniają już belek programu, a znikają tylko przy oglądaniu na pełnym ekranie. W poziomie menu stoi przy lewej krawędzi, a tło dookoła zawsze ma kolor programu.
+Android: pas przy aparacie, pasek stanu i przyciski systemu zawsze mają kolor programu, także na ekranie wyboru języka i po zmianie trybu jasny / ciemny.
 
-Phone: Android's bars (clock, buttons) no longer cover the app's bars and only hide while watching full screen. In landscape the menu sits at the left edge, and the surroundings always match the app's colour.
+Android: the strip beside the camera, the status bar and the system buttons always match the app's colour, also on the language screen and after switching light / dark mode.
