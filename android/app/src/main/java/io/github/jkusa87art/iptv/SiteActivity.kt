@@ -97,6 +97,8 @@ class SiteActivity : Activity() {
             override fun onPageStarted(view: WebView, url: String?, icon: Bitmap?) { where.text = address(url)?.host ?: "" }
         }
         web.webChromeClient = object : WebChromeClient() {
+            // bez domyślnego szarego obrazka ze strzałką w pustym filmie
+            override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
             // Tylko odtwarzanie treści zabezpieczonych; kamera, mikrofon i reszta są odrzucane.
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))) request.grant(request.resources) else request.deny()
