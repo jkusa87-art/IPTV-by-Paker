@@ -1,5 +1,5 @@
-## IPTV by Paker 2.4.2
+## IPTV by Paker 2.4.3
 
-Pasek na dole ma pełny napis „Zobacz na PakerSoft.com” w języku programu, a w wąskim oknie „PakerSoft.com”. Widać go także na telefonie trzymanym bokiem.
+Na telefonie trzymanym bokiem u góry jest jedna cienka belka z logo, nazwą i ustawieniami, a pod nią ekran w dwóch kolumnach.
 
-The bar at the bottom now says “See on PakerSoft.com” in the program’s language, or “PakerSoft.com” in a narrow window. It also stays visible on a phone held sideways.
+On a phone held sideways there is one slim bar with the logo, name and settings at the top, and the screen below it is split into two columns.
