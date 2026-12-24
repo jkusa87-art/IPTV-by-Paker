@@ -104,7 +104,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.setBackgroundColor(Color.TRANSPARENT)
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        setContentView(root)
+        setContentView(PakerEdge.wrap(this, root))
 
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         val s = web.settings
