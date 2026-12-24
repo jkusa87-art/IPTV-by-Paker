@@ -1,5 +1,5 @@
-## IPTV by Paker 2.4.5
+## IPTV by Paker 2.4.6
 
-Android w poziomie: pas przy aparacie ma ten sam kolor co program.
+Telefon: paski Androida (zegar, przyciski) nie zasłaniają już belek programu, a znikają tylko przy oglądaniu na pełnym ekranie. W poziomie menu stoi przy lewej krawędzi, a tło dookoła zawsze ma kolor programu.
 
-Android landscape: the strip beside the camera now matches the app's colour.
+Phone: Android's bars (clock, buttons) no longer cover the app's bars and only hide while watching full screen. In landscape the menu sits at the left edge, and the surroundings always match the app's colour.

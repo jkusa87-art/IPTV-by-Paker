@@ -783,12 +783,14 @@
     if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); }
     fs = true; document.documentElement.classList.add('fsmode');
     if (D && D.setFullScreen) D.setFullScreen(true);
+    if (A && A.fullScreen) A.fullScreen(true);
     P.place(); osdShow();
   }
   function exitFull() {
     fs = false; document.documentElement.classList.remove('fsmode');
     $('#osd').hidden = true; $('#fsList').hidden = true;
     if (D && D.setFullScreen) D.setFullScreen(false);
+    if (A && A.fullScreen) A.fullScreen(false);
     if (P.cur && P.cur.vod) { vposSave(); P.stop(); if (isVodView()) vodRender(true); return; }
     if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } }
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);

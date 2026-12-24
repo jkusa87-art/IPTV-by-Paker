@@ -141,10 +141,14 @@ class MainActivity : Activity() {
         web.loadUrl("https://$HOST/assets/index.html")
     }
 
+    /** Telewizor: zawsze pełny ekran. Telefon: paski Androida znikają tylko przy oglądaniu na pełnym ekranie, inaczej zasłaniałyby belki programu. */
+    private var full = false
+    @Suppress("DEPRECATION")
     private fun immersive() {
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        val hide = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        val v = window.decorView
+        v.systemUiVisibility = if (isTv || full) v.systemUiVisibility or hide else v.systemUiVisibility and hide.inv()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
@@ -305,6 +309,7 @@ class MainActivity : Activity() {
 
     /** Most JS → Android (window.PakerAndroid). */
     inner class Bridge {
+        @JavascriptInterface fun fullScreen(on: Boolean) { runOnUiThread { full = on; immersive() } }
         @JavascriptInterface fun isTv(): Boolean = this@MainActivity.isTv
         @JavascriptInterface fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun deviceName(): String = try { Settings.Global.getString(contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}" } catch (e: Exception) { "${Build.MANUFACTURER} ${Build.MODEL}" }

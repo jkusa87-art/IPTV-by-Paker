@@ -68,6 +68,21 @@ class ResponsiveLayoutTest {
                     eval(scenario, "window.PakerTheme.set('$theme');true")
                     await(scenario, """(()=>{const a=document.querySelector('#paker-ad');const x=document.createElement('span');x.style.backgroundColor='var(--bg)';document.body.appendChild(x);const c=getComputedStyle(x).backgroundColor;x.remove();return getComputedStyle(a).backgroundColor===c})()""")
                 }
+                // paski Androida nie zasłaniają belek, kolor paska stanu = kolor górnej belki, strona nie odsuwa się drugi raz od aparatu
+                await(scenario, "document.querySelector('header.top').getBoundingClientRect().left===0&&document.querySelector('#rail').getBoundingClientRect().left===0")
+                var ok = false
+                for (n in 0 until 40) {
+                    val want = eval(scenario, "(()=>{const n=getComputedStyle(document.querySelector('header.top')).backgroundColor.match(/[\\d.]+/g).map(Number);return n[0]*65536+n[1]*256+n[2]})()").toDouble().toInt()
+                    scenario.onActivity { act ->
+                        val web = findWeb(act.window.decorView)!!; val at = IntArray(2); web.getLocationInWindow(at)
+                        @Suppress("DEPRECATION") val ins = act.window.decorView.rootWindowInsets.systemWindowInsetTop
+                        @Suppress("DEPRECATION") val col = act.window.statusBarColor and 0xFFFFFF
+                        ok = ins > 0 && at[1] >= ins && (android.os.Build.VERSION.SDK_INT < 28 || col == want)
+                    }
+                    if (ok) break
+                    Thread.sleep(200)
+                }
+                assertTrue("belki pod paskami Androida albo zły kolor", ok)
                 android.util.Log.i("PAKER_IPTV_TEST", "WEBVIEW_LAYOUT_OK wide=$wide")
             }
         }
