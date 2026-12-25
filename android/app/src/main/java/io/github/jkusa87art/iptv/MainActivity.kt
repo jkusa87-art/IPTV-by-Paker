@@ -105,6 +105,13 @@ class MainActivity : Activity() {
         web.setBackgroundColor(Color.TRANSPARENT)
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(PakerEdge.wrap(this, root))
+        // klawiatura ekranowa nie może zasłaniać pola: strona dostaje tylko widoczną część ekranu
+        val seen = android.graphics.Rect(); val at = IntArray(2)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            root.getWindowVisibleDisplayFrame(seen); root.getLocationOnScreen(at); val hidden = at[1] + root.height - seen.bottom
+            val pad = if (hidden > root.height / 5) hidden else 0
+            if ((web.layoutParams as FrameLayout.LayoutParams).bottomMargin != pad) { (web.layoutParams as FrameLayout.LayoutParams).bottomMargin = pad; web.requestLayout() }
+        }
 
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         val s = web.settings

@@ -1,5 +1,5 @@
-## IPTV by Paker 2.4.9
+## IPTV by Paker 2.4.10
 
-Obsługa pilota telewizora: strzałki przechodzą po przyciskach, pomarańczowa ramka pokazuje, gdzie jesteś, a program ma kafelek na ekranie głównym Android TV. Koperta „Prześlij uwagi” jest dokładnie na środku kółka.
+Telewizor: drobniejszy tekst i niższe wiersze, pozycje menu w jednej linijce, okno „Dodaj listę” w dwóch kolumnach, a klawiatura ekranowa nie zasłania już wpisywanego pola.
 
-TV remote support: arrows move between buttons, an orange frame shows where you are, and the app has a tile on the Android TV home screen. The “Send feedback” envelope is exactly in the middle of its circle.
+TV: smaller text and lower rows, menu items on a single line, the “Add playlist” window in two columns, and the on-screen keyboard no longer covers the field you are typing in.

@@ -16,6 +16,8 @@
   const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.0.0';
   if (android) document.documentElement.classList.add('and');
   if (isTv) document.documentElement.classList.add('tv');
+  /* klawiatura zmniejsza ekran: edytowane pole zostaje na widoku */
+  window.addEventListener('resize', () => setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'center' }); }, 60));
 
   /* ====================== język ====================== */
   const LANG = I.pick(store.get('lang', '') || (function () { try { return localStorage.getItem('paker-lang') || ''; } catch (e) { return ''; } })(), navigator.languages && navigator.languages.length ? navigator.languages : navigator.language);
@@ -446,7 +448,7 @@
   }
 
   /* ====================== przewodnik (siatka) ====================== */
-  const ROW = () => Math.round(56 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1) * (isTv ? 1.05 : 1));
+  const ROW = () => Math.round((isTv ? 40 : 56) * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1));
   let selRow = 0, zone = 'rows', zoneIdx = 0, cellT = 0;
   let tStart = 0; const SPAN = 2 * 3600000;
   function resetTime() { const n = Date.now(); tStart = Math.floor(n / 1800000) * 1800000; }
@@ -946,21 +948,22 @@
   function addListDialog(edit) {
     const l = edit || { type: 'm3u', name: '', url: '', server: '', user: '', pass: '', fmt: 'ts', epgUser: '' };
     let type = l.type;
-    const d = dialog(`<h2>${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
+    const d = dialog(`<h2 class="lform">${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
       <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes']].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
-      <label class="fl">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
+      <label class="fl half">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
       <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="https://…/playlist.m3u" inputmode="url"></label></div>
       <div data-for="file"><label class="fl">${T('Plik .m3u / .m3u8')}<input id="lFile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label>${edit && l.type === 'file' ? `<small class="muted">${T('Zostaw puste, aby zachować obecny plik.')}</small>` : ''}</div>
       <div data-for="xt"><label class="fl">${T('Adres serwera')}<input id="lSrv" value="${esc(l.server)}" placeholder="https://serwer:8080" inputmode="url"></label>
         <label class="fl">${T('Nazwa użytkownika')}<input id="lUser" value="${esc(l.user)}" autocomplete="off"></label>
         <label class="fl">${T('Hasło')}<input id="lPass" type="password" value="${esc(l.pass)}" autocomplete="off"></label>
         <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
-      <label class="fl">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
+      <label class="fl half">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
       <label class="fl"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(T('Zezwalam na HTTP.'))}</span></label>
       <p class="muted small">${esc(T('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.'))}</p>
       <p class="muted small">${T('Program nie zawiera żadnych kanałów. Dodajesz listę od swojego dostawcy.')}</p>
       <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${edit ? T('Zapisz') : T('Dodaj')}</button></div>`,
     { no: () => closeDialog(), ok: () => submit() });
+    $('.lform').closest('.dbox').classList.add('lbox');
     $('#lFmt', d).value = l.fmt || 'ts';
     function setType(t) { type = t; $$('#lType button', d).forEach((b) => b.classList.toggle('on', b.dataset.t === t)); $$('[data-for]', d).forEach((x) => { x.hidden = x.dataset.for !== t; }); }
     $('#lType', d).onclick = (e) => { const b = e.target.closest('button'); if (b) setType(b.dataset.t); };

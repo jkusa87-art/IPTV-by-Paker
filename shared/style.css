@@ -4,7 +4,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{font-size:calc(15px * var(--fs))}
-html.tv{font-size:calc(17px * var(--fs))}
+html.tv{font-size:calc(13.5px * var(--fs))}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,Roboto,sans-serif;overflow:hidden}
 body{box-sizing:border-box}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -387,3 +387,23 @@ html.and #empty,html.and #vod{background:var(--bg)}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px 10px 22px}.ph .btn{padding:.3rem .6rem;flex:none}
 #dlg{padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
 @media (max-width:560px){#dlg:has(.guide){padding:max(6px,env(safe-area-inset-top)) 6px 6px}}
+
+/* telewizor: drobniejszy tekst, jednowierszowe pozycje menu, okno listy w dwóch kolumnach (mieści się bez przewijania) */
+html.tv #rail{width:12.5rem;gap:1px}
+.ri span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html.tv .ri{padding:.55rem .8rem;font-size:1rem}
+html.tv .ri svg{width:20px;height:20px}
+html.tv .gi{padding:.5rem .75rem;font-weight:500}
+html.tv .row .ch{font-weight:500}
+html.tv .cl{width:40px;height:26px}
+html.tv header.top{min-height:40px;padding:4px 14px}
+html.tv #dlg{padding:8px 16px}
+html.tv .lbox{width:min(780px,100%);max-width:none;max-height:100%;padding:12px 18px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;align-content:start}
+html.tv .lbox>*{margin:0;grid-column:1/-1}
+html.tv .lbox>.fl.half{grid-column:auto}
+html.tv .lbox>[data-for="xt"]:not([hidden]){display:contents}
+html.tv .lbox [data-for="m3u"],html.tv .lbox [data-for="file"]{grid-column:auto}
+html.tv .lbox .fl{margin:0}
+html.tv .lbox .fl input:not([type=checkbox]),html.tv .lbox .fl select{padding:.4rem .7rem;min-height:0}
+html.tv .lbox p{font-size:.78rem}
+.seg button{text-align:center;justify-content:center}
