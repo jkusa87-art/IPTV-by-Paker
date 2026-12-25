@@ -396,7 +396,7 @@ html.tv .ri svg{width:20px;height:20px}
 html.tv .gi{padding:.5rem .75rem;font-weight:500}
 html.tv .row .ch{font-weight:500}
 html.tv .cl{width:40px;height:26px}
-html.tv header.top{min-height:40px;padding:4px 14px}
+html.tv header.top{min-height:45px;padding:4px 14px}
 html.tv #dlg{padding:8px 16px}
 html.tv .lbox{width:min(780px,100%);max-width:none;max-height:100%;padding:12px 18px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;align-content:start}
 html.tv .lbox>*{margin:0;grid-column:1/-1}
