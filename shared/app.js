@@ -42,14 +42,13 @@
   }, store.get('settings', {}));
   const save = () => store.set('settings', S);
   let lists = store.get('lists', []);
-  const langText = (pl, en) => LANG === 'pl' ? pl : en;
   const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
   const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.url) || unsafeHttp(l.epgUser);
-  const httpWarning = langText('HTTP nie szyfruje danych logowania. Użyj HTTPS, jeśli dostawca go obsługuje.', 'HTTP does not encrypt credentials. Prefer HTTPS if your provider supports it.');
+  const httpWarning = T('HTTP nie szyfruje danych logowania. Użyj HTTPS, jeśli dostawca go obsługuje.');
   const errorText = (e) => {
     if (e && e.safeMessage) return e.safeMessage;
     const k = C.networkError(e);
-    return k === 'NETWORK' ? langText('Błąd połączenia lub danych.', 'Connection or data error.') : k === 'LIMIT' ? langText('Przekroczono limit rozmiaru danych.', 'Data size limit exceeded.') : k;
+    return k === 'NETWORK' ? T('Błąd połączenia lub danych.') : k === 'LIMIT' ? T('Przekroczono limit rozmiaru danych.') : k;
   };
   function safeError(message) { const e = new Error(message); e.safeMessage = message; return e; }
   // Zachowaj schemat istniejących list bez schematu (wcześniej był to HTTP).
@@ -63,6 +62,10 @@
   const hidden = new Set(store.get('hidden', []));
   let recent = store.get('recent', []);
   const saveLists = () => store.set('lists', lists);
+  /* Zablokowana grupa jest dostępna tylko po PIN-ie: jej kanałów nie ma w „Wszystkich kanałach”, ulubionych, wyszukiwaniu, ostatnich ani pod numerem. */
+  let okGroup = ''; // zablokowana grupa otwarta przed chwilą PIN-em
+  const guarded = (id) => S.pinOn && !!S.pin && locked.has(id);
+  const openCh = (c) => !guarded(c.list + '|' + (c.group || ''));
 
   /* ====================== baza (IndexedDB) ====================== */
   const DB = (function () {
@@ -260,7 +263,7 @@
     groups = [];
     const en = enabledLists();
     const all = [];
-    for (const l of en) for (const c of listCh.get(l.id) || []) all.push(c);
+    for (const l of en) for (const c of listCh.get(l.id) || []) if (openCh(c)) all.push(c);
     const fav = all.filter((c) => favs.has(c.id));
     groups.push({ id: '@fav', name: T('Ulubione'), chans: fav, special: true });
     if (S.showAll) groups.push({ id: '@all', name: T('Wszystkie kanały'), chans: all, special: true });
@@ -277,7 +280,7 @@
         groups.push({ id, name: g || T('Bez grupy'), list: l.id, chans: arr });
       }
     }
-    if (!groups.find((g) => g.id === curGroup && !g.head)) curGroup = (groups.find((g) => !g.head && g.chans.length && !g.special) || groups.find((g) => g.id === '@all') || groups[0] || {}).id || '';
+    if (!groups.find((g) => g.id === curGroup && !g.head && (!guarded(g.id) || g.id === okGroup))) curGroup = (groups.find((g) => !g.head && g.chans.length && !g.special && !guarded(g.id)) || groups.find((g) => g.id === '@all') || groups[0] || {}).id || '';
     renderGroups();
     selectGroup(curGroup, true);
     renderEmpty();
@@ -302,6 +305,7 @@
     play: ic('<path d="M7 4l13 8-13 8z" fill="currentColor"/>', 22), pause: ic('<path d="M7 4v16M17 4v16" stroke-width="3"/>', 22),
     rw: ic('<path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/>', 22), ff: ic('<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z" fill="currentColor"/>', 22),
     cc: ic('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 10.5a2.5 2.5 0 1 0 0 3M17 10.5a2.5 2.5 0 1 0 0 3"/>', 22),
+    help: ic('<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2.9-1.2 1.9M12 17.2v.1"/>'),
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
   };
   const NAV = [
@@ -320,6 +324,7 @@
     <nav id="rail" aria-label="${esc(NAME)}">
       ${NAV.map(([k, t, i]) => `<button type="button" class="ri" data-nav="${k}" aria-label="${esc(t)}">${i}<span>${esc(t)}</span></button>`).join('')}
       <div class="sp"></div>
+      <button type="button" class="ri" data-nav="guide" id="howTo" aria-label="${esc(T('Jak to działa'))}">${IC.help}<span>${T('Jak to działa')}</span></button>
       ${isTv || !(android || desktop) ? `<button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>` : ''}
     </nav>
     <section id="gcol">
@@ -345,7 +350,7 @@
   <div id="player"><video id="vid" playsinline></video></div>
   <div id="osd" hidden></div>
   <div id="fsList" hidden></div>
-  <aside id="panel" hidden><div class="ph"><h2 id="pTitle"></h2></div><div id="pBody"></div></aside>
+  <aside id="panel" hidden><div class="ph"><h2 id="pTitle"></h2><button type="button" class="btn" id="pClose" aria-label="${esc(T('Zamknij'))}">${IC.x}</button></div><div id="pBody"></div></aside>
   <div id="dlg" hidden></div>
   <div id="toast" hidden></div>
   <div id="splash" hidden></div>`;
@@ -388,7 +393,7 @@
   }
   let recentOpen = false;
   function renderRecent() {
-    const ok = recent.map((id) => chans.get(id)).filter(Boolean);
+    const ok = recent.map((id) => chans.get(id)).filter((c) => c && openCh(c));
     $('#recentBox').hidden = !ok.length;
     const show = recentOpen ? ok : ok.slice(0, 3);
     $('#recent').innerHTML = show.map((c) => `<li class="rc" data-id="${esc(c.id)}">${logoTag(c, 'rl')}<span>${esc(c.name)}</span></li>`).join('');
@@ -403,6 +408,7 @@
   async function openGroup(g, after) {
     if (!g || g.head) return;
     if (locked.has(g.id) && !(await askPin())) return;
+    okGroup = g.id;
     selectGroup(g.id);
     renderEmpty();
     if (after) after();
@@ -410,6 +416,7 @@
   function selectGroup(id, keep) {
     const g = groups.find((x) => x.id === id);
     curGroup = g ? g.id : '';
+    if (okGroup !== curGroup) okGroup = '';
     if (view === 'live' && curGroup) {
       activeNav = curGroup === '@fav' ? 'fav' : 'live';
       $$('#rail .ri').forEach(b => { const cur = b.dataset.nav === activeNav; b.classList.toggle('cur', cur); if (cur) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -429,8 +436,8 @@
       items.push([locked.has(g.id) ? T('Odblokuj grupę') : T('Zablokuj grupę (PIN)'), async () => {
         if (!S.pin) { toast(T('Najpierw ustaw PIN w Kontroli rodzicielskiej.'), 3500); return; }
         if (!(await askPin())) return;
-        if (locked.has(g.id)) locked.delete(g.id); else locked.add(g.id);
-        store.set('locked', [...locked]); renderGroups();
+        if (locked.has(g.id)) locked.delete(g.id); else { locked.add(g.id); S.pinOn = true; save(); }
+        okGroup = ''; store.set('locked', [...locked]); rebuild();
       }]);
       items.push([T('Ukryj grupę'), () => { hidden.add(g.id); store.set('hidden', [...hidden]); rebuild(); toast(T('Grupę przywrócisz w Ustawienia → Wygląd → Ukryte grupy.'), 4000); }]);
     }
@@ -871,7 +878,7 @@
       if (favs.has(c.id)) favs.delete(c.id); else favs.add(c.id);
       store.set('favs', [...favs]);
       const fg = groups.find((g) => g.id === '@fav');
-      if (fg) fg.chans = [...chans.values()].filter((x) => favs.has(x.id) && (listById(x.list) || {}).on !== false);
+      if (fg) fg.chans = [...chans.values()].filter((x) => favs.has(x.id) && openCh(x) && (listById(x.list) || {}).on !== false);
       renderGroups(); renderRows(); renderEmpty();
     }]];
     items.push([T('Odtwórz na pełnym ekranie'), () => { play(c); goFull(); }]);
@@ -949,8 +956,8 @@
         <label class="fl">${T('Hasło')}<input id="lPass" type="password" value="${esc(l.pass)}" autocomplete="off"></label>
         <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
       <label class="fl">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
-      <label class="fl"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(langText('Zezwalam na HTTP.', 'Allow HTTP.'))}</span></label>
-      <p class="muted small">${esc(langText('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.', 'Playlist data and backups may contain passwords. Do not share them.'))}</p>
+      <label class="fl"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(T('Zezwalam na HTTP.'))}</span></label>
+      <p class="muted small">${esc(T('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.'))}</p>
       <p class="muted small">${T('Program nie zawiera żadnych kanałów. Dodajesz listę od swojego dostawcy.')}</p>
       <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${edit ? T('Zapisz') : T('Dodaj')}</button></div>`,
     { no: () => closeDialog(), ok: () => submit() });
@@ -1101,7 +1108,7 @@
       { type: 'info', label: T('Kanał+/Kanał− i cyfry na pilocie działają zawsze. Przytrzymaj OK na kanale lub grupie, aby otworzyć menu.') },
     ] }),
     parent: () => ({ title: T('Kontrola rodzicielska'), items: [
-      { type: 'toggle', key: 'pinOn', label: onoff(S.pinOn), before: async () => S.pin || setPin() },
+      { type: 'toggle', key: 'pinOn', label: onoff(S.pinOn), before: async () => S.pin || setPin(), after: () => rebuild() },
       act(S.pin ? T('Zmień PIN') : T('Ustaw PIN'), async () => { await setPin(); renderPanel(); }),
       opt('pinKeep', T('Nie wymagaj PINu po odblokowaniu'), [['always', T('Zawsze wymagaj')], ['session', T('Do zamknięcia aplikacji')]]),
       head(T('Wymagaj PINu dla')),
@@ -1198,13 +1205,14 @@
   }
   $('#pBody').addEventListener('click', (e) => { const r = e.target.closest('.pi.f'); if (r) panelActivate(+r.dataset.i); });
   $('#pBody').addEventListener('contextmenu', (e) => { const r = e.target.closest('.pi.f'); if (r) { e.preventDefault(); panelActivate(+r.dataset.i, true); } });
+  $('#pClose').onclick = () => closePanel();
   function panelBack() { pStack.pop(); pSel = 0; if (!pStack.length) closePanel(); else renderPanel(); }
   function setLang(c) { store.set('lang', c); try { localStorage.setItem('paker-lang', c); } catch (e) { /* ignoruj */ } location.reload(); }
   $('#lang').onchange = (e) => setLang(e.target.value);
 
   /* ---------- kopia danych ---------- */
   async function exportData() {
-    if (!(await confirmDlg(langText('Kopia może zawierać hasła i tajne adresy list. Zapisz ją w bezpiecznym miejscu.', 'Backups may contain passwords and private playlist URLs. Store them securely.'), T('Zapisz')))) return;
+    if (!(await confirmDlg(T('Kopia może zawierać hasła i tajne adresy list. Zapisz ją w bezpiecznym miejscu.'), T('Zapisz')))) return;
     const files = {};
     for (const l of lists) if (l.type === 'file') { try { files[l.id] = await DB.get('file:' + l.id); } catch (e) { /* brak */ } }
     const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
@@ -1240,9 +1248,10 @@
       const q = C.fold($('#sIn', d).value.trim());
       if (q.length < 2) { $('#sRes', d).innerHTML = ''; res = []; return; }
       res = [];
-      for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) { if (res.length >= 150) break; if (C.fold(c.name).indexOf(q) >= 0) res.push([c, null]); }
+      for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) { if (res.length >= 150) break; if (openCh(c) && C.fold(c.name).indexOf(q) >= 0) res.push([c, null]); }
       const now = Date.now(); let n = 0;
       outer: for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) {
+        if (!openCh(c)) continue;
         for (const p of progs(c)) { if (p[1] < now - 86400000) continue; if (C.fold(p[2]).indexOf(q) >= 0) { res.push([c, p]); if (++n >= 100) break outer; break; } }
       }
       $('#sRes', d).innerHTML = res.length ? res.map(([c, p], i) => `<button class="mi sr" data-a="r${i}">${logoTag(c, 'cl')}<span><b>${esc(p ? p[2] : c.name)}</b>${p ? `<small>${esc(c.name)} · ${fmtD.format(new Date(p[0]))}, ${hm(p[0])}</small>` : ''}</span></button>`).join('') : `<p class="muted">${T('Nic nie znaleziono.')}</p>`;
@@ -1486,6 +1495,18 @@
     store.set('sites', store.get('sites', []).concat({ n: n.trim().slice(0, 40), u }).slice(-30)); sitesDialog();
   }
 
+  /* ====================== instrukcja „Jak to działa” ====================== */
+  /* Wspólna dla strony i programu (pakersoft.com/pomoc); otwiera się na temacie tego, co jest na ekranie. */
+  function howTo() {
+    const title = T('Jak to działa');
+    if (!navigator.onLine) { toast(T('Do obejrzenia instrukcji potrzebny jest internet.'), 4000); return; }
+    const g = !chans.size ? 0 : isVodView() ? 3 : activeNav === 'fav' ? 2 : isTv ? 4 : 1;
+    const u = 'https://pakersoft.com/pomoc/?app=iptv&embed=1&g=' + g + '&lang=' + LANG + '&theme=' + (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+    const d = dialog(`<div class="gh"><h2>${title}</h2><button type="button" class="btn" data-a="close" aria-label="${esc(T('Zamknij'))}">${IC.x}</button></div><iframe src="${esc(u)}" title="${esc(title)}"></iframe>`, { close: () => closeDialog() }, () => toRail());
+    d.firstChild.classList.add('guide');
+    if (isTv) { const f = $('iframe', d); f.onload = () => f.focus(); } // pilot: Lewo/Prawo zmienia krok, Wstecz zamyka
+  }
+
   /* ====================== nawigacja ====================== */
   function setView(v) {
     activeNav = v;
@@ -1510,6 +1531,7 @@
   function railGo(k) {
     if (k === 'sites') return sitesDialog();
     if (k === 'settings') return openSettings();
+    if (k === 'guide') return howTo();
     if (k === 'search') return searchDialog();
     setView(k);
     if (!$('#empty').hidden) { zone = 'rail'; zoneIdx = activeRailIndex(); }
@@ -1683,7 +1705,7 @@
     toast(digits, 0);
     digT = setTimeout(() => {
       const num = +digits; digits = ''; toast('', 1);
-      const all = groups.find((g) => g.id === '@all') ? groups.find((g) => g.id === '@all').chans : [...chans.values()];
+      const all = groups.find((g) => g.id === '@all') ? groups.find((g) => g.id === '@all').chans : [...chans.values()].filter(openCh);
       let c = all.find((x) => x.chno === num) || groupChans[num - 1];
       if (c) { if (groupChans.indexOf(c) < 0) { const g = groups.find((x) => !x.head && !x.special && x.chans.indexOf(c) >= 0); if (g) selectGroup(g.id); } selRow = groupChans.indexOf(c); play(c); if (fs) osdShow(); else scrollToRow(); }
     }, 1500);
@@ -1767,7 +1789,7 @@
     await loadStored();
     rebuild();
     zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
-    if (S.lastOnStart) { const c = chans.get(store.get('last', '')); if (c) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
+    if (S.lastOnStart) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000));
     if (store.get('needUpdate', false) || (S.listsOnStart && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
     if (S.epgOnStart || Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true);

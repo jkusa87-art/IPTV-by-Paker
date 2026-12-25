@@ -122,7 +122,8 @@ class MainActivity : Activity() {
                 if (u.host == HOST && u.path == "/proxy") return proxy(u)
                 return loader.shouldInterceptRequest(u)
             }
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST &&
+                !(!request.isForMainFrame && request.url.scheme == "https" && request.url.host == "pakersoft.com") // instrukcja w ramce wewnątrz programu
         }
         web.webChromeClient = object : WebChromeClient() {
             // bez domyślnego szarego obrazka ze strzałką w pustym filmie
