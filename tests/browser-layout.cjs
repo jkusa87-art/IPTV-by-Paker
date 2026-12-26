@@ -4,6 +4,8 @@ const { chromium } = require('playwright');
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+// Na telewizorze zaznaczone pole czeka na naszą klawiaturę z literami i jest tylko do odczytu; próba wpisuje tekst z pominięciem klawiatury.
+const put=async(p,at,text)=>{const f=p.locator(at);await f.evaluate(e=>{e.focus();e.readOnly=false;});await f.fill(text);};
 const root = path.resolve(__dirname, '../shared'), lang = ['pl','en','de','fr','es','it','pt','nl','cs','sk','uk','ru','tr','zh'];
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.json':'application/json','.webmanifest':'application/manifest+json'};
 const fixture = {banners:[{id:'pdf-reader',title:'PDF Reader',text:'PDF',url:'https://pakersoft.com/?app=pdf-reader'},{id:'iptv',title:'IPTV',text:'Must not advertise itself'}]};
@@ -74,11 +76,11 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       // Serwisy TV: lista, własny serwis (tylko https) i przekazanie adresu do okna programu.
       await p.locator('[data-nav=sites]').click(); await p.locator('#tvSites').waitFor();
       assert.equal(await p.locator('.tvgo').count(),11);
-      await p.locator('[data-a=add]').click(); await p.locator('#pIn').fill('Moja TV'); await p.locator('[data-a=ok]').click();
-      await p.locator('#pIn').waitFor(); await p.locator('#pIn').fill('http://zly.invalid'); await p.locator('[data-a=ok]').click();
+      await p.locator('[data-a=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#pIn').waitFor(); await put(p,'#pIn','http://zly.invalid'); await p.locator('[data-a=ok]').click();
       await p.locator('#tvSites').waitFor(); assert.equal(await p.locator('.tvgo').count(),11);
-      await p.locator('[data-a=add]').click(); await p.locator('#pIn').fill('Moja TV'); await p.locator('[data-a=ok]').click();
-      await p.locator('#pIn').waitFor(); await p.locator('#pIn').fill('https://tv.invalid/'); await p.locator('[data-a=ok]').click();
+      await p.locator('[data-a=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#pIn').waitFor(); await put(p,'#pIn','https://tv.invalid/'); await p.locator('[data-a=ok]').click();
       await p.locator('.tvrm').waitFor(); assert.equal(await p.locator('.tvgo').count(),12);
       await p.locator('.tvrm').click(); await p.waitForFunction(()=>document.querySelectorAll('.tvgo').length===11);
       if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+host+'.png'});
@@ -88,7 +90,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');
       await p.locator('#lType').waitFor();
       await p.locator('[data-t=file]').click();
-      await p.locator('#lName').fill('Fixture list');
+      await put(p,'#lName','Fixture list');
       await p.locator('#lFile').setInputFiles({name:'fixture.m3u',mimeType:'text/plain',buffer:Buffer.from(playlist)});
       await p.locator('#dlg [data-a=ok]').click();
       await p.waitForFunction(()=>JSON.parse(localStorage.getItem('paker-iptv-lists'))?.[0]?.count===2);
@@ -103,7 +105,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       await p.locator('.pg:not(.none)').filter({hasText:'Fixture programme'}).waitFor();
       for(const [w,h] of [[640,296],[390,800],[1280,720],[720,360]])await geometry(w,h,false);
       await p.locator('[data-nav=search]').click();
-      await p.locator('#sIn').fill('Fixture Beta');
+      await put(p,'#sIn','Fixture Beta');
       await p.locator('#sRes').getByText('Fixture Beta').waitFor();
       await p.keyboard.press('Escape');
       await p.locator('[data-nav=movies]').click();
@@ -118,9 +120,9 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         await p.locator('#panel').getByText('Listy kanałów',{exact:true}).click();
         await p.locator('#panel').getByText('Dodaj listę',{exact:true}).click();
         await p.locator('[data-t=xt]').click();
-        await p.locator('#lName').fill('Xtream fixture');
-        await p.locator('#lSrv').fill('https://provider.invalid');
-        await p.locator('#lUser').fill('fixture-user'); await p.locator('#lPass').fill('fixture-pass');
+        await put(p,'#lName','Xtream fixture');
+        await put(p,'#lSrv','https://provider.invalid');
+        await put(p,'#lUser','fixture-user'); await put(p,'#lPass','fixture-pass');
         await p.locator('#dlg [data-a=ok]').click();
         await p.waitForFunction(()=>{const l=JSON.parse(localStorage.getItem('paker-iptv-lists'));return l.length===2&&l[0].count===2&&l[1].count===1;});
         await p.reload(); await p.locator('#glist .gi').filter({hasText:'Fixture Xtream'}).click();
