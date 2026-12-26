@@ -1,5 +1,5 @@
-## IPTV by Paker 2.4.10
+## IPTV by Paker 2.4.11
 
-Telewizor: drobniejszy tekst i niższe wiersze, pozycje menu w jednej linijce, okno „Dodaj listę” w dwóch kolumnach, a klawiatura ekranowa nie zasłania już wpisywanego pola.
+Telewizor: pola tekstowe mają klawiaturę z literami od a do z, wygodną z pilota. Otwiera ją przycisk OK, a zamyka Wstecz. Są też cyfry, znaki, duże i polskie litery.
 
-TV: smaller text and lower rows, menu items on a single line, the “Add playlist” window in two columns, and the on-screen keyboard no longer covers the field you are typing in.
+TV: text fields get an a to z keyboard made for the remote. OK opens it and Back closes it. Digits, symbols, capitals and accented letters are included.
