@@ -7,4 +7,9 @@ Przewodnik TV dla większej liczby kanałów
 
 Uzupełnianie włącza się w Ustawienia → Przewodnik TV → „Uzupełniaj brakujący przewodnik”. Program pobiera gotowe pliki i dopasowuje kanały u Ciebie; nie wysyła listy ani nazw kanałów.
 
-English: a third free guide source for Polish channels, better matching of channel names and a list of channels that still have no guide.
+Klawiatura na telewizorze
+- układ jak w telefonie: pasek z polskimi literami, 123, emoji, przecinek, długa spacja, kropka i Enter
+- przezroczysta, a okno przeniesiesz w dowolne miejsce palcem, myszą albo pilotem (strzałka na pasku → ✥)
+- przytrzymany OK na literze pokazuje jej odmiany
+
+English: a third free guide source for Polish channels, better matching of channel names and a list of channels that still have no guide; the on-screen TV keyboard now looks like a phone keyboard and can be moved anywhere.
