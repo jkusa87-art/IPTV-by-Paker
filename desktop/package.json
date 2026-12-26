@@ -1,6 +1,6 @@
 {
   "name": "iptv-by-paker",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "IPTV by Paker — odtwarzacz telewizji internetowej z przewodnikiem TV",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -9,9 +9,9 @@
   "scripts": {
     "start": "node sync.js && electron .",
     "sync": "node sync.js",
-    "dist": "node sync.js && electron-builder --linux AppImage",
-    "dist:win": "node sync.js && electron-builder --win dir",
-    "dist:mac": "node sync.js && electron-builder --mac dmg --arm64 --x64"
+    "dist": "node sync.js && node get-ffmpeg.js linux-x64 && electron-builder --linux AppImage",
+    "dist:win": "node sync.js && node get-ffmpeg.js win32-x64 && electron-builder --win dir",
+    "dist:mac": "node sync.js && node get-ffmpeg.js darwin-arm64 darwin-x64 && electron-builder --mac dmg --arm64 --x64"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -21,10 +21,10 @@
     "appId": "io.github.jkusa87art.iptv",
     "productName": "IPTV by Paker",
     "executableName": "IPTV by Paker",
-    "files": ["main.js", "paker-folder.js", "preload.js", "app/**/*", "icon.png"],
-    "win": { "target": "dir", "icon": "build/icon.ico" },
-    "linux": { "target": ["AppImage"], "icon": "icon.png", "category": "AudioVideo", "artifactName": "IPTV-Linux.${ext}" },
-    "mac": { "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
+    "files": ["main.js", "ff.js", "site.js", "paker-folder.js", "preload.js", "app/**/*", "icon.png"],
+    "win": { "extraResources": [{ "from": "ff/win32-${arch}", "to": "ff" }], "target": "dir", "icon": "build/icon.ico" },
+    "linux": { "extraResources": [{ "from": "ff/linux-${arch}", "to": "ff" }], "target": ["AppImage"], "icon": "icon.png", "category": "AudioVideo", "artifactName": "IPTV-Linux.${ext}" },
+    "mac": { "extraResources": [{ "from": "ff/darwin-${arch}", "to": "ff" }], "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
   }
 }
 

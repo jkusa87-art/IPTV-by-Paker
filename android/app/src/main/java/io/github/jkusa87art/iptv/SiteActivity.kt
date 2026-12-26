@@ -94,6 +94,10 @@ class SiteActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = address(request.url.toString()) == null
+            override fun onPageFinished(view: WebView, url: String?) {
+                val mode = intent.getStringExtra("cookies"); if (mode != "accept" && mode != "reject") return
+                try { view.evaluateJavascript(assets.open("consent.js").use { it.readBytes().toString(Charsets.UTF_8) }.replace("__MODE__", mode), null) } catch (_: Exception) { /* strona w trakcie zmian */ }
+            }
             override fun onPageStarted(view: WebView, url: String?, icon: Bitmap?) { where.text = address(url)?.host ?: "" }
         }
         web.webChromeClient = object : WebChromeClient() {

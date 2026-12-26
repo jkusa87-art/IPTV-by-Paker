@@ -63,6 +63,17 @@ jobs:
         run: |
           npm install
           npm run dist:win -- --publish never
+      - name: Prawdziwe odtwarzanie i okno serwisu na Windows
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/pw" --no-save --ignore-scripts playwright-core@1.51.1
+          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
+          $f = "desktop\dist\win-unpacked\resources\ff\ffmpeg.exe"; if (-not (Test-Path $f)) { throw 'brak ffmpeg w paczce' }
+          $env:PAKER_FFMPEG = (Resolve-Path $f).Path
+          node tests/desktop-playback.cjs; if ($LASTEXITCODE) { throw 'odtwarzanie' }
+          $env:EXE = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $env:PELNE = '1'
+          node tests/site.cjs; if ($LASTEXITCODE) { throw 'serwisy' }
       - name: Build installer (NSIS)
         shell: pwsh
         env:

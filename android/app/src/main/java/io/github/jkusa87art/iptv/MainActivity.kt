@@ -68,7 +68,7 @@ class MainActivity : Activity() {
     private var hidden = false
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true).build()
     }
 
@@ -379,6 +379,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openSite(url: String, name: String) {
             if (SiteActivity.address(url) == null) return
             runOnUiThread { stopPlayer(); startActivity(Intent(this@MainActivity, SiteActivity::class.java).putExtra("url", url).putExtra("name", name.take(60))) }
+        }
+        @JavascriptInterface fun openSiteWith(url: String, name: String, cookies: String) {
+            if (SiteActivity.address(url) == null) return
+            runOnUiThread { stopPlayer(); startActivity(Intent(this@MainActivity, SiteActivity::class.java).putExtra("url", url).putExtra("name", name.take(60)).putExtra("cookies", cookies)) }
         }
         @JavascriptInterface fun openUrl(url: String) {
             if (!OK_SCHEME.containsMatchIn(url)) return

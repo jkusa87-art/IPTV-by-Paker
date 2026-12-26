@@ -88,6 +88,29 @@
     }
   }
 
+  /* Tablica JSON czytana na bieżąco, pozycja po pozycji: lista filmów u dużych dostawców ma ponad 100 MB, więc nie trzymamy jej całej w pamięci.
+     Pojedyncza uszkodzona pozycja jest pomijana. onItem dostaje obiekt; wynik: { n, ok } – ok = false, gdy odpowiedź urwała się w połowie albo nie jest tablicą. */
+  const MAX_ITEMS = 1024 * 1024 * 1024;
+  async function jsonItems(body, onItem) {
+    let buf = '', pos = 0, depth = 0, start = -1, str = false, esc = false, open = false, closed = false, other = false, n = 0;
+    await textStream(body, (t) => {
+      if (closed || other) return;
+      buf += t;
+      for (; pos < buf.length; pos++) {
+        const c = buf.charCodeAt(pos);
+        if (str) { if (esc) esc = false; else if (c === 92) esc = true; else if (c === 34) str = false; continue; }
+        if (c === 34) { str = true; if (!open) { other = true; return; } continue; }
+        if (!open) { if (c === 91) open = true; else if (c > 32 && c !== 0xFEFF) { other = true; return; } continue; }
+        if (c === 123 || c === 91) { if (depth++ === 0) start = c === 123 ? pos : -1; } else if (c === 125 || c === 93) {
+          if (depth === 0) { closed = true; break; }
+          if (--depth === 0 && start >= 0) { let o = null; try { o = JSON.parse(buf.slice(start, pos + 1)); } catch (e) { /* uszkodzona pozycja */ } start = -1; if (o) { n++; onItem(o); } }
+        }
+      }
+      if (start < 0) { buf = ''; pos = 0; } else { buf = buf.slice(start); pos -= start; start = 0; if (buf.length > MAX_XML_RECORD) throw limitError(); }
+    }, MAX_ITEMS);
+    return { n, ok: closed };
+  }
+
   /* ---------- M3U ---------- */
   function parseM3U(text, listId) {
     if (String(text).length > MAX_LIST) throw limitError();
@@ -180,8 +203,8 @@
 
   /* ---------- Xtream: filmy i seriale ---------- */
   function xtVodUrl(l, kind, id, ext) { return normUrl(l.server) + '/' + kind + '/' + encodeURIComponent(l.user) + '/' + encodeURIComponent(l.pass) + '/' + id + '.' + (ext || 'mp4'); }
-  function xtMovies(l, cats, streams) {
-    const cm = Object.create(null); for (const c of cats || []) cm[c.category_id] = c.category_name;
+  const catMap = (cats) => { const cm = Object.create(null); for (const c of Array.isArray(cats) ? cats : []) cm[c.category_id] = c.category_name; return cm; };
+  function xtMovies(l, cats, streams, cm = catMap(cats)) {
     const out = [];
     for (const s of streams || []) {
       const y = /(19|20)\d\d/.exec(s.year || s.releasedate || '') || /[(\[]((19|20)\d\d)[)\]]/.exec(s.name || '');
@@ -190,8 +213,7 @@
     }
     return out;
   }
-  function xtSeriesList(l, cats, list) {
-    const cm = Object.create(null); for (const c of cats || []) cm[c.category_id] = c.category_name;
+  function xtSeriesList(l, cats, list, cm = catMap(cats)) {
     const out = [];
     for (const s of list || []) {
       const y = /(19|20)\d\d/.exec(s.releaseDate || s.release_date || s.year || '');
@@ -312,6 +334,19 @@
   /* dopasowanie kanału do przewodnika: tvg-id, potem nazwa */
   const normName = (s) => String(s || '').toLowerCase().replace(/^\s*(\|[^|]*\||[a-z]{2,3}\s*[|:-])\s*/i, '').replace(/\b(fhd|uhd|hd|sd|4k|hevc|h265|raw|backup|\+1)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
+  /* dopasowanie do darmowego przewodnika: bez przedrostka „PL-VIP|”, oznaczeń jakości, spacji i polskich znaków, np. „PL| TVP 2 FHD” i „TVP2 HD” to „tvp2” */
+  const epgName = (s) => fold(s).replace(/^\s*(?:[^|]{0,14}\|)+/, '').replace(/^\s*[\[(]?[a-z]{2}[\])]?\s*[:-]\s+/, '').replace(/\.[a-z]{2}$/, '').replace(/[\[(][^\])]*[\])]/g, ' ').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|sd|4k|8k|hevc|h26[45]|raw|vip|backup|50fps|60fps|1080p?|2160p?|720p?|3840p?|ᴿᴬᵂ|ᴴᴰ|ᶠᴴᴰ|ᵁᴴᴰ)(?![a-z0-9])/g, '$1').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|raw|vip|hevc)(?![a-z0-9])/g, '$1').replace(/\+/g, 'plus').replace(/&/g, 'i').replace(/[^\p{L}\p{N}]+/gu, '');
+  /* Program jednego kanału: pierwsze źródło ma pierwszeństwo, następne tylko uzupełniają luki; pozycje nigdy na siebie nie nachodzą. */
+  function mergeProgs(have, add) {
+    const a = (have || []).slice(), n = a.length, src = add.slice().sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+    let i = 0; for (const x of src) { while (i < n && a[i][1] <= x[0] + 60000) i++; if (i < n && a[i][0] < x[1] - 60000) continue; a.push(x); }
+    a.sort((x, y) => x[0] - y[0]); const out = [];
+    for (const x of a) { const l = out[out.length - 1]; if (l && x[0] - l[0] < 60000) continue; if (l && l[1] > x[0]) out[out.length - 1] = [l[0], x[0], l[2], l[3]]; out.push(x); }
+    return out;
+  }
+  /* darmowe przewodniki dla kraju, w kolejności prób */
+  const freeEpg = (cc) => { const c = { '@en': 'GB' }[cc] || cc; if (!/^[A-Z]{2}$/.test(c)) return []; const l = c.toLowerCase(); return [...(c === 'PL' ? ['https://epg.ovh/pl.gz'] : []), `https://iptv-epg.org/files/epg-${l}.xml.gz`]; };
+
   /* szukanie: bez wielkości liter i polskich znaków */
   const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 
@@ -344,5 +379,5 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

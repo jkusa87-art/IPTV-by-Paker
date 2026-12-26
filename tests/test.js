@@ -91,3 +91,20 @@ console.log('OK – wszystkie testy przeszły');
 for (const [g, c] of [['PL| SPORTOWE', 'PL'], ['PL| INFORMACYJNE', 'PL'], ['|DE| Kino', 'DE'], ['[FR] Films', 'FR'], ['UK: News', 'GB'], ['IT - Serie A', 'IT'], ['🇪🇸 Deportes', 'ES'], ['Polska', 'PL'], ['Filmy [PL]', 'PL'], ['USA Movies', 'US'], ['EX-YU Sport', '@exyu'], ['AR| MBC', '@ar'], ['Germany Sport', 'DE'], ['EN| MOVIES', '@en'], ['PL VOD', 'PL'], ['4K UHD 3840P', ''], ['CHRISTMAS', ''], ['TV| Rozrywka', ''], ['Sport', ''], ['Filmy', ''], ['IN THEATERS', ''], ['HD', ''], ['', ''], ['Seriale PL', 'PL'], ['VIP | SPORT', '']]) assert.strictEqual(C.groupCountry(g), c, g);
 assert.strictEqual(C.countryName('PL', 'pl'), 'Polska'); assert.strictEqual(C.countryName('@ar', 'pl'), 'Arabski'); assert.strictEqual(C.countryName('@exyu', 'pl'), 'EX-YU');
 console.log('OK kraje grup');
+
+for (const [a, b] of [['PL| TVP 2 FHD', 'tvp2'], ['TVP2 HD', 'tvp2'], ['PL-VIP| TVN Fabuła RAW', 'tvnfabula'], ['TVN Fabula', 'tvnfabula'], ['PL: Polsat Sport 1 [FHD]', 'polsatsport1'], ['CANAL+ Premium HD', 'canalplus' + 'premium'], ['TVP2.pl', 'tvp2'], ['13 Ulica', '13ulica'], ['TTV', 'ttv']]) assert.strictEqual(C.epgName(a), b, a);
+assert.deepStrictEqual(C.freeEpg('PL'), ['https://epg.ovh/pl.gz', 'https://iptv-epg.org/files/epg-pl.xml.gz']); assert.deepStrictEqual(C.freeEpg('@ar'), []); assert.deepStrictEqual(C.freeEpg('@en'), ['https://iptv-epg.org/files/epg-gb.xml.gz']);
+(async () => { // filmy z serwera czytane na bieżąco: kawałki w dowolnym miejscu, klamry w tekście, uszkodzona pozycja, ucięta odpowiedź
+  const body = (t, k) => { const b = new TextEncoder().encode(t); return new ReadableStream({ start(c) { for (let i = 0; i < b.length; i += k) c.enqueue(b.slice(i, i + k)); c.close(); } }); };
+  const items = [{ stream_id: 1, name: 'Ala {ma} "kota" \\', c: [1, { x: [2] }] }, { stream_id: 2, name: 'Żółć ]}' }, { stream_id: 3 }];
+  for (const k of [1, 2, 3, 7, 1000]) { const got = []; const q = await C.jsonItems(body(' \n' + JSON.stringify(items), k), (o) => got.push(o)); assert.deepStrictEqual(got, items); assert.deepStrictEqual(q, { n: 3, ok: true }); }
+  let got = []; let q = await C.jsonItems(body('[{"a":1},{"a":,},{"a":3}]', 4), (o) => got.push(o.a)); assert.deepStrictEqual([got, q.ok], [[1, 3], true]);
+  got = []; q = await C.jsonItems(body('[{"a":1},{"a":2},{"a"', 5), (o) => got.push(o.a)); assert.deepStrictEqual([got, q.ok], [[1, 2], false]);
+  q = await C.jsonItems(body('{"user_info":{}}', 5), () => assert.fail()); assert.deepStrictEqual(q, { n: 0, ok: false });
+  const t0 = Date.now(); let n = 0; const one = JSON.stringify({ stream_id: 1, name: 'Film '.repeat(20), plot: 'x'.repeat(400) }) + ','; const chunk = new TextEncoder().encode(one.repeat(2000)); let sent = 0; const big = new ReadableStream({ pull(c) { if (!sent) c.enqueue(new TextEncoder().encode('[')); if (sent++ < 80) c.enqueue(chunk); else { c.enqueue(new TextEncoder().encode('{"stream_id":2}]')); c.close(); } } });
+  q = await C.jsonItems(big, () => { n++; }); assert.deepStrictEqual([n, q.ok], [160001, true]); console.log('OK lista filmów ' + Math.round(80 * chunk.length / 1048576) + ' MB w ' + (Date.now() - t0) + ' ms');
+})().catch((e) => { console.error(e); process.exit(1); });
+
+{ const M = 60000, x = (a, b, t) => [a * M, b * M, t, '']; // przewodnik: pozycje nie nachodzą na siebie, drugie źródło tylko uzupełnia
+  assert.deepStrictEqual(C.mergeProgs([x(0, 30, 'A'), x(60, 90, 'C')], [x(0, 31, 'a'), x(10, 20, 'zz'), x(30, 60, 'B'), x(90, 100, 'D')]).map((p) => p[2]).join(''), 'ABCD');
+  assert.deepStrictEqual(C.mergeProgs(null, [x(0, 40, 'A'), x(30, 60, 'B'), x(30, 45, 'b')]).map((p) => p[0] / M + '-' + p[1] / M + p[2]), ['0-30A', '30-60B']); console.log('OK przewodnik bez nakładania'); }

@@ -5,9 +5,10 @@ const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('e
 const path = require('path');
 const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
-const { spawn } = require('child_process');
+const openApp = require('./site.js');
 
 let win = null, ua = '';
+const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
 const OK_URL = /^(https?:|mailto:)/i;
 function appTitle() {
   try { const I = require(path.join(__dirname, 'app', 'i18n.js')); return I.APP_NAMES[I.pick('', [app.getLocale()])]; }
@@ -23,7 +24,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { if (OK_URL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (OK_URL.test(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { ff.stop(); win = null; });
 }
 
 /* Serwisy TV nadają obraz zabezpieczony (Widevine), którego okno programu nie odtworzy. Otwieramy je we własnym oknie bez pasków
@@ -41,11 +42,12 @@ function appBrowser() {
   if (process.platform === 'darwin') return found(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']);
   return found(['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/microsoft-edge', '/usr/bin/brave-browser']);
 }
+let siteMode = 'ask';
 function openSite(value) {
   const url = siteUrl(value); if (!url) return false;
   const exe = appBrowser(), fallback = () => shell.openExternal(url).catch(() => {});
   if (!exe) { fallback(); return true; }
-  try { const c = spawn(exe, ['--app=' + url], { detached: true, stdio: 'ignore', shell: false }); c.on('error', fallback); c.unref(); } catch { fallback(); }
+  openApp(exe, url, path.join(app.getPath('userData'), 'serwisy'), siteMode, fallback);
   return true;
 }
 
@@ -58,7 +60,10 @@ else {
   ipcMain.on('setUA', (e, s) => { ua = String(s || '').slice(0, 400); });
   ipcMain.on('fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
   ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
-  ipcMain.on('openSite', (e, u) => { if (win && e.sender === win.webContents) openSite(u); });
+  ipcMain.handle('ffOpen', (e, o) => (win && e.sender === win.webContents ? ff.open(o) : { error: 'stop' }));
+  ipcMain.on('ffStop', () => ff.stop());
+  app.on('will-quit', () => ff.close());
+  ipcMain.on('openSite', (e, u, mode) => { if (win && e.sender === win.webContents) { siteMode = ['accept', 'reject'].includes(mode) ? mode : 'ask'; openSite(u); } });
   ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
   ipcMain.handle('saveText', async (e, name, text) => {
     const safe = String(name).replace(/[^\w.\- ]+/g, '_');

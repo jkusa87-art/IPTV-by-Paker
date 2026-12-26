@@ -38,14 +38,14 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         if (!localStorage.getItem('test-seeded')) {
           localStorage.setItem('test-seeded','true');
           localStorage.setItem('paker-iptv-lang',JSON.stringify('pl'));
-          localStorage.setItem('paker-iptv-welcomed','true');
+          localStorage.setItem('paker-iptv-welcomed','true');localStorage.setItem('paker-iptv-freeEpgAsked','true');
           localStorage.setItem('paker-iptv-settings',JSON.stringify({lastOnStart:false,listsOnStart:false,epgOnStart:false,epgOnLists:false}));
           localStorage.setItem('paker-iptv-epgMeta',JSON.stringify({at:Date.now(),status:'ok'}));
           localStorage.setItem('paker-banners',JSON.stringify(fixture));
         }
         window.opened=[];
-        if(host==='desktop')window.paker={version:()=> '2.1.2',setUA:()=>{},openUrl:u=>window.opened.push(u)};
-        if(host==='android-tv')window.PakerAndroid={version:()=> '2.1.2',isTv:()=>true,openUrl:u=>window.opened.push(u),setRect:()=>{},exit:()=>{}};
+        if(host==='desktop')window.paker={version:()=> '2.1.2',setUA:()=>{},openUrl:u=>window.opened.push(u),openSite:(u,m)=>(window.OPENED=window.OPENED||[]).push(u+' '+m)};
+        if(host==='android-tv')window.PakerAndroid={version:()=> '2.1.2',isTv:()=>true,openUrl:u=>window.opened.push(u),openSiteWith:(u,n,m)=>(window.OPENED=window.OPENED||[]).push(u+' '+m),setRect:()=>{},exit:()=>{}};
       },{host,fixture});
       const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));
       await p.goto(origin);
@@ -76,17 +76,20 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
       // Serwisy TV: lista, własny serwis (tylko https) i przekazanie adresu do okna programu.
       await p.locator('[data-nav=sites]').click(); await p.locator('#tvSites').waitFor();
       assert.equal(await p.locator('.tvgo').count(),11);
-      await p.locator('[data-a=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#tvSites [data-s=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
       await p.locator('#pIn').waitFor(); await put(p,'#pIn','http://zly.invalid'); await p.locator('[data-a=ok]').click();
       await p.locator('#tvSites').waitFor(); assert.equal(await p.locator('.tvgo').count(),11);
-      await p.locator('[data-a=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
+      await p.locator('#tvSites [data-s=add]').click(); await put(p,'#pIn','Moja TV'); await p.locator('[data-a=ok]').click();
       await p.locator('#pIn').waitFor(); await put(p,'#pIn','https://tv.invalid/'); await p.locator('[data-a=ok]').click();
       await p.locator('.tvrm').waitFor(); assert.equal(await p.locator('.tvgo').count(),12);
       await p.locator('.tvrm').click(); await p.waitForFunction(()=>document.querySelectorAll('.tvgo').length===11);
       if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+host+'.png'});
-      await p.locator('#tvSites [data-a=close]').click(); await p.locator('#tvSites').waitFor({state:'detached'});
+      // strona serwisów na pilocie: z menu w prawo na kafelki, w lewo z krawędzi z powrotem, a po otwarciu serwisu strona zostaje
+      await p.locator('[data-nav=sites]').click(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); assert(await p.evaluate(()=>document.activeElement.classList.contains('tvgo')));
+      if(host!=='browser'&&host!=='web'){await p.locator('.tvgo').first().click(); await p.locator('[data-a=accept]').click(); await p.waitForTimeout(100); assert(await p.locator('#tvSites').isVisible()); assert.equal(await p.evaluate(()=>window.OPENED&&window.OPENED.join('|').includes('accept')),true); assert.equal(await p.locator('#dlg').isVisible(),false);}
+      await p.keyboard.press('Escape');
       // Actual keyboard/D-pad sequence into the empty state.
-      await p.locator('[data-nav=live]').focus();
+      await p.locator('[data-nav=live]').click(); await p.locator('[data-nav=live]').focus();
       await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');
       await p.locator('#lType').waitFor();
       await p.locator('[data-t=file]').click();
@@ -122,7 +125,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         await p.locator('[data-t=xt]').click();
         await put(p,'#lName','Xtream fixture');
         await put(p,'#lSrv','https://provider.invalid');
-        await put(p,'#lUser','fixture-user'); await put(p,'#lPass','fixture-pass');
+        await put(p,'#lUser','fixture-user'); await put(p,'#lPass','fixture-pass'); assert.equal(await p.locator('#lPass').getAttribute('type'),'text');
         await p.locator('#dlg [data-a=ok]').click();
         await p.waitForFunction(()=>{const l=JSON.parse(localStorage.getItem('paker-iptv-lists'));return l.length===2&&l[0].count===2&&l[1].count===1;});
         await p.reload(); await p.locator('#glist .gi').filter({hasText:'Fixture Xtream'}).click();
