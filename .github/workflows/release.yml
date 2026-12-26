@@ -177,6 +177,7 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome)"
           test -x "$CHROME_BIN"
           node tests/browser-layout.cjs
+          node tests/groups.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest

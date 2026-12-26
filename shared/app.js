@@ -61,7 +61,7 @@
   store.set('lists', lists);
   const favs = new Set(store.get('favs', []));
   const locked = new Set(store.get('locked', []));
-  const hidden = new Set(store.get('hidden', []));
+  const hidden = new Set(store.get('hidden', [])), vhidden = new Set(store.get('vhidden', [])); // ukryte grupy: kanały; filmy i seriale
   let recent = store.get('recent', []);
   const saveLists = () => store.set('lists', lists);
   /* Zablokowana grupa jest dostępna tylko po PIN-ie: jej kanałów nie ma w „Wszystkich kanałach”, ulubionych, wyszukiwaniu, ostatnich ani pod numerem. */
@@ -175,10 +175,12 @@
     }
     if (!d.channels.length && !d.vod && !(d.series || []).length) throw safeError(T('Lista jest pusta albo ma nieznany format.'));
     l.count = d.channels.length; l.vod = (d.movies || []).length; l.series = (d.series || []).length; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg;
+    const before = allGroups(l);
     await DB.put('ch:' + l.id, { channels: d.channels, groups: d.groups });
     const vd = { movies: d.movies || [], series: d.series || [] };
     await DB.put('vod:' + l.id, vd); setVodData(l, vd);
     setListData(l, d);
+    await noteGroups(l, before);
     saveLists();
     return l;
   }
@@ -257,6 +259,36 @@
   function progs(ch) { const k = epgKey(ch); const a = k ? epg.get(k) : null; if (!a || !ch.shift) return a || []; const s = ch.shift * 3600000; return a.map((p) => [p[0] + s, p[1] + s, p[2], p[3]]); }
   function progAt(ch, t) { const a = progs(ch); let lo = 0, hi = a.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][1] <= t) lo = m + 1; else if (a[m][0] > t) hi = m - 1; else return { p: a[m], i: m, a }; } return { p: null, i: lo, a }; }
 
+  /* ====================== grupy: które są pokazywane, z podziałem na kraje ====================== */
+  const KINDS = [['live', T('TV na żywo'), hidden, 'hidden'], ['movies', T('Filmy'), vhidden, 'vhidden'], ['series', T('Seriale'), vhidden, 'vhidden']];
+  const gkey = (kind, l, g) => (kind === 'live' ? '' : kind + '|') + l.id + '|' + g;
+  const itemsOf = (kind, l) => (kind === 'live' ? listCh : kind === 'movies' ? vodMov : vodSer).get(l.id) || [];
+  const isOff = (kind, l, g) => (kind === 'live' ? hidden : vhidden).has(gkey(kind, l, g));
+  const shownCh = (c) => !hidden.has(c.list + '|' + (c.group || ''));
+  function allGroups(l) { // [{kind, g, n}] w kolejności z listy
+    const out = [];
+    for (const [kind] of KINDS) { const m = new Map(); if (kind === 'live') for (const g of listGroups.get(l.id) || []) m.set(g, 0); for (const x of itemsOf(kind, l)) { const g = x.group || ''; m.set(g, (m.get(g) || 0) + 1); } for (const [g, n] of m) if (n) out.push({ kind, g, n }); }
+    return out;
+  }
+  let showT = 0;
+  function setShown(l, gs, on) {
+    for (const x of gs) { const s = x.kind === 'live' ? hidden : vhidden, k = gkey(x.kind, l, x.g); if (on) s.delete(k); else s.add(k); }
+    store.set('hidden', [...hidden]); store.set('vhidden', [...vhidden]); clearTimeout(showT); showT = setTimeout(() => { rebuild(); if (isVodView() && !$('#vod').hidden) vodRender(true); }, 200);
+  }
+  /* „Ukrywaj nowe grupy”: porównujemy z grupami, które ta lista już kiedyś miała */
+  async function noteGroups(l, before) {
+    const now = allGroups(l), keys = (a) => a.map((x) => gkey(x.kind, l, x.g)); let seen = null; try { seen = await DB.get('grp:' + l.id); } catch (e) { /* brak */ }
+    const s = new Set(seen || keys(before)), kinds = new Set([...s].map((k) => (/^(movies|series)\|/.exec(k) || [0, 'live'])[1]));
+    if (l.hideNew) { const fresh = now.filter((x) => kinds.has(x.kind) && !s.has(gkey(x.kind, l, x.g))); if (fresh.length) setShown(l, fresh, false); }
+    for (const k of keys(now)) s.add(k); try { await DB.put('grp:' + l.id, [...s]); } catch (e) { /* brak miejsca */ }
+  }
+  const countriesOf = (l) => {
+    const m = new Map(); for (const x of allGroups(l)) { const c = C.groupCountry(x.g); if (!m.has(c)) m.set(c, []); m.get(c).push(x); }
+    const home = [LANG, ...(navigator.languages || [])].map((x) => ({ pl: 'PL', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', nl: 'NL', cs: 'CZ', sk: 'SK', uk: 'UA', ru: 'RU', tr: 'TR', zh: 'CN' }[x] || (/^[a-z]{2}-([A-Z]{2})$/.exec(x) || [])[1])).filter(Boolean)[0];
+    return [...m].map(([c, gs]) => ({ c, gs, name: c ? C.countryName(c, LANG) : T('Pozostałe grupy') })).sort((a, b) => (a.c === '') - (b.c === '') || (b.c === home) - (a.c === home) || a.name.localeCompare(b.name, LANG));
+  };
+  const shownInfo = (l, gs) => KINDS.map(([k, t]) => { const a = gs.filter((x) => x.kind === k); return a.length ? t + ': ' + a.filter((x) => !isOff(k, l, x.g)).length + '/' + a.length : ''; }).filter(Boolean).join(' · ');
+
   /* ====================== grupy ====================== */
   let groups = []; // {id, name, list, chans:[...], head?}
   let curGroup = store.get('group', '');
@@ -266,9 +298,9 @@
     const en = enabledLists();
     const all = [];
     for (const l of en) for (const c of listCh.get(l.id) || []) if (openCh(c)) all.push(c);
-    const fav = all.filter((c) => favs.has(c.id));
+    const fav = all.filter((c) => favs.has(c.id)); const seen = all.filter(shownCh);
     groups.push({ id: '@fav', name: T('Ulubione'), chans: fav, special: true });
-    if (S.showAll) groups.push({ id: '@all', name: T('Wszystkie kanały'), chans: all, special: true });
+    if (S.showAll) groups.push({ id: '@all', name: T('Wszystkie kanały'), chans: seen, special: true });
     for (const l of en) {
       const cs = listCh.get(l.id) || [];
       if (!cs.length) continue;
@@ -326,8 +358,8 @@
     <nav id="rail" aria-label="${esc(NAME)}">
       ${NAV.map(([k, t, i]) => `<button type="button" class="ri" data-nav="${k}" aria-label="${esc(t)}">${i}<span>${esc(t)}</span></button>`).join('')}
       <div class="sp"></div>
+      <button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>
       <button type="button" class="ri" data-nav="guide" id="howTo" aria-label="${esc(T('Jak to działa'))}">${IC.help}<span>${T('Jak to działa')}</span></button>
-      ${isTv || !(android || desktop) ? `<button type="button" class="ri" data-nav="settings" aria-label="${esc(T('Ustawienia'))}">${IC.gear}<span>${T('Ustawienia')}</span></button>` : ''}
     </nav>
     <section id="gcol">
       <div id="recentBox"><h3>${T('Ostatnio oglądane')}</h3><ul id="recent"></ul><button class="more" id="recentMore" hidden></button></div>
@@ -441,7 +473,7 @@
         if (locked.has(g.id)) locked.delete(g.id); else { locked.add(g.id); S.pinOn = true; save(); }
         okGroup = ''; store.set('locked', [...locked]); rebuild();
       }]);
-      items.push([T('Ukryj grupę'), () => { hidden.add(g.id); store.set('hidden', [...hidden]); rebuild(); toast(T('Grupę przywrócisz w Ustawienia → Wygląd → Ukryte grupy.'), 4000); }]);
+      items.push([T('Ukryj grupę'), () => { hidden.add(g.id); store.set('hidden', [...hidden]); rebuild(); toast(T('Grupę przywrócisz w Ustawienia → Zarządzaj grupami.'), 4000); }]);
     }
     if (!items.length) return;
     menu(g.name, items);
@@ -580,6 +612,9 @@
     const showVod = isVodView() && vodCount() > 0;
     if (view === 'rec') {
       msg = `<h2>${T('Nagrania')}</h2><p>${T('Ta część pojawi się w kolejnej wersji programu.')}</p>`;
+    } else if (isVodView() && !showVod && enabledLists().some((l) => itemsOf(view, l).length)) {
+      msg = `<h2>${T('Wszystkie grupy są ukryte')}</h2><p>${T('Wybierz kraje i grupy, które mają być widoczne.')}</p>`;
+      btn = `<button class="btn pri big" id="emptyGrp">${T('Zarządzaj grupami')}</button>`;
     } else if (isVodView() && !showVod) {
       msg = `<h2>${view === 'movies' ? T('Filmy') : T('Seriale')}</h2><p>${lists.length ? T('Twoje listy nie zawierają pozycji tego rodzaju. Zaktualizuj listy w Ustawienia → Listy kanałów.') : T('Dodaj listę od swojego dostawcy, aby zobaczyć filmy i seriale.')}</p>`;
       btn = lists.length ? `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>` : `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
@@ -590,6 +625,9 @@
     } else if (!chans.size) {
       msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>`;
       btn = `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>`;
+    } else if (view === 'live' && activeNav !== 'fav' && !groups.some((g) => !g.head && g.id !== '@fav' && g.chans.length)) {
+      msg = `<h2>${T('Wszystkie grupy są ukryte')}</h2><p>${T('Wybierz kraje i grupy, które mają być widoczne.')}</p>`;
+      btn = `<button class="btn pri big" id="emptyGrp">${T('Zarządzaj grupami')}</button>`;
     } else if (activeNav === 'fav' && !groupChans.length) {
       msg = `<h2>${T('Moja lista jest pusta')}</h2><p>${T('Przytrzymaj OK (albo kliknij prawym przyciskiem) na kanale i wybierz „Dodaj do ulubionych”.')}</p>`;
     }
@@ -602,6 +640,7 @@
       e.innerHTML = `<div class="empty-content"><img class="anim" src="icon-anim.webp" alt="">${msg}<div class="empty-actions">${btn}</div></div>`;
       const a = $('#emptyAdd'); if (a) a.onclick = async () => { if (!S.pinOn || !S.pinLists || await askPin()) addListDialog(); };
       const u = $('#emptyUpd'); if (u) u.onclick = () => updateLists();
+      const m = $('#emptyGrp'); if (m) m.onclick = async () => { await openSettings(); if (!$('#panel').hidden) openGroups(); };
     } else { renderTicks(); renderRows(); }
     if (!empty && zone === 'empty') zone = showVod ? 'vcats' : 'rows';
     if (empty && !['rail','panel','empty'].includes(zone)) { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex(b => b.dataset.nav === activeNav)); }
@@ -1016,6 +1055,7 @@
     root: () => ({ title: T('Ustawienia'), items: [
       act(T('Ogólne'), () => openPage('general')),
       act(T('Listy kanałów'), async () => { if (S.pinOn && S.pinLists && !(await askPin())) return; openPage('lists'); }),
+      lists.length ? act(T('Zarządzaj grupami'), openGroups, T('Kraje, kanały, filmy i seriale, które mają być widoczne')) : null,
       act(T('Przewodnik TV'), async () => { if (S.pinOn && S.pinEpg && !(await askPin())) return; openPage('epg'); }),
       act(T('Wygląd'), () => openPage('look')),
       act(T('Odtwarzanie'), () => openPage('play')),
@@ -1044,6 +1084,7 @@
       { type: 'info', label: listInfo(l) },
       l.exp ? { type: 'info', label: T('Ważna do: {d}', { d: fmtDT.format(new Date(l.exp)) }) } : null,
       l.err ? { type: 'info', label: T('Ostatni błąd: {e}', { e: l.err }), cls: 'bad' } : null,
+      act(T('Zarządzaj grupami'), () => openPage('groups', l.id), allGroups(l).length ? shownInfo(l, allGroups(l)) : ''),
       act(T('Aktualizuj'), async () => { await updateLists([l]); renderPanel(); }),
       act(T('Edytuj'), () => addListDialog(l)),
       S.listSort === 'custom' ? act(T('Przesuń w górę'), () => moveList(l, -1)) : null,
@@ -1053,7 +1094,7 @@
         lists = lists.filter((x) => x !== l); saveLists();
         for (const c of listCh.get(l.id) || []) chans.delete(c.id);
         listCh.delete(l.id); listGroups.delete(l.id);
-        DB.del('ch:' + l.id); DB.del('file:' + l.id); DB.del('vod:' + l.id); vodMov.delete(l.id); vodSer.delete(l.id);
+        DB.del('ch:' + l.id); DB.del('file:' + l.id); DB.del('vod:' + l.id); DB.del('grp:' + l.id); for (const s of [hidden, vhidden]) for (const k of [...s]) if (k.split('|').indexOf(l.id) >= 0) s.delete(k); store.set('hidden', [...hidden]); store.set('vhidden', [...vhidden]); vodMov.delete(l.id); vodSer.delete(l.id);
         pStack.pop(); rebuild(); renderPanel();
       }, '', 'bad'),
     ] }),
@@ -1087,9 +1128,26 @@
       head(T('Grupy')),
       tog('showAll', T('Pokaż grupę „Wszystkie kanały”'), '', rebuild),
       tog('showCount', T('Pokaż liczbę kanałów w grupach'), '', renderGroups),
-      act(T('Ukryte grupy'), () => openPage('hidden'), hidden.size ? String(hidden.size) : T('Brak')),
+      lists.length ? act(T('Zarządzaj grupami'), openGroups) : null,
     ] }),
-    hidden: () => ({ title: T('Ukryte grupy'), items: hidden.size ? [...hidden].map((id) => act(id.slice(id.indexOf('|') + 1) || T('Bez grupy'), () => { hidden.delete(id); store.set('hidden', [...hidden]); rebuild(); renderPanel(); }, T('Wybierz, aby przywrócić'))) : [{ type: 'info', label: T('Brak ukrytych grup') }] }),
+    pickList: () => ({ title: T('Zarządzaj grupami'), items: sortedLists().map((l) => act(l.name, () => openPage('groups', l.id), shownInfo(l, allGroups(l)))) }),
+    groups: (l) => {
+      const all = allGroups(l), cs = countriesOf(l);
+      return { title: T('Zarządzaj grupami'), items: all.length ? [
+        act(T('Pokaż wszystkie'), () => { setShown(l, all, true); renderPanel(); }),
+        act(T('Ukryj wszystkie'), () => { setShown(l, all, false); renderPanel(); }, T('Potem włącz tylko to, co oglądasz')),
+        { type: 'sw', label: T('Ukrywaj nowe grupy przy aktualizacji'), on: !!l.hideNew, fn: async () => { l.hideNew = !l.hideNew; saveLists(); if (l.hideNew) await noteGroups(l, all); } },
+        head(T('Wybierz kraj')),
+        ...cs.map((x) => act(x.name, () => openPage('country', [l.id, x.c]), shownInfo(l, x.gs))),
+      ] : [{ type: 'info', label: T('Najpierw zaktualizuj tę listę.') }] };
+    },
+    country: (l, c) => {
+      const x = countriesOf(l).find((y) => y.c === c); if (!x) return null;
+      const sw = (label, gs, sub) => { const on = gs.some((g) => !isOff(g.kind, l, g.g)); return { type: 'sw', label, sub, on, fn: () => setShown(l, gs, !on) }; };
+      const items = [sw(T('Pokazuj wszystko z tej strony'), x.gs, shownInfo(l, x.gs))];
+      for (const [k, t] of KINDS) { const gs = x.gs.filter((g) => g.kind === k); if (!gs.length) continue; items.push(head(t)); if (gs.length > 1) items.push(sw(t, gs, T('Wszystkie grupy: {n}', { n: gs.length }))); for (const g of gs) items.push(sw(g.g || T('Bez grupy'), [g], String(g.n))); }
+      return { title: x.name, items };
+    },
     play: () => ({ title: T('Odtwarzanie'), items: [
       opt('buffer', T('Rozmiar bufora'), [['s', T('Mały')], ['m', T('Średni')], ['l', T('Duży')]]),
       opt('aspect', T('Proporcje obrazu'), [['fit', T('Dopasuj')], ['fill', T('Rozciągnij')], ['zoom', T('Powiększ')]], null, () => { P.place(); if (android && A.setOpts) A.setOpts(JSON.stringify(nativeOpts())); }),
@@ -1148,7 +1206,8 @@
   }
   /* Jedna ikona ustawień: ustawienia programu otwiera druga zakładka jej okna. Na telewizorze (pilot) zostaje też pozycja w menu. */
   window.PakerProgramSettings = { mount(root, close) { setTimeout(() => { close(); openSettings(); }, 0); } };
-  function openPage(id, arg) { pStack.push([id, arg]); pSel = 0; renderPanel(); }
+  function openPage(id, arg) { if (pStack.length) pStack[pStack.length - 1][2] = pSel; pStack.push([id, arg]); pSel = 0; $('#pBody').scrollTop = 0; renderPanel(); }
+  async function openGroups() { if (S.pinOn && S.pinLists && !(await askPin())) return; if (lists.length === 1) openPage('groups', lists[0].id); else openPage('pickList'); }
   function closePanel() { $('#panel').hidden = true; pStack = []; toRail(); }
   let pItems = [];
   function renderPanel() {
@@ -1156,8 +1215,10 @@
     const [id, arg] = pStack[pStack.length - 1];
     let pg = null;
     if (id === 'list') { const l = listById(arg); if (!l) { pStack.pop(); return renderPanel(); } pg = PAGES.list(l); }
+    else if (id === 'groups') { const l = listById(arg); pg = l && PAGES.groups(l); } else if (id === 'country') { const l = listById(arg[0]); pg = l && PAGES.country(l, arg[1]); }
     else if (id === 'choice') pg = arg();
     else pg = page(id);
+    if (!pg) { pStack.pop(); return renderPanel(); }
     $('#pTitle').textContent = pg.title;
     pItems = pg.items.filter(Boolean);
     const sel = (i) => (i === pSel ? ' sel' : '');
@@ -1168,6 +1229,7 @@
       if (it.type === 'head') h += `<div class="pi head">${esc(it.label)}</div>`;
       else if (it.type === 'info') h += `<div class="pi info${it.cls ? ' ' + it.cls : ''}" data-i="${i}"><span>${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>`;
       else if (it.type === 'toggle' || it.type === 'toggleObj') { const v = it.type === 'toggle' ? S[it.key] : it.obj[it.key] !== false; h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><i class="sw${v ? ' on' : ''}"></i></div>`; }
+      else if (it.type === 'sw') h += `<div class="pi f${sel(i)}" data-i="${i}" role="switch" aria-checked="${it.on}"><span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><i class="sw${it.on ? ' on' : ''}"></i></div>`;
       else if (it.type === 'choice') { const o = it.options.find((x) => String(x[0]) === String(S[it.key])); h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(o ? o[1] : S[it.key])}</small></span></div>`; }
       else if (it.type === 'radio') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}</span>${it.on ? IC.check : ''}</div>`;
       else if (it.type === 'text') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(S[it.key] || it.ph || '')}</small></span></div>`;
@@ -1187,6 +1249,7 @@
       if (it.before && !S[it.key]) { const ok = await it.before(); if (!ok) return renderPanel(); }
       S[it.key] = !S[it.key]; save(); if (it.after) it.after(); renderPanel();
     } else if (it.type === 'toggleObj') { it.obj[it.key] = it.obj[it.key] === false; if (it.after) it.after(); renderPanel(); }
+    else if (it.type === 'sw') { await it.fn(); renderPanel(); }
     else if (it.type === 'choice') {
       openPage('choice', () => ({ title: it.label, items: it.options.map((o) => ({ type: 'radio', label: o[1], on: String(o[0]) === String(S[it.key]), fn: () => { S[it.key] = o[0]; save(); pStack.pop(); if (it.after) it.after(); renderPanel(); } })) }));
       pSel = Math.max(0, it.options.findIndex((o) => String(o[0]) === String(S[it.key]))); renderPanel();
@@ -1209,7 +1272,7 @@
   $('#pBody').addEventListener('click', (e) => { const r = e.target.closest('.pi.f'); if (r) panelActivate(+r.dataset.i); });
   $('#pBody').addEventListener('contextmenu', (e) => { const r = e.target.closest('.pi.f'); if (r) { e.preventDefault(); panelActivate(+r.dataset.i, true); } });
   $('#pClose').onclick = () => closePanel();
-  function panelBack() { pStack.pop(); pSel = 0; if (!pStack.length) closePanel(); else renderPanel(); }
+  function panelBack() { pStack.pop(); pSel = pStack.length ? pStack[pStack.length - 1][2] || 0 : 0; if (!pStack.length) closePanel(); else renderPanel(); }
   function setLang(c) { store.set('lang', c); try { localStorage.setItem('paker-lang', c); } catch (e) { /* ignoruj */ } location.reload(); }
   $('#lang').onchange = (e) => setLang(e.target.value);
 
@@ -1218,7 +1281,7 @@
     if (!(await confirmDlg(T('Kopia może zawierać hasła i tajne adresy list. Zapisz ją w bezpiecznym miejscu.'), T('Zapisz')))) return;
     const files = {};
     for (const l of lists) if (l.type === 'file') { try { files[l.id] = await DB.get('file:' + l.id); } catch (e) { /* brak */ } }
-    const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
+    const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], vhidden: [...vhidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
     const name = 'IPTV-by-Paker-' + new Date().toISOString().slice(0, 10) + '.json';
     if (A && A.saveText) { A.saveText(name, data); return; }
     if (D && D.saveText) { if (await D.saveText(name, data)) toast(T('Zapisano.')); return; }
@@ -1233,7 +1296,7 @@
         if (d.app !== 'iptv-by-paker') throw new Error(T('To nie jest plik z kopią danych IPTV by Paker.'));
         if (!(await confirmDlg(T('Wczytać dane z pliku? Obecne listy i ustawienia zostaną zastąpione.'), T('Wczytaj')))) return;
         store.set('settings', Object.assign({}, S, d.settings || {}));
-        store.set('lists', d.lists || []); store.set('favs', d.favs || []); store.set('locked', d.locked || []); store.set('hidden', d.hidden || []);
+        store.set('lists', d.lists || []); store.set('favs', d.favs || []); store.set('locked', d.locked || []); store.set('hidden', d.hidden || []); store.set('vhidden', d.vhidden || []);
         for (const k in d.files || {}) await DB.put('file:' + k, d.files[k]);
         if (d.theme && window.PakerTheme) window.PakerTheme.set(d.theme);
         store.set('needUpdate', true);
@@ -1251,10 +1314,10 @@
       const q = C.fold($('#sIn', d).value.trim());
       if (q.length < 2) { $('#sRes', d).innerHTML = ''; res = []; return; }
       res = [];
-      for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) { if (res.length >= 150) break; if (openCh(c) && C.fold(c.name).indexOf(q) >= 0) res.push([c, null]); }
+      for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) { if (res.length >= 150) break; if (openCh(c) && shownCh(c) && C.fold(c.name).indexOf(q) >= 0) res.push([c, null]); }
       const now = Date.now(); let n = 0;
       outer: for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) {
-        if (!openCh(c)) continue;
+        if (!openCh(c) || !shownCh(c)) continue;
         for (const p of progs(c)) { if (p[1] < now - 86400000) continue; if (C.fold(p[2]).indexOf(q) >= 0) { res.push([c, p]); if (++n >= 100) break outer; break; } }
       }
       $('#sRes', d).innerHTML = res.length ? res.map(([c, p], i) => `<button class="mi sr" data-a="r${i}">${logoTag(c, 'cl')}<span><b>${esc(p ? p[2] : c.name)}</b>${p ? `<small>${esc(c.name)} · ${fmtD.format(new Date(p[0]))}, ${hm(p[0])}</small>` : ''}</span></button>`).join('') : `<p class="muted">${T('Nic nie znaleziono.')}</p>`;
@@ -1275,7 +1338,7 @@
   const VS = { movies: { cat: '@all', sort: 'def', q: '', idx: 0, lim: 120, ci: 0 }, series: { cat: '@all', sort: 'def', q: '', idx: 0, lim: 120, ci: 0 } };
   const SORTS = ['def', 'name', 'year', 'rate', 'new'];
   const sortName = (k) => ({ def: T('Domyślnie'), name: T('Nazwa A–Z'), year: T('Rok (najnowsze)'), rate: T('Ocena'), new: T('Ostatnio dodane') }[k]);
-  const vodAll = (kind) => { const out = []; for (const l of enabledLists()) for (const x of (kind === 'movies' ? vodMov : vodSer).get(l.id) || []) out.push(x); return out; };
+  const vodAll = (kind) => { const out = []; for (const l of enabledLists()) for (const x of (kind === 'movies' ? vodMov : vodSer).get(l.id) || []) if (!vhidden.size || !vhidden.has(kind + '|' + l.id + '|' + (x.group || ''))) out.push(x); return out; };
   const vodCount = () => vodAll(view === 'series' ? 'series' : 'movies').length;
   const isVodView = () => view === 'movies' || view === 'series';
   const vodLocked = new Set(store.get('vlocked', []));

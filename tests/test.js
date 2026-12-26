@@ -87,3 +87,7 @@ for (const [k, v] of Object.entries(I.D)) assert.strictEqual(v.length, 13, 'tłu
 assert.strictEqual(I.pick('', ['xx-YY']), 'en');
 assert.strictEqual(I.pick('', ['de-AT']), 'de');
 console.log('OK – wszystkie testy przeszły');
+// kraj w nazwie grupy
+for (const [g, c] of [['PL| SPORTOWE', 'PL'], ['PL| INFORMACYJNE', 'PL'], ['|DE| Kino', 'DE'], ['[FR] Films', 'FR'], ['UK: News', 'GB'], ['IT - Serie A', 'IT'], ['🇪🇸 Deportes', 'ES'], ['Polska', 'PL'], ['Filmy [PL]', 'PL'], ['USA Movies', 'US'], ['EX-YU Sport', '@exyu'], ['AR| MBC', '@ar'], ['Germany Sport', 'DE'], ['EN| MOVIES', '@en'], ['PL VOD', 'PL'], ['4K UHD 3840P', ''], ['CHRISTMAS', ''], ['TV| Rozrywka', ''], ['Sport', ''], ['Filmy', ''], ['IN THEATERS', ''], ['HD', ''], ['', ''], ['Seriale PL', 'PL'], ['VIP | SPORT', '']]) assert.strictEqual(C.groupCountry(g), c, g);
+assert.strictEqual(C.countryName('PL', 'pl'), 'Polska'); assert.strictEqual(C.countryName('@ar', 'pl'), 'Arabski'); assert.strictEqual(C.countryName('@exyu', 'pl'), 'EX-YU');
+console.log('OK kraje grup');

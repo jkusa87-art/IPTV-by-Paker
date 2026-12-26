@@ -315,5 +315,34 @@
   /* szukanie: bez wielkości liter i polskich znaków */
   const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 
-  return { hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  /* Kraj w nazwie grupy: „PL| Sport”, „[DE] Kino”, „FR - Films”, „🇮🇹 Serie A”, „Polska: Filmy”, „USA News”. Wynik: kod kraju, „@xx” dla języka (arabski, angielski) albo ''. */
+  const CC3 = { POL: 'PL', USA: 'US', GER: 'DE', DEU: 'DE', FRA: 'FR', ITA: 'IT', ESP: 'ES', TUR: 'TR', ALB: 'AL', BUL: 'BG', BGR: 'BG', ROM: 'RO', ROU: 'RO', SWE: 'SE', NOR: 'NO', DEN: 'DK', DNK: 'DK', FIN: 'FI', NED: 'NL', NLD: 'NL', HOL: 'NL', POR: 'PT', PRT: 'PT', GRE: 'GR', GRC: 'GR', CZE: 'CZ', SVK: 'SK', HUN: 'HU', UKR: 'UA', RUS: 'RU', SRB: 'RS', HRV: 'HR', CRO: 'HR', BIH: 'BA', SLO: 'SI', SVN: 'SI', AUT: 'AT', SUI: 'CH', CHE: 'CH', BEL: 'BE', IRL: 'IE', CAN: 'CA', AUS: 'AU', BRA: 'BR', MEX: 'MX', IND: 'IN', LTU: 'LT', LAT: 'LV', LVA: 'LV', EST: 'EE', UAE: 'AE', GBR: 'GB', ENG: 'GB', UK: 'GB', EN: '@en', AR: '@ar', ARA: '@ar', EXYU: '@exyu', YU: '@exyu' };
+  const CNAME = { polska: 'PL', polskie: 'PL', polish: 'PL', polski: 'PL', deutsch: 'DE', german: 'DE', deutschland: 'DE', english: '@en', angielskie: '@en', french: 'FR', francais: 'FR', italian: 'IT', italiano: 'IT', italia: 'IT', spanish: 'ES', espana: 'ES', turkish: 'TR', turkiye: 'TR', turk: 'TR', portuguese: 'PT', dutch: 'NL', holland: 'NL', nederland: 'NL', russian: 'RU', ukrainian: 'UA', romanian: 'RO', arabic: '@ar', arabskie: '@ar', arab: '@ar', czech: 'CZ', usa: 'US', america: 'US', 'united states': 'US', 'united kingdom': 'GB', england: 'GB', 'ex yu': '@exyu', exyu: '@exyu', 'ex yugoslavia': '@exyu', greek: 'GR', swedish: 'SE', hungarian: 'HU', bulgarian: 'BG', albanian: 'AL', brasil: 'BR' };
+  let regions = null, names = null;
+  const namer = (l) => { try { return new Intl.DisplayNames([l], { type: 'region', fallback: 'none' }); } catch (e) { return null; } };
+  function loadRegions() {
+    regions = new Set(); names = new Map(Object.entries(CNAME)); const L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', all = ['en', 'pl', 'de', 'fr', 'es', 'it'].map(namer).filter(Boolean);
+    if (!all.length) { for (const k in CC3) if (CC3[k][0] !== '@') regions.add(CC3[k]); return; }
+    for (const a of L) for (const b of L) { const c = a + b; if (/^(EU|EZ|UN|XA|XB|XK|ZZ|UK|QO|SU|YU|DD|FX|TP|ZR|AN|CS|NT|BU|HD|VD|YD|RH|HV|DY)$/.test(c) && c !== 'XK') continue; let ok = false; for (const n of all) { let t; try { t = n.of(c); } catch (e) { t = null; } if (t && t !== c) { ok = true; const k = fold(t).replace(/[^a-z0-9]+/g, ' ').trim(); if (k.length > 3 && !names.has(k)) names.set(k, c); } } if (ok) regions.add(c); }
+  }
+  const NOTCC = /^(TV|SD|VO|HD)$/, AMBIG = /^(IN|TO|MY|SO|DO|AS|AM|IS|ME|BY|LA|PM|NO|BE|AT|SH|ST|MC|DJ|VI|MS|CD|PS|GG|IO|AI|EN)$/;
+  const code = (t) => { const c = CC3[t] || t; return c[0] === '@' || (regions.has(c) && !NOTCC.test(c)) ? c : ''; };
+  const ccCache = new Map();
+  function groupCountry(name) {
+    const s = String(name || '').trim(); if (ccCache.has(s)) return ccCache.get(s); if (!regions) loadRegions();
+    let r = '', m = /([\u{1F1E6}-\u{1F1FF}])([\u{1F1E6}-\u{1F1FF}])/u.exec(s);
+    if (m) r = code(String.fromCharCode(m[1].codePointAt(0) - 0x1F1E6 + 65, m[2].codePointAt(0) - 0x1F1E6 + 65));
+    if (!r && (m = /^[^\p{L}\p{N}]*([A-Za-z]{2,4})\s*(?:[^\p{L}\p{N}\s&+.'’/]|$)/u.exec(s)) && (m[1] === m[1].toUpperCase() || /^[^\p{L}\p{N}]*[A-Za-z]{2}\s*[|:\])]/u.test(s))) r = code(m[1].toUpperCase());
+    if (!r && (m = /[|\[(]\s*([A-Z]{2,3})\s*[|\])]?\s*$/.exec(s))) r = code(m[1]);
+    if (!r && (m = /^([A-Z]{2,3})\s+\S/.exec(s)) && !AMBIG.test(m[1])) r = code(m[1]);
+    if (!r && (m = /\S\s+([A-Z]{2,3})$/.exec(s)) && !AMBIG.test(m[1])) r = code(m[1]);
+    if (!r) { const w = fold(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' '); for (let n = Math.min(4, w.length); n && !r; n--) r = names.get(w.slice(0, n).join(' ')) || ''; if (!r && w.length > 1) r = names.get(w[w.length - 1]) || ''; }
+    if (ccCache.size > 20000) ccCache.clear(); ccCache.set(s, r); return r;
+  }
+  function countryName(c, lang) {
+    if (c === '@exyu') return 'EX-YU'; let t = ''; try { t = new Intl.DisplayNames([lang], { type: c[0] === '@' ? 'language' : 'region' }).of(c.replace('@', '')); } catch (e) { /* starszy system */ }
+    t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
+  }
+
+  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });
