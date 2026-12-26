@@ -28,6 +28,14 @@ const m3u = () => '#EXTM3U\n' + ch('4K UHD 3840P', 'Demo 4K') + ch('DE| SPORT', 
     await item('Ukrywaj nowe grupy').click(); extra = ch('FR| CINEMA', 'Canal'); await p.click('#pClose'); await p.click('[data-nav=settings]'); await item('Listy kanałów').click(); await item('Aktualizuj wszystkie listy').click(); await p.waitForTimeout(900); assert.deepEqual(await names(), ['Ulubione', 'Wszystkie kanały', 'PL| INFORMACYJNE']); await p.click('#pClose');
     // filmy i seriale: tylko polskie
     await p.click('[data-nav=movies]'); await p.waitForTimeout(300); const t = await p.locator('#vod').innerText(); assert.ok(/Film polski/.test(t) && !/Film niemiecki/.test(t), t); await shot('filmy');
+    // pilot po grupach: kanały zmieniają się od razu, bez OK; w pełnym oknie nie ma przycisku uwag; motyw na początku ustawień
+    if (host === 'tv') {
+      await p.click('[data-nav=settings]'); assert.ok(await item('Motyw').isVisible()); await item('Zarządzaj grupami').click(); await item('Polska').click(); await item('PL| SPORTOWE').click(); await p.waitForTimeout(300); await p.click('#pClose'); await p.click('[data-nav=live]'); await p.waitForTimeout(200);
+      const rows = async () => (await p.locator('#rows .cn').allInnerTexts()).join('|'), seen = new Set(); for (let i = 0; i < 8; i++) await p.keyboard.press('ArrowUp'); for (let i = 0; i < 5; i++) { await p.waitForTimeout(260); seen.add(await rows()); await p.keyboard.press('ArrowDown'); }
+      assert.ok(seen.has('TVP Sport') && seen.has('TVN24|Polsat News'), [...seen].join(' / ')); assert.equal(await p.evaluate(() => document.querySelectorAll('#glist .gi.sel').length), 1);
+      await p.evaluate(() => { const f = document.querySelector('#paker-fb') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'paker-fb', textContent: 'x' })); document.documentElement.classList.add('fsmode'); window.FBV = getComputedStyle(f).display; document.documentElement.classList.remove('fsmode'); }); assert.equal(await p.evaluate(() => window.FBV), 'none');
+      await p.click('[data-nav=settings]'); await item('Zarządzaj grupami').click(); await item('Polska').click(); await item('PL| SPORTOWE').click(); await p.waitForTimeout(300); await p.click('#pClose');
+    }
     // po ponownym uruchomieniu wybór zostaje; wszystko ukryte = jasny komunikat z przyciskiem
     await p.reload(); await p.waitForTimeout(900); assert.deepEqual(await names(), ['Ulubione', 'Wszystkie kanały', 'PL| INFORMACYJNE']); await p.click('[data-nav=settings]'); await item('Zarządzaj grupami').click(); await item('Ukryj wszystkie').click(); await p.waitForTimeout(350); await p.click('#pClose'); await p.waitForTimeout(200); await p.locator('#emptyGrp').waitFor(); await shot('puste'); await p.click('#emptyGrp'); assert.equal(await title(), 'Zarządzaj grupami');
     await c.close();

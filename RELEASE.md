@@ -13,6 +13,8 @@ Wygoda
 - numery kanałów od 1 w każdej grupie; numery dostawcy włączysz w Ustawienia → Wygląd
 - Serwisy TV na górze menu i jako cała strona; serwis otwiera się w pełnym oknie i zatrzymuje telewizję
 - okna zgód cookie w serwisach: program może je akceptować, odrzucać zbędne albo pytać
+- przechodząc pilotem po grupach, od razu widzisz ich kanały; logo kanałów pokazują się także na Androidzie
+- motyw jasny, ciemny albo jak w systemie zmienisz od razu w Ustawieniach; w pełnym ekranie nie ma przycisku uwag
 - hasło listy jest widoczne podczas wpisywania, więc łatwo poprawić błąd
 - przycisk Wróć w ustawieniach
 - poprawka: okienka z pytaniem „tak/nie” znowu działają

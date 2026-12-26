@@ -548,9 +548,18 @@
     if (nx >= 0 && nx <= SPAN * w) h += `<i class="nowl" style="left:${x0() + nx}px"></i>`;
     $('#ticks').innerHTML = h;
   }
+  /* Logo z listy. Na Androidzie okno programu nie wczyta obrazka z adresu http://, więc pobiera go program (/proxy). Gdy logo nie działa, zostają litery. */
+  const badLogo = new Set(), viaProxy = (u) => '/proxy?u=' + encodeURIComponent(u) + '&img=1&ua=' + encodeURIComponent(S.ua || ''), logoSrc = (u) => (android && /^http:/i.test(u) ? viaProxy(u) : u);
+  document.addEventListener('error', (e) => {
+    const im = e.target; if (!im || im.tagName !== 'IMG' || !im.dataset.logo) return; const u = im.dataset.logo;
+    if (android && !im.src.includes('/proxy?u=')) { im.src = viaProxy(u); return; }
+    if (badLogo.size > 5000) badLogo.clear(); badLogo.add(u); if (im.dataset.ini == null) { im.remove(); return; }
+    const b = document.createElement('b'); b.className = im.className + ' nl'; b.textContent = im.dataset.ini; im.replaceWith(b);
+  }, true);
   function logoTag(c, cls) {
-    if (!S.showLogo || !c.logo) return `<b class="${cls} nl">${esc((c.name || '?').replace(/^\W*([A-Z]{2,3}\W+)?/i, '').slice(0, 2))}</b>`;
-    return `<img class="${cls}" loading="lazy" referrerpolicy="no-referrer" src="${esc(c.logo)}" alt="" onerror="this.style.visibility='hidden'">`;
+    const ini = (c.name || '?').replace(/^\s*[^|]{0,14}\|\s*/, '').replace(/^\W*([A-Z]{2,3}\W+)?/i, '').slice(0, 2);
+    if (!S.showLogo || !c.logo || badLogo.has(c.logo)) return `<b class="${cls} nl">${esc(ini)}</b>`;
+    return `<img class="${cls}" loading="lazy" referrerpolicy="no-referrer" src="${esc(logoSrc(c.logo))}" data-logo="${esc(c.logo)}" data-ini="${esc(ini)}" alt="">`;
   }
   function renderRows() {
     const box = $('#rows'), inn = $('#rowsIn');
@@ -1153,6 +1162,7 @@
   const PAGES = {
     root: () => ({ title: T('Ustawienia'), items: [
       act(T('Ogólne'), () => openPage('general')),
+      { type: 'theme' },
       act(T('Listy kanałów'), async () => { if (S.pinOn && S.pinLists && !(await askPin())) return; openPage('lists'); }),
       lists.length ? act(T('Zarządzaj grupami'), openGroups, T('Kraje, kanały, filmy i seriale, które mają być widoczne')) : null,
       act(T('Przewodnik TV'), async () => { if (S.pinOn && S.pinEpg && !(await askPin())) return; openPage('epg'); }),
@@ -1464,7 +1474,7 @@
     vItems = a;
   }
   function vodPoster(x) {
-    if (S.showLogo && x.logo) return `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.logo)}" alt="" onerror="this.remove()">`;
+    if (S.showLogo && x.logo && !badLogo.has(x.logo)) return `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(logoSrc(x.logo))}" data-logo="${esc(x.logo)}" alt="">`;
     return '';
   }
   function vodRender(keepScroll) {
@@ -1742,11 +1752,13 @@
     renderRows(); showInfo();
   }
   const navGroups = () => groups.map((g, i) => (g.head ? -1 : i)).filter((i) => i >= 0);
+  let stepT = 0;
   function stepGroup(d) {
     const ids = navGroups(); let k = ids.indexOf(zoneIdx);
     if (k < 0) k = 0; else k += d;
     if (k < 0) { if (!$('#recentBox').hidden) { zone = 'recent'; zoneIdx = $$('#recent .rc').length - 1; if (!$('#recentMore').hidden) zone = 'recentMore'; } return paintFocus(); }
     zoneIdx = ids[Math.min(ids.length - 1, k)]; paintFocus();
+    clearTimeout(stepT); stepT = setTimeout(() => { const g = zone === 'groups' && groups[zoneIdx]; if (g && !g.head && g.id !== curGroup && !locked.has(g.id)) selectGroup(g.id); }, 140); // kanały grupy od razu, bez OK; zablokowana czeka na PIN
   }
 
   let lastBack = 0, longOk = false;

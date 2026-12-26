@@ -162,15 +162,18 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
     /* ---------- pobieranie list i przewodnika w imieniu strony (bez CORS i z http) ---------- */
+    /** Logo kanałów: krótko czekamy na martwe serwery i pozwalamy oknu zapamiętać obrazek. */
+    private val images: OkHttpClient by lazy { http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build() }
     private fun proxy(u: Uri): WebResourceResponse {
+        val img = u.getQueryParameter("img") == "1"
         val target = u.getQueryParameter("u") ?: ""
         val ua = u.getQueryParameter("ua") ?: ""
-        val cors = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store")
+        val cors = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to if (img) "max-age=86400" else "no-store")
         if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(target)) return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", cors, "bad url".byteInputStream())
         return try {
             val rb = Request.Builder().url(target)
             if (ua.isNotBlank()) rb.header("User-Agent", ua)
-            val r = http.newCall(rb.build()).execute()
+            val r = (if (img) images else http).newCall(rb.build()).execute()
             val body = r.body
             val code = if (r.code in 300..399) 502 else r.code
             WebResourceResponse(body?.contentType()?.let { "${it.type}/${it.subtype}" } ?: "application/octet-stream", null, code,
