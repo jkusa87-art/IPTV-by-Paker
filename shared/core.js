@@ -335,7 +335,13 @@
   const normName = (s) => String(s || '').toLowerCase().replace(/^\s*(\|[^|]*\||[a-z]{2,3}\s*[|:-])\s*/i, '').replace(/\b(fhd|uhd|hd|sd|4k|hevc|h265|raw|backup|\+1)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
   /* dopasowanie do darmowego przewodnika: bez przedrostka „PL-VIP|”, oznaczeń jakości, spacji i polskich znaków, np. „PL| TVP 2 FHD” i „TVP2 HD” to „tvp2” */
-  const epgName = (s) => fold(s).replace(/^\s*(?:[^|]{0,14}\|)+/, '').replace(/^\s*[\[(]?[a-z]{2}[\])]?\s*[:-]\s+/, '').replace(/\.[a-z]{2}$/, '').replace(/[\[(][^\])]*[\])]/g, ' ').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|sd|4k|8k|hevc|h26[45]|raw|vip|backup|50fps|60fps|1080p?|2160p?|720p?|3840p?|ᴿᴬᵂ|ᴴᴰ|ᶠᴴᴰ|ᵁᴴᴰ)(?![a-z0-9])/g, '$1').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|raw|vip|hevc)(?![a-z0-9])/g, '$1').replace(/\+/g, 'plus').replace(/&/g, 'i').replace(/[^\p{L}\p{N}]+/gu, '');
+  const epgName = (s) => fold(s).replace(/\p{Lm}+/gu, ' ').replace(/^\s*(?:[^|]{0,14}\|)+/, '').replace(/^\s*[\[(]?[a-z]{2}[\])]?\s*[:-]\s+/, '').replace(/\.[a-z]{2}$/, '').replace(/[\[(][^\])]*[\])]/g, ' ').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|sd|4k|8k|hevc|h26[45]|raw|vip|backup|50fps|60fps|1080p?|2160p?|720p?|3840p?|ᴿᴬᵂ|ᴴᴰ|ᶠᴴᴰ|ᵁᴴᴰ)(?![a-z0-9])/g, '$1').replace(/(^|[^a-z0-9])(?:fhd|uhd|hd|raw|vip|hevc)(?![a-z0-9])/g, '$1').replace(/\+/g, 'plus').replace(/&/g, 'i').replace(/[^\p{L}\p{N}]+/gu, '');
+  /* Luźniejsze dopasowanie, gdy dokładna nazwa nie pasuje: bez „TV”, „Channel”, „PL” i z tymi samymi kanałami pod inną nazwą („Kuchnia+” to „CANAL+ Kuchnia”, „FOX” to „FX”). */
+  const EPG_ALIAS = { fox: 'fx', foxcomedy: 'fxcomedy', domoplus: 'canalplusdomo', kuchniaplus: 'canalpluskuchnia', superstacja: 'wydarzenia24', viasathistory: 'polsatviasathistory', viasatexplore: 'polsatviasatexplore', viasatnature: 'polsatviasatnature',
+    comedycentralextra: 'polsatcomedycentralextra', comedycentralfamily: 'polsatcomedycentralextra', jimjam: 'polsatjimjam', crimeinvestigationpolsat: 'cipolsat', crimeinvestigation: 'cipolsat', polsatci: 'cipolsat', cbeebies: 'bbccbeebies', investigationdiscovery: 'id', discoveryid: 'id', idinvestigationdiscovery: 'id', discoveryturboxtra: 'dtx', discoverydtx: 'dtx', discoveryhistory: 'discoveryhistoria',
+    natgeo: 'nationalgeographic', natgeowild: 'nationalgeographicwild', ngwild: 'nationalgeographicwild', nationalgeographicpeople: 'natgeopeople', scifiuniversal: 'scifi', iconcerts: 'stingrayiconcerts', djazz: 'stingraydjazz', stingrayclassic: 'stingrayclassica', classica: 'stingrayclassica', nickelodeonjr: 'nickjr', nickjunior: 'nickjr', trzynastaulica: '13ulica',
+    eleven1: 'elevensports1', eleven2: 'elevensports2', eleven3: 'elevensports3', eleven4: 'elevensports4', eurosport: 'eurosport1', canalplus: 'canalpluspremium', wpolscepl: 'wpolsce', wpolsce24: 'wpolsce', tvnbis: 'tvn24bis', tvn24biznesiswiat: 'tvn24bis', tvnbiznes: 'tvn24bis', minimini: 'miniminiplus', alekino: 'alekinoplus', teletoon: 'teletoonplus', planete: 'planeteplus', novelas: 'novelasplus' };
+  const epgLoose = (s) => { const k = epgName(String(s || '').replace(/[._]+/g, ' ').replace(/(^|[^\p{L}\p{N}])(?:tv|channel|pl|hq|lq|hdr|sdr|\d{2} ?fps|low|orig|test|\d{3,4}p?\*)(?=$|[^\p{L}\p{N}])/giu, '$1 ')); const r = EPG_ALIAS[k] || k; return /[a-z]/.test(r) || /tv/i.test(s) ? r : ''; };
   /* Program jednego kanału: pierwsze źródło ma pierwszeństwo, następne tylko uzupełniają luki; pozycje nigdy na siebie nie nachodzą. */
   function mergeProgs(have, add) {
     const a = (have || []).slice(), n = a.length, src = add.slice().sort((x, y) => x[0] - y[0] || y[1] - x[1]);
@@ -345,7 +351,7 @@
     return out;
   }
   /* darmowe przewodniki dla kraju, w kolejności prób */
-  const freeEpg = (cc) => { const c = { '@en': 'GB' }[cc] || cc; if (!/^[A-Z]{2}$/.test(c)) return []; const l = c.toLowerCase(); return [...(c === 'PL' ? ['https://epg.ovh/pl.gz'] : []), `https://iptv-epg.org/files/epg-${l}.xml.gz`]; };
+  const freeEpg = (cc) => { const c = { '@en': 'GB' }[cc] || cc; if (!/^[A-Z]{2}$/.test(c)) return []; const l = c.toLowerCase(); return [...(c === 'PL' ? ['https://epg.ovh/pl.gz'] : []), `https://iptv-epg.org/files/epg-${l}.xml.gz`, ...(c === 'PL' ? ['https://epgshare01.online/epgshare01/epg_ripper_PL1.xml.gz'] : [])]; };
 
   /* szukanie: bez wielkości liter i polskich znaków */
   const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
@@ -379,5 +385,5 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

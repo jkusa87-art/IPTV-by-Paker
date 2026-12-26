@@ -4283,20 +4283,20 @@
 "Eksik rehberi tamamla",
 "补全缺失的节目指南"
 ],
-"Z darmowych epg.ovh i iptv-epg.org, dla krajów z widocznych grup": [
-"From the free epg.ovh and iptv-epg.org, for countries in visible groups",
-"Aus den kostenlosen epg.ovh und iptv-epg.org, für Länder aus sichtbaren Gruppen",
-"Depuis les guides gratuits epg.ovh et iptv-epg.org, pour les pays des groupes visibles",
-"De las guías gratuitas epg.ovh e iptv-epg.org, para los países de los grupos visibles",
-"Dai siti gratuiti epg.ovh e iptv-epg.org, per i paesi dei gruppi visibili",
-"Dos guias gratuitos epg.ovh e iptv-epg.org, para os países dos grupos visíveis",
-"Uit de gratis epg.ovh en iptv-epg.org, voor landen in zichtbare groepen",
-"Z bezplatných epg.ovh a iptv-epg.org, pro země z viditelných skupin",
-"Z bezplatných epg.ovh a iptv-epg.org, pre krajiny z viditeľných skupín",
-"З безкоштовних epg.ovh та iptv-epg.org, для країн із видимих груп",
-"Из бесплатных epg.ovh и iptv-epg.org, для стран из видимых групп",
-"Ücretsiz epg.ovh ve iptv-epg.org’dan, görünen gruplardaki ülkeler için",
-"来自免费的 epg.ovh 和 iptv-epg.org，适用于可见分组中的国家"
+"Z darmowych epg.ovh, iptv-epg.org i epgshare01.online, dla krajów z widocznych grup": [
+"From the free epg.ovh, iptv-epg.org and epgshare01.online, for countries in visible groups",
+"Aus den kostenlosen epg.ovh, iptv-epg.org und epgshare01.online, für Länder aus sichtbaren Gruppen",
+"Depuis les guides gratuits epg.ovh, iptv-epg.org et epgshare01.online, pour les pays des groupes visibles",
+"De las guías gratuitas epg.ovh, iptv-epg.org e epgshare01.online, para los países de los grupos visibles",
+"Dai siti gratuiti epg.ovh, iptv-epg.org e epgshare01.online, per i paesi dei gruppi visibili",
+"Dos guias gratuitos epg.ovh, iptv-epg.org e epgshare01.online, para os países dos grupos visíveis",
+"Uit de gratis epg.ovh, iptv-epg.org en epgshare01.online, voor landen in zichtbare groepen",
+"Z bezplatných epg.ovh, iptv-epg.org a epgshare01.online, pro země z viditelných skupin",
+"Z bezplatných epg.ovh, iptv-epg.org a epgshare01.online, pre krajiny z viditeľných skupín",
+"З безкоштовних epg.ovh, iptv-epg.org та epgshare01.online, для країн із видимих груп",
+"Из бесплатных epg.ovh, iptv-epg.org и epgshare01.online, для стран из видимых групп",
+"Ücretsiz epg.ovh, iptv-epg.org ve epgshare01.online’dan, görünen gruplardaki ülkeler için",
+"来自免费的 epg.ovh, iptv-epg.org 和 epgshare01.online，适用于可见分组中的国家"
 ],
 "Uzupełnij": [
 "Fill in",
@@ -4313,20 +4313,20 @@
 "Tamamla",
 "补全"
 ],
-"Dla części kanałów ({n}) brakuje programu TV. Uzupełnić go z darmowych przewodników epg.ovh i iptv-epg.org? Program pobierze stamtąd gotowe pliki dla kraju i sam dopasuje kanały. Nie wysyła Twojej listy ani nazw kanałów.": [
-"Some channels ({n}) have no TV guide. Fill it in from the free guides epg.ovh and iptv-epg.org? The program downloads ready-made country files and matches the channels itself. It does not send your playlist or channel names.",
-"Für einige Sender ({n}) fehlt das TV-Programm. Aus den kostenlosen Führern epg.ovh und iptv-epg.org ergänzen? Das Programm lädt fertige Länderdateien und ordnet die Sender selbst zu. Deine Liste und Sendernamen werden nicht gesendet.",
-"Certaines chaînes ({n}) n’ont pas de programme TV. Le compléter avec les guides gratuits epg.ovh et iptv-epg.org ? Le programme télécharge des fichiers par pays et associe lui-même les chaînes. Il n’envoie ni votre liste ni les noms des chaînes.",
-"A algunos canales ({n}) les falta la guía de TV. ¿Completarla con las guías gratuitas epg.ovh e iptv-epg.org? El programa descarga archivos por país y asocia los canales por sí mismo. No envía tu lista ni los nombres de los canales.",
-"Per alcuni canali ({n}) manca la guida TV. Completarla dalle guide gratuite epg.ovh e iptv-epg.org? Il programma scarica i file per paese e abbina i canali da solo. Non invia la tua lista né i nomi dei canali.",
-"Alguns canais ({n}) não têm guia de TV. Completar com os guias gratuitos epg.ovh e iptv-epg.org? O programa transfere ficheiros por país e associa os canais sozinho. Não envia a sua lista nem os nomes dos canais.",
-"Voor sommige zenders ({n}) ontbreekt de tv-gids. Aanvullen uit de gratis gidsen epg.ovh en iptv-epg.org? Het programma haalt kant-en-klare landbestanden op en koppelt de zenders zelf. Je lijst en zendernamen worden niet verstuurd.",
-"U některých kanálů ({n}) chybí TV program. Doplnit ho z bezplatných průvodců epg.ovh a iptv-epg.org? Program stáhne hotové soubory pro zemi a kanály přiřadí sám. Neodesílá váš seznam ani názvy kanálů.",
-"Pri niektorých kanáloch ({n}) chýba TV program. Doplniť ho z bezplatných sprievodcov epg.ovh a iptv-epg.org? Program stiahne hotové súbory pre krajinu a kanály priradí sám. Neposiela váš zoznam ani názvy kanálov.",
-"Для частини каналів ({n}) немає телепрограми. Доповнити її з безкоштовних epg.ovh та iptv-epg.org? Програма завантажить готові файли для країни й сама підбере канали. Вона не надсилає ваш список чи назви каналів.",
-"Для части каналов ({n}) нет телепрограммы. Дополнить её из бесплатных epg.ovh и iptv-epg.org? Программа загрузит готовые файлы для страны и сама подберёт каналы. Она не отправляет ваш список и названия каналов.",
-"Bazı kanalların ({n}) TV rehberi yok. Ücretsiz epg.ovh ve iptv-epg.org rehberlerinden tamamlansın mı? Program ülke dosyalarını indirir ve kanalları kendisi eşleştirir. Listenizi veya kanal adlarını göndermez.",
-"部分频道（{n}）缺少节目指南。要从免费的 epg.ovh 和 iptv-epg.org 补全吗？程序会下载现成的国家/地区文件并自行匹配频道，不会发送您的列表或频道名称。"
+"Dla części kanałów ({n}) brakuje programu TV. Uzupełnić go z darmowych przewodników epg.ovh, iptv-epg.org i epgshare01.online? Program pobierze stamtąd gotowe pliki dla kraju i sam dopasuje kanały. Nie wysyła Twojej listy ani nazw kanałów.": [
+"Some channels ({n}) have no TV guide. Fill it in from the free guides epg.ovh, iptv-epg.org and epgshare01.online? The program downloads ready-made country files and matches the channels itself. It does not send your playlist or channel names.",
+"Für einige Sender ({n}) fehlt das TV-Programm. Aus den kostenlosen Führern epg.ovh, iptv-epg.org und epgshare01.online ergänzen? Das Programm lädt fertige Länderdateien und ordnet die Sender selbst zu. Deine Liste und Sendernamen werden nicht gesendet.",
+"Certaines chaînes ({n}) n’ont pas de programme TV. Le compléter avec les guides gratuits epg.ovh, iptv-epg.org et epgshare01.online ? Le programme télécharge des fichiers par pays et associe lui-même les chaînes. Il n’envoie ni votre liste ni les noms des chaînes.",
+"A algunos canales ({n}) les falta la guía de TV. ¿Completarla con las guías gratuitas epg.ovh, iptv-epg.org e epgshare01.online? El programa descarga archivos por país y asocia los canales por sí mismo. No envía tu lista ni los nombres de los canales.",
+"Per alcuni canali ({n}) manca la guida TV. Completarla dalle guide gratuite epg.ovh, iptv-epg.org e epgshare01.online? Il programma scarica i file per paese e abbina i canali da solo. Non invia la tua lista né i nomi dei canali.",
+"Alguns canais ({n}) não têm guia de TV. Completar com os guias gratuitos epg.ovh, iptv-epg.org e epgshare01.online? O programa transfere ficheiros por país e associa os canais sozinho. Não envia a sua lista nem os nomes dos canais.",
+"Voor sommige zenders ({n}) ontbreekt de tv-gids. Aanvullen uit de gratis gidsen epg.ovh, iptv-epg.org en epgshare01.online? Het programma haalt kant-en-klare landbestanden op en koppelt de zenders zelf. Je lijst en zendernamen worden niet verstuurd.",
+"U některých kanálů ({n}) chybí TV program. Doplnit ho z bezplatných průvodců epg.ovh, iptv-epg.org a epgshare01.online? Program stáhne hotové soubory pro zemi a kanály přiřadí sám. Neodesílá váš seznam ani názvy kanálů.",
+"Pri niektorých kanáloch ({n}) chýba TV program. Doplniť ho z bezplatných sprievodcov epg.ovh, iptv-epg.org a epgshare01.online? Program stiahne hotové súbory pre krajinu a kanály priradí sám. Neposiela váš zoznam ani názvy kanálov.",
+"Для частини каналів ({n}) немає телепрограми. Доповнити її з безкоштовних epg.ovh, iptv-epg.org та epgshare01.online? Програма завантажить готові файли для країни й сама підбере канали. Вона не надсилає ваш список чи назви каналів.",
+"Для части каналов ({n}) нет телепрограммы. Дополнить её из бесплатных epg.ovh, iptv-epg.org и epgshare01.online? Программа загрузит готовые файлы для страны и сама подберёт каналы. Она не отправляет ваш список и названия каналов.",
+"Bazı kanalların ({n}) TV rehberi yok. Ücretsiz epg.ovh, iptv-epg.org ve epgshare01.online rehberlerinden tamamlansın mı? Program ülke dosyalarını indirir ve kanalları kendisi eşleştirir. Listenizi veya kanal adlarını göndermez.",
+"部分频道（{n}）缺少节目指南。要从免费的 epg.ovh, iptv-epg.org 和 epgshare01.online 补全吗？程序会下载现成的国家/地区文件并自行匹配频道，不会发送您的列表或频道名称。"
 ],
 "Numery z listy dostawcy": [
 "Numbers from the provider’s playlist",
@@ -4492,6 +4492,51 @@
 "Сервисы просят согласия на cookie и отслеживание рекламными партнёрами. Программа может отвечать за вас. Изменить можно в Настройки → Общие.",
 "Hizmetler çerezler ve reklam ortaklarının izlemesi için onay ister. Program sizin yerinize yanıt verebilir. Ayarlar → Genel’den değiştirebilirsiniz.",
 "服务会请求同意使用 Cookie 和广告合作伙伴跟踪。程序可以代您回答。可在“设置 → 常规”中更改。"
+],
+"Kanały bez programu": [
+"Channels without a guide",
+"Sender ohne Programm",
+"Chaînes sans programme",
+"Canales sin guía",
+"Canali senza guida",
+"Canais sem programação",
+"Zenders zonder gids",
+"Kanály bez programu",
+"Kanály bez programu",
+"Канали без програми",
+"Каналы без программы",
+"Yayın akışı olmayan kanallar",
+"没有节目单的频道"
+],
+"Tych kanałów nie ma w przewodniku dostawcy ani w darmowych": [
+"These channels are in neither the provider's guide nor the free ones",
+"Diese Sender fehlen im Programm des Anbieters und in den kostenlosen",
+"Ces chaînes ne figurent ni dans le guide du fournisseur ni dans les guides gratuits",
+"Estos canales no están ni en la guía del proveedor ni en las gratuitas",
+"Questi canali non sono né nella guida del fornitore né in quelle gratuite",
+"Estes canais não estão no guia do fornecedor nem nos gratuitos",
+"Deze zenders staan niet in de gids van de aanbieder en niet in de gratis gidsen",
+"Tyto kanály nejsou v průvodci poskytovatele ani v bezplatných",
+"Tieto kanály nie sú v sprievodcovi poskytovateľa ani v bezplatných",
+"Цих каналів немає ні в програмі постачальника, ні в безкоштовних",
+"Этих каналов нет ни в программе поставщика, ни в бесплатных",
+"Bu kanallar ne sağlayıcının rehberinde ne de ücretsiz rehberlerde var",
+"这些频道既不在提供商的节目单中，也不在免费节目单中"
+],
+"Wszystkie widoczne kanały mają program": [
+"All visible channels have a guide",
+"Alle sichtbaren Sender haben ein Programm",
+"Toutes les chaînes visibles ont un programme",
+"Todos los canales visibles tienen guía",
+"Tutti i canali visibili hanno la guida",
+"Todos os canais visíveis têm programação",
+"Alle zichtbare zenders hebben een gids",
+"Všechny viditelné kanály mají program",
+"Všetky viditeľné kanály majú program",
+"Усі видимі канали мають програму",
+"У всех видимых каналов есть программа",
+"Görünen tüm kanalların yayın akışı var",
+"所有可见频道都有节目单"
 ]
 };
   function pick(saved, system) {

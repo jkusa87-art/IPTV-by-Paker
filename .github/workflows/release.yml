@@ -189,6 +189,7 @@ jobs:
           test -x "$CHROME_BIN"
           node tests/browser-layout.cjs
           node tests/groups.cjs
+          node tests/epg-free.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest

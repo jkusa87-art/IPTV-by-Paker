@@ -262,13 +262,13 @@
   /* ---------- darmowe przewodniki dla kanałów, których nie ma w przewodniku dostawcy ----------
      Pobieramy cały plik kraju, a dopasowanie robi program na tym urządzeniu. Klucze: „F:PL:id”, nazwy: „PL|tvp2”. */
   const freshIn = (a, now) => !!a && a.some((x) => x[1] > now && x[0] < now + 43200000);
-  function noEpg(p, n) { // Map kraj -> Set nazw widocznych kanałów bez programu
+  function noEpg(p, n) { // Map kraj -> Map (nazwa do dopasowania -> nazwa z listy) widocznych kanałów bez programu
     const now = Date.now(), m = new Map();
     for (const c of chans.values()) {
       if (!shownCh(c) || isHead(c)) continue; // „##### SPORT #####” to nagłówek, nie kanał
       const k = c.tvg && p[c.tvg] ? c.tvg : n[C.normName(c.tvgName || c.name)]; if (k && freshIn(p[k], now)) continue;
       const cc = C.groupCountry(c.group) || C.groupCountry(c.name), nm = C.epgName(c.name); if (!nm || !C.freeEpg(cc).length) continue;
-      if (!m.has(cc)) m.set(cc, new Set()); m.get(cc).add(nm);
+      if (!m.has(cc)) m.set(cc, new Map()); if (!m.get(cc).has(nm)) m.get(cc).set(nm, c.name);
     }
     return new Map([...m].sort((a, b) => b[1].size - a[1].size));
   }
@@ -280,11 +280,13 @@
         if (!left.size) break;
         try {
           const r = await net(u); if (!r.ok) throw new Error('HTTP ' + r.status);
-          const want = new Set(), nm = new Map(), sp = Object.create(null), now = Date.now(); let count = 0;
-          const px = C.XmlTv((ch) => { for (const x of [...ch.names, ch.id]) { const k = C.epgName(x); if (left.has(k)) { if (!nm.has(k)) nm.set(k, []); nm.get(k).push(ch.id); want.add(ch.id); } } },
+          const want = new Set(), nm = new Map(), lm = new Map(), wantL = new Set([...left.values()].map(C.epgLoose).filter(Boolean)), sp = Object.create(null), now = Date.now(); let count = 0;
+          const px = C.XmlTv((ch) => { if (/\((?:niem|ang|czes|ros|węg)\.?\)/i.test([...ch.names, ch.id].join(' '))) return; /* obcojęzyczne odmiany */ for (const x of [...ch.names, ch.id]) { const k = C.epgName(x); if (left.has(k)) { if (!nm.has(k)) nm.set(k, []); nm.get(k).push(ch.id); want.add(ch.id); } const z = C.epgLoose(x); if (z && wantL.has(z)) { if (!lm.has(z)) lm.set(z, new Map()); const v = lm.get(z); if (!v.has(k)) v.set(k, []); v.get(k).push(ch.id); want.add(ch.id); } } },
             (id, pr) => { if (++count > 300000) { const e = new Error('EPG limit'); e.code = 'LIMIT'; throw e; } (sp[id] || (sp[id] = [])).push(pr); }, { from, to, want, desc: S.epgDesc });
           await C.textStream(r.body, (t) => px.push(t), C.MAX_EPG); px.end(); any = true;
-          for (const [k, ids] of nm) { const id = ids.find((x) => freshIn(sp[x], now)); if (!id) continue; const key = 'F:' + cc + ':' + id; if (!p[key]) { p[key] = C.mergeProgs(null, sp[id]); got += p[key].length; } n[cc + '|' + k] = key; left.delete(k); }
+          const pairs = [...nm]; // najpierw nazwy dokładne, potem luźniejsze – ale tylko gdy pasuje dokładnie jeden kanał
+          for (const [k, name] of left) { const v = !nm.has(k) && lm.get(C.epgLoose(name)); if (v && v.size === 1) pairs.push([k, [...v.values()][0]]); }
+          for (const [k, ids] of pairs) { const id = ids.find((x) => freshIn(sp[x], now)); if (!id) continue; const key = 'F:' + cc + ':' + id; if (!p[key]) { p[key] = C.mergeProgs(null, sp[id]); got += p[key].length; } n[cc + '|' + k] = key; left.delete(k); }
         } catch (e) { err = C.safeSource(u) + ': ' + errorText(e); }
       }
       if (!any && err) errs.push(err);
@@ -296,8 +298,10 @@
     if (S.epgFree || askedFree || store.get('freeEpgAsked', false)) return; askLater = fs || !$('#dlg').hidden || !$('#panel').hidden; if (askLater) return; // nie przerywamy oglądania
     const m = noEpg(Object.fromEntries(epg), Object.fromEntries(epgNames)); let c = 0; for (const x of m.values()) c += x.size; if (c < 5) return;
     askedFree = true; store.set('freeEpgAsked', true);
-    if (await confirmDlg(T('Dla części kanałów ({n}) brakuje programu TV. Uzupełnić go z darmowych przewodników epg.ovh i iptv-epg.org? Program pobierze stamtąd gotowe pliki dla kraju i sam dopasuje kanały. Nie wysyła Twojej listy ani nazw kanałów.', { n: c }), T('Uzupełnij'))) { S.epgFree = true; save(); updateEpg(false); }
+    if (await confirmDlg(T('Dla części kanałów ({n}) brakuje programu TV. Uzupełnić go z darmowych przewodników epg.ovh, iptv-epg.org i epgshare01.online? Program pobierze stamtąd gotowe pliki dla kraju i sam dopasuje kanały. Nie wysyła Twojej listy ani nazw kanałów.', { n: c }), T('Uzupełnij'))) { S.epgFree = true; save(); updateEpg(false); }
   }
+  const freeTog = () => tog('epgFree', T('Uzupełniaj brakujący przewodnik'), T('Z darmowych epg.ovh, iptv-epg.org i epgshare01.online, dla krajów z widocznych grup'), () => { keyCache.clear(); renderRows(); if (S.epgFree) updateEpg(false); });
+  const withoutEpg = () => { const now = Date.now(); return [...chans.values()].filter((c) => shownCh(c) && !isHead(c) && !freshIn(progs(c), now)); };
   const keyCache = new Map();
   function epgKey(ch) {
     if (keyCache.has(ch.id)) return keyCache.get(ch.id);
@@ -1208,6 +1212,9 @@
         pStack.pop(); rebuild(); renderPanel();
       }, '', 'bad'),
     ] }),
+    noepg: () => { const l = withoutEpg(); return { title: T('Kanały bez programu'), items: [
+      l.length && !S.epgFree ? freeTog() : l.length ? { type: 'info', label: T('Tych kanałów nie ma w przewodniku dostawcy ani w darmowych') } : { type: 'info', label: T('Wszystkie widoczne kanały mają program') },
+      ...l.slice(0, 300).map((c) => ({ type: 'info', label: c.name, sub: c.group, fn: () => {} }))] }; },
     epg: () => {
       const src = epgSources();
       return { title: T('Przewodnik TV'), items: [
@@ -1216,7 +1223,8 @@
         act(T('Dodaj źródło'), async () => { const u = await promptDlg(T('Adres przewodnika TV (XMLTV)'), '', { ph: 'http://…/epg.xml.gz' }); if (u && C.httpUrl(u.trim())) { if (unsafeHttp(u.trim()) && !(await confirmDlg(httpWarning, T('OK')))) return; S.epgExtra.push(u.trim()); save(); renderPanel(); } }, '', 'accent'),
         opt('epgPast', T('Liczba przechowywanych minionych dni'), [0, 1, 2, 3, 5, 7].map((n) => [n, String(n)])),
         tog('epgDesc', T('Przechowuj opisy programów')),
-        tog('epgFree', T('Uzupełniaj brakujący przewodnik'), T('Z darmowych epg.ovh i iptv-epg.org, dla krajów z widocznych grup'), () => { keyCache.clear(); renderRows(); if (S.epgFree) updateEpg(false); }),
+        freeTog(),
+        epg.size ? act(T('Kanały bez programu'), () => openPage('noepg'), String(withoutEpg().length)) : null,
         head(T('Opcje aktualizacji')),
         opt('epgEvery', T('Odstęp czasu między aktualizacjami, godziny'), [6, 12, 24, 48, 72].map((n) => [n, String(n)])),
         tog('epgOnStart', T('Aktualizuj po uruchomieniu aplikacji')),
