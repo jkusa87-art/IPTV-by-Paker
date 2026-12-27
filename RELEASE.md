@@ -1,3 +1,11 @@
+## IPTV by Paker 2.6.4 — kandydat / candidate
+
+- Zaktualizowano zależności desktopowe i poprawiono zarządzanie procesami odtwarzacza przy zmianie kanału.
+- Pakiety wszystkich platform muszą pochodzić z tej samej udanej kompilacji, bez zastępowania starszymi instalatorami.
+- Zachowano kontrolę certyfikatu Android i zwiększającego się versionCode.
+
+English: updated desktop dependencies, improved playback process lifecycle and required fresh artifacts from all platforms in one successful build, preserving Android signature and increasing versionCode checks.
+
 ## IPTV by Paker 2.6.3
 
 Logo kanałów
