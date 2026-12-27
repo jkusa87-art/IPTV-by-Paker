@@ -43,6 +43,19 @@ class LiveTest {
             eval(sc, "PakerAndroid.stop();true")
         }
     }
+    /** Napisy oznaczone w filmie jako domyślne: wyłączone, dopóki nie włączy ich widz albo ustawienie. */
+    @Test fun napisySaDomyslnieWylaczone() {
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60); while (eval(sc, "!!(window.IPTV&&window.PakerAndroid)") != "true" && System.nanoTime() < end) Thread.sleep(300)
+            fun text(): Pair<Int, Int> { var r = Pair(0, 0); val p = player(sc); sc.onActivity { p?.currentTracks?.groups?.forEachIndexed { i, g -> if (g.type == androidx.media3.common.C.TRACK_TYPE_TEXT) r = Pair(i + 1, if (g.isSelected) 1 else 0) } }; return r }
+            fun wait(what: String, ok: () -> Boolean) { val e = System.nanoTime() + TimeUnit.SECONDS.toNanos(40); while (System.nanoTime() < e) if (ok()) return else Thread.sleep(200); fail("$what ${text()} ${now(sc)}") }
+            fun film(o: String) { eval(sc, "PakerAndroid.play('http://127.0.0.1:8099/napisy.mkv','',JSON.stringify({live:false,buffer:'m',afr:false,lang:'pl'$o}));PakerAndroid.setRect(0,0,640,360);true"); wait("film nie gra") { plays(sc) && text().first > 0 } }
+            film(""); assertEquals("napisy same się włączyły", 0, text().second)
+            eval(sc, "PakerAndroid.selectTrack('text',${text().first - 1},0);true"); wait("nie da się włączyć napisów") { text().second == 1 }
+            film(""); assertEquals("następny film ma napisy bez pytania", 0, text().second); film(",subs:true"); assertEquals("ustawienie nie włącza napisów", 1, text().second)
+            eval(sc, "PakerAndroid.stop();true")
+        }
+    }
     @Test fun serwerUrwalNadawanie() = back("urwany")
     @Test fun serwerZamilkl() = back("cisza")
 }

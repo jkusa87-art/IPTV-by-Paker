@@ -2,6 +2,8 @@
 
 - kanał, który się zaciął, wraca sam: program zauważa, że obraz stoi (serwer urwał nadawanie, zamilkł albo stanął dekoder), i łączy się od nowa, bez przełączania kanału
 - mniej przycięć: po przerwie zbierany jest większy zapas, a gdy obraz rwie się raz za razem, program robi jedną dłuższą przerwę zamiast wielu krótkich
+- napisy w filmach są domyślnie wyłączone: włączysz je podczas oglądania w „Dźwięk i napisy”, a na stałe w Ustawienia → Odtwarzanie
+- „Treści dla dorosłych” są teraz w jednym miejscu, w „Kontrola rodzicielska”
 
 Z wersji 2.7.4
 
@@ -46,4 +48,4 @@ Poprawki
 
 Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-English: a frozen live channel now resumes by itself; on TV all settings are now in the left menu; films and series open at once; the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
+English: a frozen live channel now resumes by itself; subtitles are off by default; on TV all settings are now in the left menu; films and series open at once; the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Parental control), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.

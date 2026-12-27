@@ -6,6 +6,7 @@ if (process.argv[2] === 'make') {
   fs.mkdirSync(dir, { recursive: true }); const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
   ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=24,noise=alls=60:allf=t', '-f', 'lavfi', '-i', 'sine=440', '-t', '70', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-b:v', '40M', '-minrate', '40M', '-maxrate', '40M', '-bufsize', '40M', '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-c:a', 'aac', '-movflags', '+faststart', film);
   ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25', '-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', '120', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '25', '-b:v', '800k', '-c:a', 'aac', '-f', 'mpegts', path.join(dir, 'zywo.ts'));
+  fs.writeFileSync(path.join(dir, 'n.srt'), '1\n00:00:00,000 --> 00:00:30,000\nNapis próbny\n'); ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25:d=30', '-i', path.join(dir, 'n.srt'), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '25', '-c:s', 'srt', '-metadata:s:s:0', 'language=pol', '-disposition:s:0', 'default', path.join(dir, 'napisy.mkv'));
   ff('-f', 'lavfi', '-i', 'testsrc=s=2000x3000', '-frames:v', '1', poster); console.log('film', Math.round(fs.statSync(film).size / 1048576), 'MB'); process.exit(0);
 }
 const f = (t) => new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000', NM = 3000;
@@ -25,6 +26,7 @@ http.createServer((q, r) => {
   console.log(q.url.slice(0, 120), q.headers.range || '');
   if (u.pathname === '/zywo/licznik') { r.setHeader('access-control-allow-origin', '*'); return json(hits); }
   if (u.pathname.startsWith('/zywo/')) return live(q, r, path.basename(u.pathname, '.ts'));
+  if (u.pathname === '/napisy.mkv') return send(q, r, path.join(dir, 'napisy.mkv'), 'video/x-matroska');
   if (u.pathname === '/wolno') return setTimeout(() => r.end('koniec'), 12000);
   if (u.pathname === '/plakat.jpg') return send(q, r, poster, 'image/jpeg');
   /* użytkownik „tv”: 48 kanałów w 4 grupach z pełnym przewodnikiem, do testu szybkiego ekranu telewizora */

@@ -4598,20 +4598,20 @@
 "PIN girildikten sonra, uygulama kapanana kadar görünür",
 "输入 PIN 后显示，直到关闭应用"
 ],
-"Pokaż teraz (PIN)": [
-"Show now (PIN)",
-"Jetzt anzeigen (PIN)",
-"Afficher maintenant (PIN)",
-"Mostrar ahora (PIN)",
-"Mostra ora (PIN)",
-"Mostrar agora (PIN)",
-"Nu tonen (pincode)",
-"Zobrazit nyní (PIN)",
-"Zobraziť teraz (PIN)",
-"Показати зараз (PIN)",
-"Показать сейчас (PIN)",
-"Şimdi göster (PIN)",
-"立即显示（PIN）"
+"Pokaż teraz": [
+"Show now",
+"Jetzt anzeigen",
+"Afficher maintenant",
+"Mostrar ahora",
+"Mostra ora",
+"Mostrar agora",
+"Nu tonen",
+"Zobrazit nyní",
+"Zobraziť teraz",
+"Показати зараз",
+"Показать сейчас",
+"Şimdi göster",
+"立即显示"
 ],
 "Dotyczy kanałów, filmów i seriali 18+. Program rozpoznaje je po nazwie grupy i kanału, więc pojedyncze mogą zostać pominięte: ich grupę ukryjesz w „Zarządzaj grupami”.": [
 "Applies to 18+ channels, films and series. The app recognises them by group and channel name, so a few may be missed: you can hide their group in “Manage groups”.",
@@ -4702,6 +4702,21 @@
 "Возобновляю канал…",
 "Kanal sürdürülüyor…",
 "正在恢复频道…"
+],
+"Napisy domyślnie włączone": [
+"Captions on by default",
+"Untertitel standardmäßig an",
+"Sous-titres activés par défaut",
+"Subtítulos activados por defecto",
+"Sottotitoli attivi di default",
+"Legendas ativas por predefinição",
+"Ondertitels standaard aan",
+"Titulky ve výchozím stavu zapnuty",
+"Titulky predvolene zapnuté",
+"Субтитри ввімкнено за замовчуванням",
+"Субтитры включены по умолчанию",
+"Altyazılar varsayılan olarak açık",
+"默认开启字幕"
 ]
 };
   function pick(saved, system) {

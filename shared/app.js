@@ -38,7 +38,7 @@
     listsOnStart: true, listSort: 'custom',
     epgPast: 2, epgDesc: true, epgEvery: 24, epgOnStart: true, epgOnLists: true, epgOff: [], epgExtra: [], epgFree: false, numList: false, cookies: '',
     accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true,
-    buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true,
+    buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true, subs: false,
     rcChan: true, rcInvert: false, rcSeek: true, rcList: true,
     fastTv: true, adult: 'off', pinOn: false, pin: '', pinKeep: 'always', pinSettings: false, pinLists: true, pinEpg: false,
   }, store.get('settings', {}));
@@ -694,7 +694,7 @@
         if (isHls && window.Hls && window.Hls.isSupported()) {
           this.hls = new window.Hls({ maxBufferLength: buf, liveSyncDurationCount: S.buffer === 's' ? 2 : 3, enableWorker: true });
           this.hls.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) this.fail(d.details || d.type, d.response && d.response.code); });
-          this.hls.subtitleDisplay = true;
+          this.hls.subtitleDisplay = !!S.subs; if (!S.subs) { const h = this.hls, off = () => { if (this.hls === h && !this.subsOn) h.subtitleTrack = -1; }; this.subsOn = false; h.on(window.Hls.Events.SUBTITLE_TRACKS_UPDATED, off); h.on(window.Hls.Events.SUBTITLE_TRACK_SWITCH, off); }
           this.hls.loadSource(url); this.hls.attachMedia(v);
         } else if (!isHls && !isProg && window.mpegts && window.mpegts.isSupported()) {
           this.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: !(this.cur.arch || this.cur.vod), url }, { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: S.buffer === 's', stashInitialSize: buf * 16 * 1024, autoCleanupSourceBuffer: true });
@@ -784,7 +784,7 @@
     pickTrack(t) { // t = null: napisy wyłączone
       if (android) { if (!t) A.selectTrack('text', 0, -1); else A.selectTrack(t.type, t.g, t.i); return; }
       const v = $('#vid');
-      if (this.hls) { if (!t) this.hls.subtitleTrack = -1; else if (t.type === 'audio') this.hls.audioTrack = t.i; else { this.hls.subtitleDisplay = true; this.hls.subtitleTrack = t.i; } return; }
+      if (this.hls) { if (!t) this.hls.subtitleTrack = -1; else if (t.type === 'audio') this.hls.audioTrack = t.i; else { this.subsOn = true; this.hls.subtitleDisplay = true; this.hls.subtitleTrack = t.i; } return; }
       if (!t || t.type === 'text') { const tt = v.textTracks; if (tt) for (let i = 0; i < tt.length; i++) tt[i].mode = t && i === t.i ? 'showing' : 'disabled'; return; }
       const at = v.audioTracks; if (at) for (let i = 0; i < at.length; i++) at[i].enabled = i === t.i;
     },
@@ -810,7 +810,7 @@
       $('#vid').style.objectFit = { fit: 'contain', fill: 'fill', zoom: 'cover' }[S.aspect] || 'contain';
     },
   };
-  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, retry: S.retry !== false, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
+  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, retry: S.retry !== false, subs: !!S.subs, lang: LANG, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
   function msg(t) { if (NAT) { natMsg = t || ''; natState(); } $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
@@ -1159,20 +1159,20 @@
   function adultSet(v) {
     S.adult = v; adultOpen = v === 'pin' && adultOpen; save(); vodVer++; if (!adultOn() && P.cur && isAdult(P.cur.vod ? P.cur.meta || P.cur.ch : P.cur.ch, P.cur.vod)) P.stop(); rebuild(); if (NAT) natEpg(); if (isVodView() && !$('#vod').hidden) vodRender(true);
   }
+  /* tylko w „Kontroli rodzicielskiej”, do której bez PIN-u się nie wchodzi, więc drugi raz o niego nie pytamy */
   const adultItems = () => [
     head(T('Treści dla dorosłych')),
     ...[['off', T('Ukryte')], ['pin', T('Widoczne po podaniu PIN-u, do zamknięcia programu')], ['on', T('Widoczne')]].map(([v, label]) => ({ type: 'radio', label, on: S.adult === v, fn: async () => {
-      if (v !== 'off') { if (v === 'on' && S.adult === 'pin' && S.pin && !(await askPin(true))) return; if (v === 'pin' && !(S.pin ? await askPin(true) : await setPin())) return; adultOpen = v === 'pin'; }
+      if (v !== 'off') { if (v === 'pin' && !S.pin && !(await setPin())) return; adultOpen = v === 'pin'; }
       adultSet(v); renderPanel();
     } })),
-    S.adult === 'pin' && !adultOpen ? act(T('Pokaż teraz (PIN)'), async () => { if (!(await askPin(true))) return; adultOpen = true; adultSet('pin'); renderPanel(); }) : null,
+    S.adult === 'pin' && !adultOpen ? act(T('Pokaż teraz'), () => { adultOpen = true; adultSet('pin'); renderPanel(); }) : null,
     { type: 'info', label: T('Dotyczy kanałów, filmów i seriali 18+. Program rozpoznaje je po nazwie grupy i kanału, więc pojedyncze mogą zostać pominięte: ich grupę ukryjesz w „Zarządzaj grupami”.') },
   ];
   /* Telewizor: jedne ustawienia, te z menu po lewej. Motyw, język i folder zapisu z okna pod zębatką u góry są tutaj, a zębatka jest ukryta. */
   const FOLD = window.PakerFolderAndroid || null;
   if (isTv && FOLD) for (const [o, n] of [[document, 'visibilitychange'], [window, 'focus']]) o.addEventListener(n, () => { const p = pStack[pStack.length - 1]; if (!document.hidden && p && p[0] === 'general') renderPanel(); }); // powrót z wyboru folderu
   const PAGES = {
-    adult: () => ({ title: T('Treści dla dorosłych'), items: adultItems().slice(1) }),
     root: () => ({ title: T('Ustawienia'), items: [
       act(T('Ogólne'), () => openPage('general')),
       { type: 'theme' },
@@ -1183,8 +1183,7 @@
       act(T('Wygląd'), () => openPage('look')),
       act(T('Odtwarzanie'), () => openPage('play')),
       act(T('Pilot'), () => openPage('remote')),
-      act(T('Kontrola rodzicielska'), async () => { if (S.pin && !(await askPin(true))) return; openPage('parent'); }),
-      act(T('Treści dla dorosłych'), () => openPage('adult'), adultOn() ? T('Widoczne') : T('Ukryte')),
+      act(T('Kontrola rodzicielska'), async () => { if (S.pin && !(await askPin(true))) return; openPage('parent'); }, T('Treści dla dorosłych') + ': ' + (adultOn() ? T('Widoczne') : T('Ukryte')).toLowerCase()),
       act(T('O aplikacji'), () => openPage('about')),
     ] }),
     general: () => ({ title: T('Ogólne'), items: [
@@ -1290,6 +1289,7 @@
       android ? tog('passthrough', T('Przekazywanie dźwięku'), T('Dolby / DTS do amplitunera')) : null,
       android ? tog('tunnel', T('Odtwarzanie tunelowane')) : null,
       android ? tog('external', T('Użyj zewnętrznego odtwarzacza')) : null,
+      tog('subs', T('Napisy domyślnie włączone')),
       tog('retry', T('Ponawiaj połączenie po błędzie')),
       desktop ? { type: 'info', label: T('Na komputerze dźwięk AC3/E-AC3 (Dolby) może być niedostępny – to ograniczenie silnika przeglądarki.') } : null,
     ] }),

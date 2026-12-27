@@ -441,7 +441,8 @@ class MainActivity : Activity() {
         if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
         // blisko „na żywo” tylko na życzenie (mały bufor); inaczej odstęp podaje sam kanał, bo zbyt mały kończy się przycinaniem
         if (opts.optBoolean("live", true) && opts.optString("buffer") == "s") b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(4000).build())
-        if (!keep) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        if (!keep) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !opts.optBoolean("subs")).setPreferredTextLanguage(opts.optString("lang").ifEmpty { null }).setSelectUndeterminedTextLanguage(true).build() // napisy same z siebie tylko na życzenie; w filmie włącza się je w „Dźwięk i napisy”
         val start = opts.optLong("start", 0L)
         if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
         p.prepare(); p.playWhenReady = true; p.volume = vol
