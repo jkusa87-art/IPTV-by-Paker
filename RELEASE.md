@@ -1,3 +1,12 @@
+## IPTV by Paker 2.7.5 — kandydat / candidate
+
+- Zaktualizowano zależności desktopowe i poprawiono cykl życia procesów odtwarzacza przy zmianie kanału.
+- Pakiety wszystkich platform muszą pochodzić z tej samej udanej kompilacji, bez zastępowania starszymi instalatorami.
+- Do pakietów desktopowych dołączono dokumentację licencyjną projektu; trwa weryfikacja praw i rzeczywistej zawartości pakietów.
+- Zachowano kontrolę certyfikatu Android i zwiększającego się versionCode.
+
+English: candidate with updated desktop dependencies, improved playback process lifecycle, project notices and a fresh-artifact gate for all platforms. Android certificate and increasing versionCode checks remain mandatory. Rights and package verification are still pending.
+
 ## IPTV by Paker 2.7.4
 
 - telewizor: ustawienia są w jednym miejscu, w menu po lewej. Zębatka u góry zniknęła, a jej motyw, język i folder zapisu są w tych ustawieniach

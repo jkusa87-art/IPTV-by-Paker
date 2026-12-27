@@ -1,6 +1,6 @@
 {
   "name": "iptv-by-paker",
-  "version": "2.7.4",
+  "version": "2.7.5",
   "description": "IPTV by Paker — odtwarzacz telewizji internetowej z przewodnikiem TV",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -14,17 +14,24 @@
     "dist:mac": "node sync.js && node get-ffmpeg.js darwin-arm64 darwin-x64 && electron-builder --mac dmg --arm64 --x64"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "tar@<8.0.2": "8.0.5",
+    "minimatch@>=7.0.0 <11.0.25": "11.0.25",
+    "@electron/universal": { "minimatch": "11.0.25" },
+    "@isaacs/nonrecursive-glob-match@>=1.0.1 <=1.1.10": "1.1.11",
+    "semver@>=7.0.0 <7.8.6": "7.8.6"
   },
   "build": {
     "appId": "io.github.jkusa87art.iptv",
     "productName": "IPTV by Paker",
     "executableName": "IPTV by Paker",
     "files": ["main.js", "ff.js", "site.js", "paker-folder.js", "preload.js", "app/**/*", "icon.png"],
-    "win": { "extraResources": [{ "from": "ff/win32-${arch}", "to": "ff" }], "target": "dir", "icon": "build/icon.ico" },
-    "linux": { "extraResources": [{ "from": "ff/linux-${arch}", "to": "ff" }], "target": ["AppImage"], "icon": "icon.png", "category": "AudioVideo", "artifactName": "IPTV-Linux.${ext}" },
-    "mac": { "extraResources": [{ "from": "ff/darwin-${arch}", "to": "ff" }], "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
+    "win": { "extraResources": [{ "from": "ff/win32-${arch}", "to": "ff" }, { "from": "../THIRD-PARTY-NOTICES.txt", "to": "THIRD-PARTY-NOTICES.txt" }, { "from": "../LICENSE.txt", "to": "LICENSE.txt" }], "target": "dir", "icon": "build/icon.ico" },
+    "linux": { "extraResources": [{ "from": "ff/linux-${arch}", "to": "ff" }, { "from": "../THIRD-PARTY-NOTICES.txt", "to": "THIRD-PARTY-NOTICES.txt" }, { "from": "../LICENSE.txt", "to": "LICENSE.txt" }], "target": ["AppImage"], "icon": "icon.png", "category": "AudioVideo", "artifactName": "IPTV-Linux.${ext}" },
+    "mac": { "extraResources": [{ "from": "ff/darwin-${arch}", "to": "ff" }, { "from": "../THIRD-PARTY-NOTICES.txt", "to": "THIRD-PARTY-NOTICES.txt" }, { "from": "../LICENSE.txt", "to": "LICENSE.txt" }], "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
   }
 }
 

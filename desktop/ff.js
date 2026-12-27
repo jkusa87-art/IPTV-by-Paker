@@ -24,9 +24,34 @@ function why(t) {
 }
 module.exports = function ff(opt) {
   const get = (opt && opt.binary) || binary, ua = (opt && opt.ua) || (() => '');
-  let srv = null, port = 0, job = null, seq = 0;
+  let srv = null, port = 0, job = null, seq = 0, active = null, closedAt = 0;
   const kill = (c) => { if (c && c.exitCode === null) { try { c.kill('SIGKILL'); } catch { /* już skończył */ } } };
-  function stop() { seq++; if (job) { kill(job.child); job = null; } }
+  // kill() only requests termination. Keep the child registered until its
+  // close event, including on Windows, where termination is asynchronous.
+  function track(c) {
+    const entry = { child: c, done: null };
+    entry.done = new Promise((resolve) => c.once('close', () => {
+      if (active === entry) { active = null; closedAt = Date.now(); }
+      resolve();
+    }));
+    active = entry;
+    return c;
+  }
+  async function ready(valid) {
+    while (valid()) {
+      if (active) {
+        const previous = active;
+        kill(previous.child);
+        await previous.done;
+        continue;
+      }
+      const remaining = 400 - (Date.now() - closedAt);
+      if (remaining > 0) { await new Promise(resolve => setTimeout(resolve, remaining)); continue; }
+      return true;
+    }
+    return false;
+  }
+  function stop() { seq++; job = null; if (active) kill(active.child); }
   function input(o) {
     const web = /^https?:/i.test(o.url), a = ['-hide_banner', '-nostdin', '-protocol_whitelist', PROTO];
     if (web) { const u = String(ua() || '').replace(/[\r\n]/g, ''); if (u) a.push('-user_agent', u); a.push('-rw_timeout', '15000000'); if (!/\.m3u8?(\?|$)/i.test(o.url)) a.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4'); }
@@ -34,7 +59,7 @@ module.exports = function ff(opt) {
   }
   function probe(o, my) {
     return new Promise((res) => {
-      const c = spawn(get(), input(o), { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }); let t = ''; if (my === seq) job = { child: c };
+      const c = track(spawn(get(), input(o), { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })); let t = ''; if (my === seq) job = { child: c };
       const tm = setTimeout(() => { t += '\nOperation timed out'; kill(c); }, 25000);
       c.stderr.on('data', (d) => { if (t.length < 200000) t += d; }); c.on('error', () => { clearTimeout(tm); res({ error: 'start' }); });
       c.on('close', () => { clearTimeout(tm); const p = parse(t); res(p.video || p.audio ? p : { error: why(t) }); });
@@ -50,9 +75,15 @@ module.exports = function ff(opt) {
   function server() {
     if (srv) return Promise.resolve();
     return new Promise((ok, no) => {
-      srv = http.createServer((q, r) => {
+      srv = http.createServer(async (q, r) => {
         const j = job; if (!j || !j.key || q.method !== 'GET' || q.url !== '/' + j.key || !/^127\.0\.0\.1:\d+$/.test(q.headers.host || '')) { r.writeHead(404); return r.end(); }
-        kill(j.child); const c = (j.child = spawn(get(), input(j.o).concat(output(j.p, j.o)), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })); let t = '', sent = false;
+        // A superseded or disconnected request must never launch a new child.
+        const request = (j.request = (j.request || 0) + 1);
+        const valid = () => job === j && j.request === request && !r.destroyed;
+        if (!await ready(valid) || !valid()) { if (!r.destroyed) { r.writeHead(409); r.end(); } return; }
+        // Another request may have acquired the slot while this one awaited.
+        if (active) { r.writeHead(409); return r.end(); }
+        const c = (j.child = track(spawn(get(), input(j.o).concat(output(j.p, j.o)), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }))); let t = '', sent = false;
         c.stderr.on('data', (d) => { t = (t + d).slice(-6000); });
         c.stdout.once('data', () => { sent = true; r.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); c.stdout.pipe(r); });
         c.on('error', () => { if (!sent) r.writeHead(502); r.end(); }); c.on('close', () => { if (!sent && !r.headersSent) { r.writeHead(502, { 'Access-Control-Allow-Origin': '*' }); } r.end(); });
@@ -65,7 +96,7 @@ module.exports = function ff(opt) {
     stop(); const my = seq;
     if (!o || !OK.test(String(o.url || '')) || String(o.url).length > 4096) return { error: 'data' }; if (!get()) return { error: 'none' };
     o = { url: String(o.url), start: Math.max(0, +o.start || 0), hevc: !!o.hevc, hevc10: !!o.hevc10 };
-    await new Promise((ok) => setTimeout(ok, 400)); if (my !== seq) return { error: 'stop' }; // jak niżej: okno dopiero co przerwało swoje połączenie
+    if (!await ready(() => my === seq) || my !== seq || active) return { error: 'stop' };
     const p = await probe(o, my); if (my !== seq) return { error: 'stop' }; if (p.error) { job = null; return p; }
     await server(); if (my !== seq) return { error: 'stop' };
     await new Promise((ok) => setTimeout(ok, 400)); if (my !== seq) return { error: 'stop' }; // dostawca musi zauważyć, że poprzednie połączenie się skończyło

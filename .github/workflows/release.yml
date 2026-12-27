@@ -139,7 +139,7 @@ jobs:
           [[ "$MI" -lt 100 && "$PA" -lt 100 ]]
           code=$((10#$MA*10000 + 10#$MI*100 + 10#$PA))
           badging=$("$aapt" dump badging IPTV-Android.apk)
-          [[ "$badging" == *"name='io.github.jkusa87art.iptv'"* && "$badging" == *"versionCode='$code'"* && "$badging" == *"versionName='$APP_VERSION'"* ]]
+          [[ "$badging" == *"name='io.github.jkusa87art.iptv'"* && "$badging" == *"versionCode='$code'"* && "$badging" == *"versionName='$APP_VERSION'"* ]] || { echo "APK package or version mismatch"; exit 1; }
           if [[ -n "${PAKER_KS_FILE:-}" ]]; then
             previous=$(gh release view --json tagName --jq .tagName)
             mkdir previous
@@ -147,9 +147,11 @@ jobs:
             cert() { "$tools" verify --print-certs "$1" | grep 'certificate SHA-256 digest:' | sort; }
             old=$(cert previous/IPTV-Android.apk)
             new=$(cert IPTV-Android.apk)
-            [[ -n "$old" && "$new" == "$old" ]]
+            [[ -n "$old" && "$new" == "$old" ]] || { echo "Android signing certificate mismatch"; exit 1; }
             old_code=$("$aapt" dump badging previous/IPTV-Android.apk | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
-            [[ "$old_code" =~ ^[0-9]+$ && "$code" -gt "$old_code" ]]
+            [[ "$old_code" =~ ^[0-9]+$ ]] || { echo "Cannot read previous APK versionCode"; exit 1; }
+            echo "Previous release $previous: versionCode $old_code; candidate: $code"
+            [[ "$code" -gt "$old_code" ]] || { echo "Candidate versionCode must exceed previous public release"; exit 1; }
             echo 'Android signing certificate and increasing versionCode match.'
           elif [[ "$REQUIRE_SIGNING" == true ]]; then exit 1; fi
       - uses: actions/upload-artifact@v4
@@ -226,11 +228,11 @@ jobs:
         with: {name: android-layout-results, path: android/app/build/reports/androidTests/connected, if-no-files-found: warn}
   publish:
     needs: [version, desktop-linux, desktop-windows, desktop-mac, android, browser-layout, android-layout]
-    # Gdy GitHub nie przydzieli komputera Mac (zadanie anulowane), wydanie nie czeka: dla macOS zostają pliki z poprzedniej wersji.
+    # Każda platforma musi pochodzić z tego samego wydania; nie używamy starszych DMG.
     if: >-
       always() && (needs.version.outputs.release == 'true' && github.event_name != 'pull_request') &&
       needs.version.result == 'success' && needs.desktop-linux.result == 'success' && needs.desktop-windows.result == 'success' && needs.android.result == 'success' && needs.browser-layout.result == 'success' && needs.android-layout.result == 'success' &&
-      needs.desktop-mac.result != 'skipped'
+      needs.desktop-mac.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -243,18 +245,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: android, path: dist }
       - uses: actions/download-artifact@v4
-        if: needs.desktop-mac.result == 'success'
         with: { name: macos, path: dist }
-      - name: Pliki Apple z poprzedniej wersji
-        if: needs.desktop-mac.result != 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          old=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
-          mkdir -p dist
-          ls dist/IPTV-macOS-*.dmg >/dev/null 2>&1 || gh release download "$old" --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'IPTV-macOS-*.dmg'
-          printf '\nmacOS: w tym wydaniu są pliki z wersji %s. / macOS: this release carries the files from version %s.\n' "${old#v}" "${old#v}" >> RELEASE.md
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
