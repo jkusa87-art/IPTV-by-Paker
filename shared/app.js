@@ -661,7 +661,10 @@
     },
     load(url) {
       const v = $('#vid');
-      this.destroy(); this.watch(false);
+      const was = this.linked; this.destroy(); this.watch(false); this.linked = false;
+      /* dostawcy często pozwalają na jedno połączenie: poprzednie musi się zamknąć, zanim zaczniemy następne */
+      if (desktop && was) { const cur = this.cur; setTimeout(() => { if (this.cur === cur) this.load(url); }, 400); return; }
+      this.linked = true;
       const fk = this.ffKey(); if (D && D.ffOpen && ffch[fk] === 1) { this.viaFF(''); return; }
       const isHls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url);
       const isProg = /\.(mp4|mkv|webm|mov|mp3|aac)(\?|$)/i.test(url);
@@ -689,7 +692,7 @@
     ffKey() { return this.cur ? (this.cur.ch && this.cur.ch.id) || 'u:' + C.hash(this.cur.url) : ''; },
     async viaFF(why) {
       const cur = this.cur; if (!cur || !D || !D.ffOpen || cur.ffTried) return false;
-      cur.ffTried = true; const v = $('#vid'), at = cur.vod || cur.arch ? Math.floor(cur.start || v.currentTime || 0) : 0; cur.start = 0; this.destroy(); clearInterval(this.wt); msg(T('Sprawdzam inny sposób odtwarzania…'));
+      cur.ffTried = true; this.linked = true; const v = $('#vid'), at = cur.vod || cur.arch ? Math.floor(cur.start || v.currentTime || 0) : 0; cur.start = 0; this.destroy(); clearInterval(this.wt); msg(T('Sprawdzam inny sposób odtwarzania…'));
       const can = (c) => !!(window.MediaSource && window.MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"'));
       let q; try { q = await D.ffOpen({ url: cur.url, start: at, hevc: can('hvc1.1.6.L123.B0'), hevc10: can('hvc1.2.4.L123.B0') }); } catch (e) { q = { error: 'start' }; }
       if (this.cur !== cur || (q && q.error === 'stop')) return true;

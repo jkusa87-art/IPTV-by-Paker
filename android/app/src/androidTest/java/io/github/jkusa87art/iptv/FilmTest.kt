@@ -83,6 +83,7 @@ class FilmTest {
             sc.onActivity { findWeb(it.window.decorView)!!.loadUrl("chrome://crash") }
             Thread.sleep(3000)
             await(sc, "!window.STARE&&!!(window.IPTV&&document.querySelector('#rail'))"); await(sc, "document.querySelectorAll('#rows .cn').length>0")
+            eval(sc, "localStorage.clear();indexedDB.deleteDatabase('paker-iptv');true"); Thread.sleep(500) // następne testy zaczynają od pustego programu
         }
     }
 }

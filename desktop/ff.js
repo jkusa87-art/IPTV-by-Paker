@@ -65,6 +65,7 @@ module.exports = function ff(opt) {
     stop(); const my = seq;
     if (!o || !OK.test(String(o.url || '')) || String(o.url).length > 4096) return { error: 'data' }; if (!get()) return { error: 'none' };
     o = { url: String(o.url), start: Math.max(0, +o.start || 0), hevc: !!o.hevc, hevc10: !!o.hevc10 };
+    await new Promise((ok) => setTimeout(ok, 400)); if (my !== seq) return { error: 'stop' }; // jak niżej: okno dopiero co przerwało swoje połączenie
     const p = await probe(o, my); if (my !== seq) return { error: 'stop' }; if (p.error) { job = null; return p; }
     await server(); if (my !== seq) return { error: 'stop' };
     await new Promise((ok) => setTimeout(ok, 400)); if (my !== seq) return { error: 'stop' }; // dostawca musi zauważyć, że poprzednie połączenie się skończyło
