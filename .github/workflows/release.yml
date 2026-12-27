@@ -192,6 +192,8 @@ jobs:
           node tests/browser-layout.cjs
           node tests/groups.cjs
           node tests/epg-free.cjs
+          node tests/epg-match.cjs
+          node tests/big-list.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest
@@ -208,13 +210,18 @@ jobs:
           test -e /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           ./sync.sh
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          node tests/film-server.cjs make
+          nohup node tests/film-server.cjs > "$RUNNER_TEMP/film-server.log" 2>&1 &
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb shell svc wifi disable && adb shell svc data disable && cd android && gradle connectedDebugAndroidTest --no-daemon
+          heap-size: 192M
+          ram-size: 2048M
+          script: adb shell svc wifi disable && adb shell svc data disable && adb reverse tcp:8099 tcp:8099 && adb shell getprop | grep dalvik.vm.heap && cd android && gradle connectedDebugAndroidTest --no-daemon
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: android-layout-results, path: android/app/build/reports/androidTests/connected, if-no-files-found: warn}
