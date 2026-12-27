@@ -898,13 +898,15 @@
     if (A && A.fullScreen) A.fullScreen(true);
     P.place(); osdShow();
   }
+  /* lista otwiera się na grupie kanału, który gra */
+  const homeOf = (c) => { const x = groups.find((y) => !y.head && !y.special && y.chans.includes(c)) || groups.find((y) => y.id === '@all'); if (x && x.id !== curGroup) selectGroup(x.id); };
   function exitFull() {
     fs = false; if (askLater) setTimeout(askFreeEpg, 900); document.documentElement.classList.remove('fsmode');
     $('#osd').hidden = true; $('#fsList').hidden = true;
     if (D && D.setFullScreen) D.setFullScreen(false);
     if (A && A.fullScreen) A.fullScreen(false);
     if (P.cur && P.cur.vod) { vposSave(); P.stop(); if (isVodView()) vodRender(true); return; }
-    if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
+    if (P.cur) { if (NAT && !groupChans.includes(P.cur.ch)) homeOf(P.cur.ch); const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
   }
   function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; }, ms || 4500); }
@@ -1460,7 +1462,7 @@
     if (o.do === 'desc') { const p = c && progAt(c, o.s + 60000).p; return p ? p[3] || '' : ''; }
     if (o.do === 'rail') { natLast = ''; toRail(); return ''; }
     if (o.do === 'more') return '';
-    if (o.do === 'recent') { if (c) { const x = groups.find((y) => !y.head && !y.special && y.chans.includes(c)) || groups.find((y) => y.id === '@all'); if (x && x.id !== curGroup) selectGroup(x.id); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows'; play(c); natState(true); } return ''; }
+    if (o.do === 'recent') { if (c) { homeOf(c); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows'; play(c); natState(true); } return ''; }
     if (o.do === 'lock') { zone = 'groups'; zoneIdx = groups.indexOf(g); openGroup(g, () => { zone = groupChans.length ? 'rows' : 'groups'; selRow = 0; natList(); }); return ''; }
     if (o.do === 'gmenu') { zone = 'groups'; zoneIdx = groups.indexOf(g); groupMenu(g); return ''; }
     if (g && g.id !== curGroup) selectGroup(g.id); natSel = false; if (g && zone !== 'groups' && o.do === 'group') { zone = 'groups'; zoneIdx = groups.indexOf(g); }

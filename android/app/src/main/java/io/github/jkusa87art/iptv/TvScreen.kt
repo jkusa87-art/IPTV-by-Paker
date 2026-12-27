@@ -169,7 +169,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
             if (touched) { touched = false; tellRow(0) } // ktoś już wybrał coś na zapisanej liście: strona ma się dostosować
             else {
                 val g = groups.indexOfFirst { it.id == j.optString("group") }; if (g >= 0) { if (g != gi) top = 0; gi = g }
-                val i = list().indexOfFirst { it.id == j.optString("sel") }; if (i >= 0) row = i
+                val i = list().indexOfFirst { it.id == j.optString("sel") }; if (i >= 0) row = if (i == 0) first() else i
                 when (j.optString("zone")) { "rows" -> zone = if (j.has("time")) Zone.CELLS.also { cellT = j.getLong("time") } else Zone.ROWS; "groups" -> zone = Zone.GROUPS; "recent" -> { zone = Zone.RECENT; ri = 0 } }
                 clamp(); follow()
             }
@@ -242,11 +242,12 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         }
         follow(); invalidate()
     }
-    private fun into() { val g = groups.getOrNull(gi) ?: return; if (g.guarded) { act(ev("lock")); return }; if (g.list.isEmpty()) { tellRow(0); return }; zone = Zone.ROWS; row = 0; top = 0; tellRow() }
+    private fun into() { val g = groups.getOrNull(gi) ?: return; if (g.guarded) { act(ev("lock")); return }; if (g.list.isEmpty()) { tellRow(0); return }; zone = Zone.ROWS; row = first(); top = 0; tellRow() }
+    private fun first() = list().indexOfFirst { !it.head }.coerceAtLeast(0) // nagłówek „##### SPORT #####” nie jest kanałem
     private fun stepGroup(v: Int) {
         var i = gi + v; while (i in groups.indices && groups[i].head) i += v
         if (i < 0) { if (recents().isNotEmpty()) { zone = if (recent.size > 3) Zone.MORE else Zone.RECENT; ri = recents().size - 1 }; return }
-        if (i >= groups.size) return; gi = i; row = 0; top = 0; tStart = half(System.currentTimeMillis()); if (!groups[i].guarded) tellRow(220)
+        if (i >= groups.size) return; gi = i; row = first(); top = 0; tStart = half(System.currentTimeMillis()); if (!groups[i].guarded) tellRow(220)
     }
     private fun move(k: Char) {
         when (zone) {
