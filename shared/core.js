@@ -376,8 +376,16 @@
   const homeCc = (langs) => { for (const x of langs || []) { const l = String(x || '').toLowerCase(), m = /-([a-z]{2})$/.exec(l), c = { pl: 'PL', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', nl: 'NL', cs: 'CZ', sk: 'SK', uk: 'UA', ru: 'RU', tr: 'TR', zh: 'CN', pt: 'PT' }[l] || (m && m[1].toUpperCase()); if (c) return c; } return ''; };
   /* Klucz programu dla kanału. get(klucz) -> program, n(nazwa) -> klucz. Najpierw to, co ma program na najbliższe godziny. */
   const freshIn = (a, now) => !!a && a.some((x) => x[1] > now && x[0] < now + 43200000);
-  function epgFind(c, get, n, free, home, now) {
-    let any = ''; const seen = (k) => { if (!k) return false; const a = get(k); if (!a) return false; if (!any) any = k; return freshIn(a, now); };
+  /* Na ile program jest kompletny: 0–1 to część najbliższych 8 godzin, +1 gdy wiadomo, co leci teraz. */
+  function epgScore(a, now) {
+    if (!a) return 0; const end = now + 28800000; let sum = 0, on = 0; for (const x of a) { if (x[1] <= now) continue; if (x[0] >= end) break; if (x[0] <= now) on = 1; sum += Math.min(x[1], end) - Math.max(x[0], now); }
+    return on + Math.min(1, sum / 28800000);
+  }
+  const epgGood = (a, now) => epgScore(a, now) >= 1.75;
+  /* zaślepki, które dostawcy wstawiają zamiast programu */
+  const epgDummy = (t) => !t || /^(?:brak (?:informacji|danych|programu|opisu|epg)|no (?:information|info|data|epg|programm?e?|program)\b|not available|n\/a$|tba$|to be announced|unknown$|[-–.\s]+$|keine (?:informationen|programminformation|daten))/i.test(t);
+  function epgFind(c, get, n, free, home, now) { // pierwszy kompletny program, a gdy żaden taki nie jest – najpełniejszy
+    let any = '', top = -1; const seen = (k) => { if (!k) return false; const a = get(k); if (!a) return false; const v = epgScore(a, now); if (v > top) { top = v; any = k; } return v >= 1.75; };
     if (seen(c.tvg)) return c.tvg;
     let k = n(normName(c.tvgName || c.name)); if (seen(k)) return k;
     if (c.tvgName && c.tvgName !== c.name) { k = n(normName(c.name)); if (seen(k)) return k; }
@@ -426,5 +434,5 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

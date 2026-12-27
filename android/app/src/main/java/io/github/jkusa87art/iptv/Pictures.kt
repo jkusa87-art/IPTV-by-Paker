@@ -2,6 +2,7 @@ package io.github.jkusa87art.iptv
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -17,27 +18,27 @@ import java.util.concurrent.TimeUnit
  * Logo kanałów i plakaty filmów w rozmiarze, w jakim widać je na ekranie, zapamiętane na dysku.
  * Pełny plakat zajmuje po rozpakowaniu nawet kilkanaście MB, a na ekranie jest ich kilkadziesiąt.
  */
-class Pictures(private val dir: File, http: OkHttpClient) {
+class Pictures(private val dir: File, http: OkHttpClient, private val browser: String) {
     private val client = http.newBuilder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build()
     private val decoding = Semaphore(2)
-    /** Serwer, który nie odpowiada, pomijamy na 10 minut, żeby nie zajmował kolejki. */
+    /** Serwer, z którym nie da się połączyć, pomijamy przez 2 minuty, żeby nie zajmował kolejki. */
     private val dead = ConcurrentHashMap<String, Pair<Int, Long>>()
     @Volatile private var quietUntil = 0L
 
     init { Thread { trim() }.start() }
 
-    /** Mało pamięci: przez pół minuty nie rozpakowujemy nowych obrazków. */
+    /** Mało pamięci: przez pół minuty rozpakowujemy po jednym obrazku. */
     fun pause() { quietUntil = System.currentTimeMillis() + 30000 }
 
     fun open(url: String, width: Int, ua: String, svg: Boolean): InputStream {
         val f = File(dir, name("$width|$url"))
         try {
             if (f.length() > 0) { f.setLastModified(System.currentTimeMillis()); return f.inputStream() }
-            if (System.currentTimeMillis() < quietUntil) return none()
-            val host = java.net.URI(url).host ?: ""
-            dead[host]?.let { if (it.first >= 3 && System.currentTimeMillis() - it.second < 600000) return none() }
-            val raw = try { load(url, ua).also { dead.remove(host) } } catch (e: java.io.IOException) {
-                dead[host] = Pair((dead[host]?.first ?: 0) + 1, System.currentTimeMillis()); return none()
+            val host = url.toHttpUrlOrNull()?.host ?: return none()
+            dead[host]?.let { if (it.first >= 5 && System.currentTimeMillis() - it.second < 120000) return none() }
+            val raw = try { (load(url, browser) ?: if (ua.isNotBlank()) load(url, ua) else null).also { dead.remove(host) } } catch (e: java.io.IOException) {
+                if (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.SocketTimeoutException) dead[host] = Pair((dead[host]?.first ?: 0) + 1, System.currentTimeMillis())
+                return none()
             } ?: return none()
             val out = if (svg) raw else shrink(raw, width) ?: return none()
             dir.mkdirs()
@@ -47,8 +48,9 @@ class Pictures(private val dir: File, http: OkHttpClient) {
         } catch (e: Exception) { return none() } catch (e: OutOfMemoryError) { pause(); return none() }
     }
 
+    /** Część serwerów z logo (np. Wikimedia) odmawia programom, które nie przedstawiają się jak przeglądarka. */
     private fun load(url: String, ua: String): ByteArray? {
-        val rb = Request.Builder().url(url); if (ua.isNotBlank()) rb.header("User-Agent", ua)
+        val rb = Request.Builder().url(url).header("User-Agent", ua).header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5")
         client.newCall(rb.build()).execute().use { r ->
             val b = r.body
             if (!r.isSuccessful || b == null || b.contentLength() > MAX) return null
@@ -59,7 +61,8 @@ class Pictures(private val dir: File, http: OkHttpClient) {
     }
 
     private fun shrink(raw: ByteArray, width: Int): ByteArray? {
-        decoding.acquire()
+        val seats = if (System.currentTimeMillis() < quietUntil) 2 else 1
+        decoding.acquire(seats)
         try {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
@@ -72,7 +75,7 @@ class Pictures(private val dir: File, http: OkHttpClient) {
             if (small.hasAlpha()) small.compress(Bitmap.CompressFormat.PNG, 100, out) else small.compress(Bitmap.CompressFormat.JPEG, 82, out)
             if (small !== big) big.recycle(); small.recycle()
             return out.toByteArray()
-        } finally { decoding.release() }
+        } finally { decoding.release(seats) }
     }
 
     /** Najwyżej ok. 60 MB: najdawniej oglądane obrazki znikają pierwsze. */

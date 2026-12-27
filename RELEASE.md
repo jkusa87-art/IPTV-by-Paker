@@ -1,23 +1,19 @@
-## IPTV by Paker 2.6.2
+## IPTV by Paker 2.6.3
 
-Filmy na telewizorze
-- program nie powinien już wyłączać się po włączeniu filmu: odtwarzacz zbierał na zapas więcej, niż telewizor daje programowi pamięci; teraz bufor dopasowuje się do urządzenia
-- gdy telewizorowi zabraknie pamięci, program otwiera się na nowo zamiast znikać
-- powód nagłego zamknięcia widać w Ustawienia → O aplikacji (Android 11 i nowsze)
-
-Szybsze działanie
-- listy, filmy i przewodnik pobierają się w tle i nie zatrzymują obrazu ani pilota
-- ostatnio oglądany kanał włącza się od razu, zanim wczyta się cała lista
-- kanały widać od razu po starcie, a filmy i seriale wczytują się dopiero po wejściu w nie
-- przewodnik nie pobiera się już przy każdym uruchomieniu
-- plakaty i logo są zmniejszane i zapamiętywane na urządzeniu
-- wolny serwer nie zatrzymuje już pozostałych pobrań
+Logo kanałów
+- wracają logo, których serwer nie chciał wydać programowi: wtedy wczytuje je samo okno, jak zwykła przeglądarka
+- gdy logo z listy nie działa albo go nie ma, program bierze je z tego samego kanału w innej jakości lub z przewodnika TV
+- nieudane logo jest sprawdzane ponownie, zamiast znikać do końca oglądania
 
 Przewodnik TV
-- duży przewodnik dostawcy nie przepada z powodu limitu rozmiaru lub czasu, a z urwanego pliku zostaje to, co przyszło
-- program dostają też kanały w grupach bez nazwy kraju i kanały, które dostawca nazywa trochę inaczej niż przewodnik
-- brakujący program pojedynczego kanału Xtream program sprawdza u dostawcy
-- gdy źródło nie odpowiada, zostaje poprzedni program
-- spakowane przewodniki działają także na starszych telewizorach
+- kanał, dla którego dostawca ma tylko część dnia, jest uzupełniany z darmowych przewodników
+- wpisy „Brak informacji” od dostawcy nie liczą się już jako program
+- duży przewodnik dostawcy nie zabiera miejsca na uzupełnianie braków
 
-English: films should no longer close the app on TVs (the playback buffer now fits the device memory); lists, films and the guide load in the background, so start-up and the remote respond much faster; more channels get a TV guide.
+Szybkość na telewizorze
+- krótsze oczekiwanie na pierwszy obraz po zmianie kanału
+- szybsze otwieranie: program nie wczytuje już odtwarzaczy, których Android nie używa
+
+Uzupełnianie włącza się w Ustawienia → Przewodnik TV → „Uzupełniaj brakujący przewodnik”.
+
+English: channel logos are back and have fallbacks, partly missing guides are completed from free sources, channels start faster and the app opens faster on Android TV.

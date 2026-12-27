@@ -30,7 +30,7 @@
   const fmtT = new Intl.DateTimeFormat(LANG, { hour: '2-digit', minute: '2-digit' });
   const fmtD = new Intl.DateTimeFormat(LANG, { weekday: 'short', day: 'numeric', month: 'short' });
   const fmtDT = new Intl.DateTimeFormat(LANG, { dateStyle: 'medium', timeStyle: 'short' });
-  const hm = (t) => fmtT.format(new Date(t));
+  const hmC = new Map(), hm = (t) => { const k = Math.floor(t / 60000); let v = hmC.get(k); if (!v) { if (hmC.size > 3000) hmC.clear(); v = fmtT.format(new Date(t)); hmC.set(k, v); } return v; };
 
   /* ====================== ustawienia ====================== */
   const S = Object.assign({
@@ -94,6 +94,7 @@
   const listCh = new Map(); // listId -> [kanały]
   const listGroups = new Map(); // listId -> [nazwy grup]
   let epg = new Map(); // klucz przewodnika -> [[start, stop, tytuł, opis]]
+  let epgIcons = {}; // logo z przewodnika
   let epgNames = new Map(); // znormalizowana nazwa -> klucz
   let epgMeta = store.get('epgMeta', { at: 0, status: '', count: 0 });
   if (!store.get('privacy-v2', false)) {
@@ -111,14 +112,14 @@
   const breathe = () => new Promise((ok) => setTimeout(ok, 0));
   let epgLoad = 0;
   async function loadEpg(all) { // części po ok. 2500 pozycji
-    const my = ++epgLoad, m = new Map(); let n = {};
-    if (all) { for (const [k, a] of all.p) m.set(k, a); n = all.n; }
+    const my = ++epgLoad, m = new Map(); let n = {}, ics = {};
+    if (all) { for (const [k, a] of all.p) m.set(k, a); n = all.n; ics = all.ic || {}; }
     else {
       const e = await DB.get('epg'); if (!e) return;
       if (e.v !== 2) { for (const k in e.p) m.set(k, e.p[k]); n = e.n || {}; }
-      else { n = e.n; for (let i = 0; i < e.parts; i++) { const part = await DB.get('epg:' + e.gen + ':' + i); if (my !== epgLoad) return; for (const [k, a] of part || []) m.set(k, a); await breathe(); } }
+      else { n = e.n; ics = e.ic || {}; for (let i = 0; i < e.parts; i++) { const part = await DB.get('epg:' + e.gen + ':' + i); if (my !== epgLoad) return; for (const [k, a] of part || []) m.set(k, a); await breathe(); } }
     }
-    if (my !== epgLoad) return; epg = m; epgNames = new Map(Object.entries(n)); keyCache.clear(); shiftCache.clear(); renderRows(); showInfo(); if (fs) osdUpdate();
+    if (my !== epgLoad) return; epg = m; epgNames = new Map(Object.entries(n)); epgIcons = ics; keyCache.clear(); shiftCache.clear(); renderRows(); showInfo(); if (fs) osdUpdate();
   }
   /* Filmy i seriale wczytujemy dopiero po wejściu w nie; do ustawień i liczników wystarczy spis grup. */
   const vodMeta = new Map(), vodMov = new Map(), vodSer = new Map(); // listId -> spis; pozycje
@@ -190,27 +191,27 @@
     let q; try { q = await job('epg', { src, free: S.epgFree, chans: want.map((c) => [c.name, c.tvgName || '', c.tvg || '', c.group || '']), o: jopt(), from: now - past, to: now + (android ? 3 : 5) * day, desc: S.epgDesc ? (android ? 300 : 600) : 0, home: HOME, max: android ? 200000 : 500000 }); } catch (e) { q = { got: 0, chans: 0, errs: [errorText(e)] }; }
     const errs = q.errs.map((x) => x.replace(/: (NETWORK|LIMIT|HTTP \d+|URL)$/, (m, k) => ': ' + errorCode(k))), got = q.got; if (q.all) errs.push(T('Za mało miejsca na przewodnik.'));
     if (q.saved || q.all) { try { await loadEpg(q.all); } catch (e) { errs.push(errorText(e)); } }
-    epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: q.chans || epgMeta.chans || 0, v: 3 };
+    epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: q.chans || epgMeta.chans || 0, v: 4 };
     store.set('epgMeta', epgMeta);
     epgBusy = false;
     toast(errs.length && !got ? T('Nie udało się pobrać przewodnika TV.') : (quiet ? '' : T('Przewodnik TV zaktualizowany.')), errs.length && !got ? 4000 : (quiet ? 1 : 2500));
     renderRows(); showInfo(); renderPanel(); askFreeEpg();
   }
   let epgStale = false; // włączono grupy, których przewodnika jeszcze nie pobrano
-  const HOME = C.homeCc([LANG, ...(navigator.languages || [])]), freshIn = C.freshIn;
+  const HOME = C.homeCc([LANG, ...(navigator.languages || [])]);
   const wanted = () => { const out = []; for (const l of enabledLists()) for (const c of listCh.get(l.id) || []) if ((shownCh(c) || favs.has(c.id)) && !isHead(c)) out.push(c); return out; }; // „##### SPORT #####” to nagłówek, nie kanał
   /* Kanał bez programu z listy Xtream: krótki program prosto od dostawcy, tylko dla kanałów widocznych na ekranie. */
   const short = new Map(), shortAt = new Map(); let shortT = 0, shortBusy = false;
   function askShort() { clearTimeout(shortT); if (!shortBusy) shortT = setTimeout(runShort, 900); }
   async function runShort() {
     if (shortBusy || epgBusy || document.hidden) return; const now = Date.now(), box = $('#rows'), a = Math.floor(box.scrollTop / ROW()), b = a + Math.ceil(box.clientHeight / ROW());
-    const todo = (fs ? (P.cur && !P.cur.vod ? [P.cur.ch] : []) : view === 'live' ? groupChans.slice(a, b) : []).filter((c) => { const l = listById(c.list); return l && l.type === 'xt' && c.sid && !isHead(c) && !(now - shortAt.get(c.id) < 3600000) && !freshIn(progs(c), now); }); if (!todo.length) return;
+    const todo = (fs ? (P.cur && !P.cur.vod ? [P.cur.ch] : []) : view === 'live' ? groupChans.slice(a, b) : []).filter((c) => { const l = listById(c.list); return l && l.type === 'xt' && c.sid && !isHead(c) && !(now - shortAt.get(c.id) < 3600000) && !C.epgScore(progs(c), now); }); if (!todo.length) return;
     shortBusy = true; let any = false;
     for (const c of todo) { shortAt.set(c.id, now); try { const p = C.xtShort(await getJson(C.xtApi(listById(c.list), 'get_short_epg', '&stream_id=' + encodeURIComponent(c.sid) + '&limit=12'))); if (p.length) { short.set(c.id, p); any = true; } } catch (e) { break; } } // serwer nie odpowiada: spróbujemy przy następnym ruchu
     shortBusy = false; if (short.size > 2000) short.clear(); if (any) { shiftCache.clear(); renderRows(); showInfo(); if (fs) osdUpdate(); } if (!fs) askShort();
   }
   function noEpg() { // ile widocznych kanałów bez programu mogłoby go dostać z darmowych przewodników
-    const now = Date.now(), m = new Set(); for (const c of wanted()) { if (freshIn(progs(c), now)) continue; const cc = C.epgCc(c, HOME), nm = C.epgName(c.name); if (nm && C.freeEpg(cc).length) m.add(cc + '|' + nm); } return m.size;
+    const now = Date.now(), m = new Set(); for (const c of wanted()) { if (C.epgScore(progs(c), now) >= 1) continue; const cc = C.epgCc(c, HOME), nm = C.epgName(c.name); if (nm && C.freeEpg(cc).length) m.add(cc + '|' + nm); } return m.size;
   }
   let askedFree = false, askLater = false;
   async function askFreeEpg() {
@@ -220,14 +221,14 @@
     if (await confirmDlg(T('Dla części kanałów ({n}) brakuje programu TV. Uzupełnić go z darmowych przewodników epg.ovh, iptv-epg.org i epgshare01.online? Program pobierze stamtąd gotowe pliki dla kraju i sam dopasuje kanały. Nie wysyła Twojej listy ani nazw kanałów.', { n: c }), T('Uzupełnij'))) { S.epgFree = true; save(); updateEpg(false); }
   }
   const freeTog = () => tog('epgFree', T('Uzupełniaj brakujący przewodnik'), T('Z darmowych epg.ovh, iptv-epg.org i epgshare01.online, dla krajów z widocznych grup'), () => { keyCache.clear(); renderRows(); if (S.epgFree) updateEpg(false); });
-  const withoutEpg = () => { const now = Date.now(); return wanted().filter((c) => shownCh(c) && !freshIn(progs(c), now)); };
-  const keyCache = new Map(), shiftCache = new Map();
+  const withoutEpg = () => { const now = Date.now(); return wanted().filter((c) => shownCh(c) && C.epgScore(progs(c), now) < 1); };
+  const keyCache = new Map(), shiftCache = new Map(); setInterval(() => keyCache.clear(), 1200000); // z upływem czasu pełniejszy może być inny przewodnik
   function epgKey(ch) {
     let k = keyCache.get(ch.id); if (k == null) { k = C.epgFind(ch, (x) => epg.get(x), (x) => epgNames.get(x), S.epgFree, HOME, Date.now()); keyCache.set(ch.id, k); }
     return k;
   }
   function progs(ch) {
-    const k = epgKey(ch), a = k ? epg.get(k) : null, x = short.get(ch.id); if (x && !freshIn(a, Date.now())) return x; if (!a || !ch.shift) return a || [];
+    const k = epgKey(ch), a = k ? epg.get(k) : null, x = short.get(ch.id); if (x && C.epgScore(a, Date.now()) < C.epgScore(x, Date.now())) return x; if (!a || !ch.shift) return a || [];
     let v = shiftCache.get(ch.id); if (!v || v.a !== a) { const s = ch.shift * 3600000; v = { a, p: a.map((q) => [q[0] + s, q[1] + s, q[2], q[3]]) }; shiftCache.set(ch.id, v); } return v.p;
   }
   function progAt(ch, t) { const a = progs(ch); let lo = 0, hi = a.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][1] <= t) lo = m + 1; else if (a[m][0] > t) hi = m - 1; else return { p: a[m], i: m, a }; } return { p: null, i: lo, a }; }
@@ -267,7 +268,7 @@
   let curGroup = store.get('group', '');
   let groupChans = [];
   function rebuild() {
-    vodVer++; groups = [];
+    vodVer++; twins = null; groups = [];
     const en = enabledLists();
     const all = [];
     for (const l of en) for (const c of listCh.get(l.id) || []) if (openCh(c)) all.push(c);
@@ -470,17 +471,25 @@
     $('#ticks').innerHTML = h;
   }
   /* Logo z listy. Na Androidzie pobiera je program (/proxy): zmniejsza do rozmiaru na ekranie i zapamiętuje, bo pełne plakaty zapełniały pamięć telewizora. Gdy logo nie działa, zostają litery. */
-  const badLogo = new Set(), viaProxy = (u, w) => '/proxy?img=1&w=' + (w || 120) + '&u=' + encodeURIComponent(u) + '&ua=' + encodeURIComponent(S.ua || ''), logoSrc = (u, w) => (android && /^https?:/i.test(u) ? viaProxy(u, w) : u);
+  const badLogo = { m: new Map(), has(u) { const x = this.m.get(u); return !!x && (x.n > 2 || Date.now() - x.at < 180000); }, add(u) { const x = this.m.get(u); if (this.m.size > 5000) this.m.clear(); this.m.set(u, { n: x ? x.n + 1 : 1, at: Date.now() }); } }, viaProxy = (u, w) => '/proxy?img=1&w=' + (w || 120) + '&u=' + encodeURIComponent(u) + '&ua=' + encodeURIComponent(S.ua || ''), logoSrc = (u, w) => (android && /^https?:/i.test(u) ? viaProxy(u, w) : u);
   document.addEventListener('error', (e) => {
     const im = e.target; if (!im || im.tagName !== 'IMG' || !im.dataset.logo) return; const u = im.dataset.logo;
-    if (android && !im.src.includes('/proxy?')) { im.src = viaProxy(u); return; }
-    if (badLogo.size > 5000) badLogo.clear(); badLogo.add(u); if (im.dataset.ini == null) { im.remove(); return; }
+    if (android && /^https:/i.test(u) && im.src.includes('/proxy?')) { im.src = u; return; } // serwer odmówił programowi: wczytuje samo okno, jak zwykła przeglądarka
+    badLogo.add(u); const c = im.dataset.c && chans.get(im.dataset.c), other = c && logoOf(c); if (other) { im.dataset.logo = other; im.src = logoSrc(other); return; }
+    if (im.dataset.ini == null) { im.remove(); return; }
     const b = document.createElement('b'); b.className = im.className + ' nl'; b.textContent = im.dataset.ini; im.replaceWith(b);
   }, true);
+  /* Logo kanału: z listy, a gdy go nie ma albo nie działa – z tego samego kanału w innej grupie („TVP 1 HD”, „TVP 1 FHD”) lub z przewodnika. */
+  let twins = null;
+  function logoOf(c) {
+    if (c.logo && !badLogo.has(c.logo)) return c.logo; if (!c.list || !chans.has(c.id)) return '';
+    if (!twins) { twins = new Map(); for (const x of wanted()) if (x.logo) { const k = C.epgCc(x, HOME) + '|' + C.epgName(x.name), a = twins.get(k) || []; if (a.length < 6 && !a.includes(x.logo)) a.push(x.logo); twins.set(k, a); } }
+    const k = C.epgCc(c, HOME) + '|' + C.epgName(c.name); if (isHead(c)) return ''; return (twins.get(k) || []).concat(epgIcons[epgKey(c)] || [], epgIcons['@' + k] || []).find((u) => C.httpUrl(u) && !badLogo.has(u)) || '';
+  }
   function logoTag(c, cls) {
     const ini = (c.name || '?').replace(/^\s*[^|]{0,14}\|\s*/, '').replace(/^\W*([A-Z]{2,3}\W+)?/i, '').slice(0, 2);
-    if (!S.showLogo || !c.logo || badLogo.has(c.logo)) return `<b class="${cls} nl">${esc(ini)}</b>`;
-    return `<img class="${cls}" loading="lazy" referrerpolicy="no-referrer" src="${esc(logoSrc(c.logo))}" data-logo="${esc(c.logo)}" data-ini="${esc(ini)}" alt="">`;
+    const logo = S.showLogo ? logoOf(c) : ''; if (!logo) return `<b class="${cls} nl">${esc(ini)}</b>`;
+    return `<img class="${cls}" loading="lazy" referrerpolicy="no-referrer" src="${esc(logoSrc(logo))}" data-logo="${esc(logo)}" data-c="${esc(c.id)}" data-ini="${esc(ini)}" alt="">`;
   }
   /* Rysujemy tylko wiersze, w których coś się zmieniło – na telewizorze przebudowa całej siatki przy każdym naciśnięciu pilota trwa zbyt długo. */
   const rowEls = new Map(); let nowEl = null;
@@ -498,7 +507,7 @@
       const c = groupChans[i];
       const sel = i === selRow && (zone === 'rows' || zone === 'cells');
       const playing = P.cur && P.cur.ch.id === c.id;
-      const cls = `row${sel && zone === 'rows' ? ' sel' : ''}${playing ? ' playing' : ''}`, pos = `top:${i * rh}px;height:${rh}px`;
+      const cls = `row${sel ? zone === 'rows' ? ' sel' : ' act' : ''}${playing ? ' playing' : ''}`, pos = `top:${i * rh}px;height:${rh}px`;
       let h = `<div class="ch" style="width:${X0}px">${S.showNum ? `<span class="num">${chNum(c, i)}</span>` : ''}${logoTag(c, 'cl')}<span class="cn">${esc(c.name)}</span>${favs.has(c.id) ? `<span class="fv">${IC.star}</span>` : ''}${c.cu ? `<span class="arch" title="${T('Archiwum')}">${IC.hist}</span>` : ''}</div>`;
       const ps = progs(c);
       if (!ps.length) h += `<div class="pg none" style="left:${X0}px;width:${SPAN * w - 2}px">${T('Brak informacji')}</div>`;
@@ -593,7 +602,7 @@
       h += `<h2>${esc(p[2])}</h2><div class="itime">${fmtD.format(new Date(p[0]))}, ${hm(p[0])} – ${hm(p[1])} ${p[0] <= now && p[1] > now ? `<span class="bar"><i style="width:${pr * 100}%"></i></span>` : ''}</div>${p[3] ? `<p class="idesc">${esc(p[3])}</p>` : ''}`;
       const nx = progAt(c, p[1]).p;
       if (nx && zone !== 'cells') h += `<div class="inext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>`;
-    } else h += `<h2 class="muted">${T('Brak informacji o programie')}</h2>`;
+    } else h += `<h2 class="muted">${T('Brak informacji o programie')}</h2>` + (S.epgFree || isHead(c) ? '' : `<p class="idesc">${T('Ustawienia')} → ${T('Przewodnik TV')} → ${T('Uzupełniaj brakujący przewodnik')}</p>`);
     setHtml(box, h);
   }
 
@@ -1951,7 +1960,7 @@
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000 || (l.type === 'xt' && !l.vod && l.vodv !== 2)));
     if (store.get('needUpdate', false) || ((S.listsOnStart || lists.some((l) => l.on !== false && l.type === 'xt' && !l.vod && l.vodv !== 2)) && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
     /* przewodnik sięga kilka dni naprzód, więc nie pobieramy go przy każdym włączeniu */
-    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== 3 || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true); else guide.then(askFreeEpg);
+    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== 4 || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true); else guide.then(askFreeEpg);
     setInterval(() => { if (Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true); }, 3600000);
   })();
 })();

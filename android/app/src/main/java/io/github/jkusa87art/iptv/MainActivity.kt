@@ -121,6 +121,7 @@ class MainActivity : Activity() {
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         val s = web.settings
+        browserUa = s.userAgentString ?: browserUa
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.databaseEnabled = true
@@ -178,7 +179,8 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
     /* ---------- pobieranie list i przewodnika w imieniu strony (bez CORS i z http) ---------- */
-    private val pictures by lazy { Pictures(java.io.File(cacheDir, "obrazki"), http) }
+    private val pictures by lazy { Pictures(java.io.File(cacheDir, "obrazki"), http, browserUa) }
+    private var browserUa = "Mozilla/5.0"
     /** Odpowiedź oddajemy oknu od razu, a z serwerem łączymy się przy pierwszym czytaniu. Okno pyta o adresy po kolei, więc czekanie tutaj na wolny serwer zatrzymywało wszystko inne. */
     private class Later(private val open: () -> java.io.InputStream) : java.io.InputStream() {
         private var s: java.io.InputStream? = null
@@ -312,12 +314,14 @@ class MainActivity : Activity() {
             MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
         })
         val (minB, maxB) = when (opts.optString("buffer")) { "s" -> 6000 to 20000; "l" -> 30000 to 120000; else -> 15000 to 50000 }
-        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, 1500, 3000).setTargetBufferBytes(bufferBytes()).setPrioritizeTimeOverSizeThresholds(false).build()
+        // ile zebrać przed pierwszym obrazem i po zacięciu: mniej znaczy szybszą zmianę kanału
+        val (first, again) = when (opts.optString("buffer")) { "s" -> 400 to 1200; "l" -> 1500 to 4000; else -> 700 to 2000 }
+        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, first, again).setTargetBufferBytes(bufferBytes()).setPrioritizeTimeOverSizeThresholds(false).build()
         val ts = DefaultTrackSelector(this)
         ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(tunnel))
         val ds = OkHttpDataSource.Factory(http).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
         val p = ExoPlayer.Builder(this, rf).setTrackSelector(ts).setLoadControl(lc)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(ds)).build()
+            .setMediaSourceFactory(DefaultMediaSourceFactory(ds, androidx.media3.extractor.DefaultExtractorsFactory().setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES))).build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {

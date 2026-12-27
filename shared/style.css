@@ -414,3 +414,9 @@ html.tv .lbox .fl{margin:0}
 html.tv .lbox .fl input:not([type=checkbox]),html.tv .lbox .fl select{padding:.4rem .7rem;min-height:0}
 html.tv .lbox p{font-size:.78rem}
 .seg button{text-align:center;justify-content:center}
+/* telewizor: zmiana w jednym wierszu odświeża tylko ten wiersz, a cienie i przejścia nie obciążają słabego układu graficznego */
+#rows,#info,#glist,#vgrid{contain:layout paint}
+html.tv .row{contain:layout style paint}html.tv .row.act{z-index:2}
+html.tv #rail{background:var(--bg2)}
+html.tv .pg[data-k].sel>span,html.tv #panel,html.tv .dbox,html.tv #toast{box-shadow:none}
+html.tv *{transition:none!important}

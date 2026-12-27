@@ -111,9 +111,9 @@
   }
 
   /* ---------- przewodnik ----------
-     'epg' = { v: 2, gen, parts, n }; części 'epg:<gen>:<i>' = [[klucz, program], …]. Klucze darmowych: „F:PL:id”; nazwy: „PL|tvp2” (darmowe), „~PL|tvp2” (dostawca). */
+     'epg' = { v: 2, gen, parts, n, ic: icons }; części 'epg:<gen>:<i>' = [[klucz, program], …]. Klucze darmowych: „F:PL:id”; nazwy: „PL|tvp2” (darmowe), „~PL|tvp2” (dostawca). */
   async function epg({ src, free, chans, o, from, to, desc, home, max }) {
-    const p = Object.create(null), n = Object.create(null), errs = []; let got = 0, now = Date.now();
+    const p = Object.create(null), n = Object.create(null), icons = Object.create(null), errs = []; let got = 0; const now = Date.now(), best = (ids, get) => { let k = '', top = 0; for (const x of ids) { const v = C.epgScore(get(x), now) || (C.freshIn(get(x), now) ? 0.01 : 0); if (v > top) { top = v; k = x; } } return k; };
     const list = chans.map((x) => ({ name: x[0], tvgName: x[1], tvg: x[2], group: x[3] })), want0 = new Set(), names = new Set(), by = new Map();
     for (const c of list) {
       if (c.tvg) want0.add(c.tvg); names.add(C.normName(c.tvgName || c.name)); names.add(C.normName(c.name));
@@ -121,10 +121,10 @@
     }
     names.delete('');
     /* Teksty wycięte z pliku trzymałyby w pamięci cały plik, dlatego co jakiś czas przepisujemy je na własne kopie. */
-    const reader = async (u, want, onChannel) => {
+    const reader = async (u, want, onChannel, room) => {
       const sp = Object.create(null); let hold = [], count = 0, err = '';
       const flat = () => { for (const [id, pr] of JSON.parse(JSON.stringify(hold))) (sp[id] || (sp[id] = [])).push(pr); hold = []; };
-      const px = C.XmlTv(onChannel, (id, pr) => { if (got + count >= max) return; count++; hold.push([id, pr]); if (hold.length >= 1000) flat(); }, { from, to, want, desc: !!desc });
+      const px = C.XmlTv(onChannel, (id, pr) => { if (count >= room || C.epgDummy(pr[2]) || pr[1] - pr[0] > 57600000) return; count++; hold.push([id, pr]); if (hold.length >= 1000) flat(); }, { from, to, want, desc: !!desc });
       try { const r = await net(u, o, 1200000); await C.textStream(r.body, (t) => px.push(t), C.MAX_EPG); px.end(); } catch (e) { err = C.safeSource(u) + ': ' + (C.networkError(e)); }
       flat(); if (desc && desc < 600) for (const k in sp) for (const x of sp[k]) if (x[3].length > desc) x[3] = x[3].slice(0, desc) + '…';
       return { sp, count, err }; // urwany plik: zostaje to, co przyszło
@@ -133,18 +133,22 @@
       const want = new Set(want0), sn = Object.create(null), ms = [...by].map(([cc, left]) => [cc, C.epgMatcher(left, cc || '-')]);
       const q = await reader(u, want, (ch) => {
         let hit = want.has(ch.id); for (const nm of ch.names) { const k = C.normName(nm); if (names.has(k)) { if (!n[k] && !sn[k]) sn[k] = ch.id; hit = true; } }
-        for (const m of ms) if (m[1].add(ch)) hit = true; if (hit) want.add(ch.id);
-      });
+        for (const m of ms) if (m[1].add(ch)) hit = true; if (hit) { want.add(ch.id); if (ch.icon && !icons[ch.id]) icons[ch.id] = ch.icon; }
+      }, max - got);
       if (q.err) errs.push(q.err); got += q.count; for (const id in q.sp) p[id] = C.mergeProgs(p[id], q.sp[id]); Object.assign(n, sn);
-      for (const [cc, m] of ms) for (const [k, ids] of m.pairs()) { const key = '~' + cc + '|' + k; if (n[key]) continue; const id = ids.find((x) => C.freshIn(p[x], now)); if (id) n[key] = id; }
+      for (const [cc, m] of ms) for (const [k, ids] of m.pairs()) { const key = '~' + cc + '|' + k; if (n[key]) continue; const id = best(ids, (x) => p[x]); if (id) n[key] = id; }
     }
-    const missing = (fr) => { const m = new Map(); for (const c of list) { const k = C.epgFind(c, (x) => p[x], (x) => n[x], fr, home, now); if (k && C.freshIn(p[k], now)) continue; const cc = C.epgCc(c, home), nm = C.epgName(c.name); if (!nm || !C.freeEpg(cc).length) continue; if (!m.has(cc)) m.set(cc, new Map()); if (!m.get(cc).has(nm)) m.get(cc).set(nm, c.name); } return new Map([...m].sort((a, b) => b[1].size - a[1].size)); };
+    const missing = (fr) => { const m = new Map(); for (const c of list) { const k = C.epgFind(c, (x) => p[x], (x) => n[x], fr, home, now); if (k && C.epgGood(p[k], now)) continue; const cc = C.epgCc(c, home), nm = C.epgName(c.name); if (!nm || !C.freeEpg(cc).length) continue; if (!m.has(cc)) m.set(cc, new Map()); if (!m.get(cc).has(nm)) m.get(cc).set(nm, c.name); } return new Map([...m].sort((a, b) => b[1].size - a[1].size)); };
     if (free) for (const [cc, left] of [...missing(false)].slice(0, 6)) {
-      let err = '', any = false;
-      for (const u of C.freeEpg(cc)) {
-        if (!left.size) break; const want = new Set(), m = C.epgMatcher(left), q = await reader(u, want, (ch) => { if (m.add(ch)) want.add(ch.id); });
+      let err = '', any = false, i = 0;
+      for (const u of C.freeEpg(cc)) { // osobny limit: duży przewodnik dostawcy nie może zabrać miejsca na uzupełnienie
+        if (!left.size) break; const tag = 'F:' + cc + ':' + i++ + ':', want = new Set(), m = C.epgMatcher(left), ic = Object.create(null), q = await reader(u, want, (ch) => { if (m.add(ch)) { want.add(ch.id); if (ch.icon) ic[ch.id] = ch.icon; } }, 120000);
         if (q.err) err = q.err; else any = true;
-        for (const [k, ids] of m.pairs()) { const id = ids.find((x) => C.freshIn(q.sp[x], now)); if (!id) continue; const key = 'F:' + cc + ':' + id; if (!p[key]) { p[key] = C.mergeProgs(null, q.sp[id]); got += p[key].length; } n[cc + '|' + k] = key; left.delete(k); }
+        for (const [k, ids] of m.pairs()) {
+          const id = best(ids, (x) => q.sp[x]), nk = cc + '|' + k; if (!id) { const w = ids.find((x) => ic[x]); if (w && !icons['@' + nk]) icons['@' + nk] = ic[w]; continue; }
+          if (n[nk] && C.epgScore(p[n[nk]], now) >= C.epgScore(q.sp[id], now)) continue;
+          const key = tag + id; if (!p[key]) { p[key] = C.mergeProgs(null, q.sp[id]); got += p[key].length; } n[nk] = key; if (ic[id]) icons[key] = icons['@' + nk] = ic[id]; if (C.epgGood(p[key], now)) left.delete(k);
+        }
       }
       if (!any && err) errs.push(err);
     }
@@ -158,8 +162,8 @@
     const gen = newGen(); let part = [], c = 0, parts = 0, all = null;
     try {
       for (const k in p) { part.push([k, p[k]]); c += p[k].length; if (c >= 2500) { await DB.put('epg:' + gen + ':' + parts++, part); part = []; c = 0; } }
-      if (part.length) await DB.put('epg:' + gen + ':' + parts++, part); await DB.put('epg', { v: 2, gen, parts, n }); await sweep('epg:', gen); out.saved = true;
-    } catch (e) { all = { p: Object.entries(p), n }; try { await sweep('epg:', old && old.v === 2 ? old.gen : ''); } catch (x) { /* baza niedostępna */ } }
+      if (part.length) await DB.put('epg:' + gen + ':' + parts++, part); await DB.put('epg', { v: 2, gen, parts, n, ic: icons }); await sweep('epg:', gen); out.saved = true;
+    } catch (e) { all = { p: Object.entries(p), n, ic: icons }; try { await sweep('epg:', old && old.v === 2 ? old.gen : ''); } catch (x) { /* baza niedostępna */ } }
     out.all = all; return out;
   }
 
