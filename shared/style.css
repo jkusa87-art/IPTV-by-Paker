@@ -433,6 +433,6 @@ html.tv.klon #dlg.srch .sres:not(:empty){margin-left:59%;grid-template-columns:1
 .sres h3,.sres h4{grid-column:1/-1;margin:10px 4px 2px}.sres .shl{color:var(--txt);border-bottom:1px solid var(--line);padding-bottom:4px}.sres .sh{color:var(--acc);font-size:.95rem}.sres .sh small{color:var(--mut);font-weight:400}
 /* telewizor: jedno zaznaczenie na ekranie; to, co otwarte, mówi tytuł, a nie jaśniejsze pole. Menu zwęża się do ikon. */
 html.tv #rail .ri.cur:not(.sel){background:none;box-shadow:none;font-weight:inherit}html.tv .gi.cur:not(.sel){background:none;color:inherit}
-html.tv.slim #rail{width:3.6rem;padding-left:6px;padding-right:6px}html.tv.slim #rail .ri{justify-content:center;padding-left:0;padding-right:0}html.tv.slim #rail .ri span{display:none}
+@media (orientation:landscape){html.tv.slim #rail{width:3.6rem;padding-left:6px;padding-right:6px}html.tv.slim #rail .ri{justify-content:center;padding-left:0;padding-right:0}html.tv.slim #rail .ri span{display:none}}
 html.tv #vclist{width:17rem}html.tv.vwide #vclist{display:none}
 html.tv #vtitle{display:flex;flex-direction:column;line-height:1.2}#vtitle small{font-size:.8rem;font-weight:500;color:var(--mut)}

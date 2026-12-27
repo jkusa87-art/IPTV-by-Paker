@@ -58,7 +58,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         assert(metrics.body<=metrics.ad+1 && metrics.app<=metrics.ad+1 && metrics.adBottom<=h+1,JSON.stringify(metrics));
         assert(metrics.content>100&&metrics.rail>0);
         assert(metrics.bar.left>=0 && metrics.bar.right<=w+1 && metrics.bar.top>=0 && metrics.bar.bottom<=metrics.bar.headerBottom+1,JSON.stringify(metrics.bar));
-        assert(metrics.labels.every(x=>x.visible&&x.label&&x.aria));
+        {const slim=await p.evaluate(()=>document.documentElement.classList.contains('slim')&&innerWidth>innerHeight);assert.equal(slim&&host!=='android-tv',false);assert(metrics.labels.every(x=>x.aria&&(slim?!x.visible:x.visible&&x.label)));} // telewizor: poza menu same ikony, opis zostaje dla czytnika ekranu
         assert(await p.locator('#paker-bar button').evaluateAll(all=>{const buttons=all.filter(b=>b.offsetWidth);return buttons.some(b=>b.id==='paker-settings')&&buttons.every(b=>['paker-settings','paker-fav'].includes(b.id))&&buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});}), 'SDK controls must be reachable inside the header');
         if(empty){const b=p.locator('#emptyAdd');await b.scrollIntoViewIfNeeded();assert(await b.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));}
         else {

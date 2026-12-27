@@ -99,7 +99,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         rg.setEmpty(); re.setEmpty(); ri2.setEmpty()
         when (seen) {
             Zone.RECENT, Zone.MORE, Zone.GROUPS -> rg.set(a.left, a.top, a.left + min(w * .45f, w * .31f * look.fs).toInt(), a.bottom)
-            Zone.ROWS -> { re.set(a.left, a.top, a.left + min(w * .46f, w * .35f * look.fs).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
+            Zone.ROWS -> { re.set(a.left, a.top, a.left + min(w * .5f, max(w * .35f, 290 * d) * look.fs).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
             Zone.CELLS -> { val h = min((128 * look.fs * d).toInt(), (a.height() * .4f).toInt()); ri2.set(a.left, a.top, a.right, a.top + h); re.set(a.left, a.top + h, a.right, a.bottom) }
         }
     }
