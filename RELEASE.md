@@ -1,4 +1,8 @@
-## IPTV by Paker 2.7.1
+## IPTV by Paker 2.7.2
+
+- pasy nad i pod obrazem są zawsze czarne
+
+Z wersji 2.7.1
 
 - po cofnięciu do grup i ponownym wejściu zaznaczony jest kanał, który właśnie oglądasz, a nie początek listy
 - węższe panele kanałów i grup, bliżej lewej strony: widać więcej obrazu
@@ -24,4 +28,4 @@ Poprawki
 
 Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-English: adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
+English: the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.

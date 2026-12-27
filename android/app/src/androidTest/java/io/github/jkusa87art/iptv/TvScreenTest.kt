@@ -37,7 +37,7 @@ class TvScreenTest {
     private fun probe(sc: ActivityScenario<MainActivity>): List<String> { var r = ""; sc.onActivity { r = field<TvScreen>(it, "tv")?.probe() ?: "" }; return r.split("|").let { if (it.size > 8) it else it } }
     private fun raw(sc: ActivityScenario<MainActivity>): String = probe(sc).joinToString("|")
     private fun wait(sc: ActivityScenario<MainActivity>, what: String, sec: Long = 40, ok: () -> Boolean) { val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(sec); while (System.nanoTime() < end) { if (ok()) return; Thread.sleep(150) }; shot("blad"); fail("nie doczekano: $what; ekran=${raw(sc)}; strona=" + eval(sc, "JSON.stringify([document.documentElement.className,document.querySelector('#toast')?.textContent,localStorage.getItem('paker-iptv-lists')])")) }
-    private fun video(sc: ActivityScenario<MainActivity>, what: String) { Thread.sleep(700); sc.onActivity { a -> val v = field<View>(a, "pv")!!; val r = field<View>(a, "root")!!; assertEquals("obraz nie zajmuje całego ekranu: $what", "0,0,${r.width},${r.height},0", "${v.left},${v.top},${v.width},${v.height},${v.paddingBottom}") } }
+    private fun video(sc: ActivityScenario<MainActivity>, what: String) { Thread.sleep(700); sc.onActivity { a -> val v = field<View>(a, "pv")!!; val r = field<View>(a, "root")!!; assertEquals("obraz nie zajmuje całego ekranu: $what", "0,0,${r.width},${r.height},0", "${v.left},${v.top},${v.width},${v.height},${v.paddingBottom}"); assertEquals("pasy przy obrazie nie są czarne", android.graphics.Color.BLACK, (v.background as android.graphics.drawable.ColorDrawable).color) } }
     private fun press(c: Int, n: Int = 1) { repeat(n) { ins.sendKeyDownUpSync(c) }; ins.waitForIdleSync() }
 
     @Test fun listaPilotFilmyIStart() {

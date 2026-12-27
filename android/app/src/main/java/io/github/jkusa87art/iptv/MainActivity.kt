@@ -98,6 +98,7 @@ class MainActivity : Activity() {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.BLACK) // pasy nad i pod filmem albo po bokach zawsze czarne, niezależnie od koloru programu
             setKeepContentOnPlayerReset(false)
             isFocusable = false
             visibility = View.INVISIBLE
