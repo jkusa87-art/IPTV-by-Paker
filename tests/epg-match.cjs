@@ -39,5 +39,8 @@ async function gaps(br, at) {
   await again('urwany'); await see('Rekiny', 'Seria US', 'Fakty', 'Gotowanie');
   await p.reload(); await see('Rekiny', 'Fakty', 'Gotowanie');
   await gaps(br, at);
+  // program z innego kraju ustępuje własnemu, a zostaje, gdy własnego nie ma
+  const far = await p.evaluate(() => { const t = Date.now(), a = (n) => [[t - 1e6, t + 3e7, n, '']], E = { 'HBO3.bg': a('Спешни случаи'), 'HBO3.pl': a('The Pitt'), 'x9': a('Спешни случаи'), 'HBO2.hr': a('Eleonora Velika') }, C = window.PakerIPTV, n = (x) => ({ '~PL|hbo3': 'HBO3.pl' })[x], g = (k) => E[k], f = (name, tvg) => C.epgFind({ name, tvg, group: 'PL| FILMOWE' }, g, n, true, 'PL', t); return [f('PL| HBO 3 HD', 'HBO3.bg'), f('PL| HBO 3 HD', 'x9'), f('PL| HBO 2 HD', 'HBO2.hr'), f('PL| HBO 3 FHD', 'HBO3.pl'), C.epgFind({ name: 'BG| HBO 3', tvg: 'HBO3.bg', group: 'BG| FILM' }, g, n, true, 'PL', t)]; });
+  assert.deepEqual(far, ['HBO3.pl', 'HBO3.pl', 'HBO2.hr', 'HBO3.pl', 'HBO3.bg']);
   assert.deepEqual(errors, []); await br.close(); srv.close(); console.log('PASS dopasowanie przewodnika');
 })().catch((e) => { console.error(e); process.exit(1); });

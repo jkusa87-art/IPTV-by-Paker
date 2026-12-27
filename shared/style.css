@@ -422,3 +422,4 @@ html.tv .pg[data-k].sel>span,html.tv #panel,html.tv .dbox,html.tv #toast{box-sha
 html.tv *{transition:none!important}
 /* szybki ekran telewizora: te części rysuje program pod przezroczystą stroną */
 html.nat #gcol,html.nat #top,html.nat #epg{visibility:hidden;background:none;border-color:transparent}
+html.nat.natlive #rail{background:var(--bg2o,var(--bg2))}html.nat.natin #rail{visibility:hidden}

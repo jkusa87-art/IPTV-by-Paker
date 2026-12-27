@@ -37,6 +37,7 @@ class TvScreenTest {
     private fun probe(sc: ActivityScenario<MainActivity>): List<String> { var r = ""; sc.onActivity { r = field<TvScreen>(it, "tv")?.probe() ?: "" }; return r.split("|").let { if (it.size > 8) it else it } }
     private fun raw(sc: ActivityScenario<MainActivity>): String = probe(sc).joinToString("|")
     private fun wait(sc: ActivityScenario<MainActivity>, what: String, sec: Long = 40, ok: () -> Boolean) { val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(sec); while (System.nanoTime() < end) { if (ok()) return; Thread.sleep(150) }; shot("blad"); fail("nie doczekano: $what; ekran=${raw(sc)}; strona=" + eval(sc, "JSON.stringify([document.documentElement.className,document.querySelector('#toast')?.textContent,localStorage.getItem('paker-iptv-lists')])")) }
+    private fun video(sc: ActivityScenario<MainActivity>, what: String) { Thread.sleep(700); sc.onActivity { a -> val v = field<View>(a, "pv")!!; val r = field<View>(a, "root")!!; assertEquals("obraz nie zajmuje całego ekranu: $what", "0,0,${r.width},${r.height},0", "${v.left},${v.top},${v.width},${v.height},${v.paddingBottom}") } }
     private fun press(c: Int, n: Int = 1) { repeat(n) { ins.sendKeyDownUpSync(c) }; ins.waitForIdleSync() }
 
     @Test fun listaPilotFilmyIStart() {
@@ -53,13 +54,16 @@ class TvScreenTest {
             press(KeyEvent.KEYCODE_DPAD_RIGHT, 2); assertTrue(raw(sc), raw(sc).startsWith("CELLS")); shot("2-program"); press(KeyEvent.KEYCODE_BACK); assertTrue(raw(sc), raw(sc).startsWith("ROWS"))
             // OK włącza kanał, drugie OK daje pełny ekran, Wstecz wraca na listę
             press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "obraz") { var p = 0L; sc.onActivity { a -> p = field<ExoPlayer>(a, "player")?.currentPosition ?: 0 }; p > 1500 }; shot("3-podglad")
-            press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "pełny ekran") { eval(sc, "document.documentElement.classList.contains('fsmode')") == "true" && raw(sc).endsWith("false") }; shot("4-pelny")
+            press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "pełny ekran") { eval(sc, "document.documentElement.classList.contains('fsmode')") == "true" && raw(sc).endsWith("false") }; shot("4-pelny"); video(sc, "pełny ekran")
+            // OK na pełnym ekranie: przezroczysta lista na obrazie, który nie zmienia rozmiaru
+            press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "lista na obrazie") { raw(sc).startsWith("ROWS") && raw(sc).endsWith("true|true|true") }; video(sc, "lista na obrazie"); press(KeyEvent.KEYCODE_DPAD_DOWN); shot("4b-lista"); press(KeyEvent.KEYCODE_DPAD_UP)
+            press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "znów pełny ekran") { eval(sc, "document.documentElement.classList.contains('fsmode')") == "true" }; video(sc, "znów pełny ekran")
             press(KeyEvent.KEYCODE_BACK); Thread.sleep(400); if (eval(sc, "document.documentElement.classList.contains('fsmode')") == "true") press(KeyEvent.KEYCODE_BACK)
             wait(sc, "powrót na listę") { raw(sc).endsWith("true|true|true") && raw(sc).startsWith("ROWS") }
             // grupy, menu strony po lewej, ustawienia nad listą
             press(KeyEvent.KEYCODE_DPAD_LEFT); assertTrue(raw(sc), raw(sc).startsWith("GROUPS")); val g = probe(sc); press(KeyEvent.KEYCODE_DPAD_DOWN); assertNotEquals(g, probe(sc)); Thread.sleep(500); shot("5-grupy")
             wait(sc, "strona zna grupę") { eval(sc, "JSON.parse(localStorage.getItem('paker-iptv-group'))").contains("PL|") }
-            press(KeyEvent.KEYCODE_DPAD_LEFT); wait(sc, "menu") { eval(sc, "!!document.querySelector('#rail .ri.sel')") == "true" && raw(sc).endsWith("true|false|true") }
+            press(KeyEvent.KEYCODE_DPAD_LEFT); wait(sc, "menu") { eval(sc, "!!document.querySelector('#rail .ri.sel')") == "true" && raw(sc).endsWith("true|false|false") }; shot("9-menu")
             eval(sc, "document.querySelector('[data-nav=settings]').click();true"); wait(sc, "ustawienia") { eval(sc, "!document.querySelector('#panel').hidden") == "true" }; shot("6-ustawienia"); press(KeyEvent.KEYCODE_BACK)
             wait(sc, "ustawienia zamknięte") { eval(sc, "document.querySelector('#panel').hidden") == "true" }
             press(KeyEvent.KEYCODE_DPAD_RIGHT); wait(sc, "z menu do grup") { raw(sc).startsWith("GROUPS") && raw(sc).endsWith("true|true|true") }; Thread.sleep(2500)

@@ -384,14 +384,21 @@
   const epgGood = (a, now) => epgScore(a, now) >= 1.75;
   /* zaślepki, które dostawcy wstawiają zamiast programu */
   const epgDummy = (t) => !t || /^(?:brak (?:informacji|danych|programu|opisu|epg)|no (?:information|info|data|epg|programm?e?|program)\b|not available|n\/a$|tba$|to be announced|unknown$|[-–.\s]+$|keine (?:informationen|programminformation|daten))/i.test(t);
+  /* Dostawca potrafi przypisać kanałowi „PL| HBO 3 HD” program z innego kraju („HBO3.bg”): taki bierzemy dopiero, gdy nie ma własnego. */
+  const LATIN = /^(PL|DE|AT|CH|FR|BE|ES|PT|IT|NL|CZ|SK|HU|RO|HR|SI|GB|IE|US|CA|DK|SE|NO|FI|EE|LV|LT|TR|AL|@en)$/;
+  function epgFar(k, a, cc) {
+    if (!cc) return false; const m = /\.([a-z]{2})\d?$/i.exec(k); let x = m && !/^F:/.test(k) ? groupCountry('[' + m[1].toUpperCase() + '] x') : '';
+    if (x && x[0] !== '@' && cc[0] !== '@' && x !== cc) return true; if (!LATIN.test(cc) || !a.length) return false;
+    let n = 0, f = 0; for (const p of a) { if (/\p{L}/u.test(p[2])) { n++; if (/[\u0370-\u03ff\u0400-\u04ff\u0590-\u06ff]/.test(p[2])) f++; } if (n > 23) break; } return f * 2 > n;
+  }
   function epgFind(c, get, n, free, home, now) { // pierwszy kompletny program, a gdy żaden taki nie jest – najpełniejszy
-    let any = '', top = -1; const seen = (k) => { if (!k) return false; const a = get(k); if (!a) return false; const v = epgScore(a, now); if (v > top) { top = v; any = k; } return v >= 1.75; };
+    let any = '', top = -1, far = '', ftop = -1; const own = epgCc(c, home), seen = (k) => { if (!k) return false; const a = get(k); if (!a) return false; const v = epgScore(a, now); if (epgFar(k, a, own)) { if (v > ftop) { ftop = v; far = k; } return false; } if (v > top) { top = v; any = k; } return v >= 1.75; };
     if (seen(c.tvg)) return c.tvg;
     let k = n(normName(c.tvgName || c.name)); if (seen(k)) return k;
     if (c.tvgName && c.tvgName !== c.name) { k = n(normName(c.name)); if (seen(k)) return k; }
     const cc = epgCc(c, home), nm = epgName(c.name); k = n('~' + cc + '|' + nm); if (seen(k)) return k;
     if (free) { k = n(cc + '|' + nm); if (seen(k)) return k; }
-    return any;
+    return top > 0 || !far ? any : far;
   }
   /* get_short_epg: krótki program jednego kanału prosto od dostawcy (tytuły w base64) */
   function xtShort(d) {
@@ -434,5 +441,5 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

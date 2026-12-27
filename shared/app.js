@@ -44,7 +44,7 @@
   }, store.get('settings', {}));
   const save = () => { store.set('settings', S); if (NAT) natList(); };
   /* Telewizor: grupy, kanały i przewodnik rysuje program (TvScreen.kt), a nie strona – to dużo szybsze na słabym sprzęcie. */
-  let natLT = 0, natET = 0, natER = 0, natST = 0, natSel = false, natLast = '', natPl = '';
+  let natLT = 0, natET = 0, natER = 0, natST = 0, natSel = false, natLast = '', natPl = '', natMsg = '';
   const NAT = isTv && S.fastTv !== false && !!A.natData; if (NAT) document.documentElement.classList.add('nat');
   let lists = store.get('lists', []);
   const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
@@ -797,6 +797,7 @@
       const el = $('#pvHost');
       let r = null;
       if (fs) r = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+      else if (showPv && this.cur && NAT) r = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // panele leżą na obrazie, więc nie zmienia on rozmiaru
       else if (showPv && this.cur) { const b = el.getBoundingClientRect(); r = { x: b.left, y: b.top, w: b.width, h: b.height }; }
       if (android) {
         const d = window.devicePixelRatio || 1;
@@ -812,7 +813,7 @@
     },
   };
   function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
-  function msg(t) { $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
+  function msg(t) { if (NAT) { natMsg = t || ''; natState(); } $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
   $('#vid').addEventListener('error', () => P.fail(''));
@@ -1415,12 +1416,13 @@
   const NZONES = ['groups', 'recent', 'recentMore', 'rows', 'cells'];
   const natLook = () => {
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
-    return { bg: v('--bg'), bg2: v('--bg2'), panel2: v('--panel2'), line: v('--line'), txt: v('--txt'), mut: v('--mut'), acc: v('--acc'), cell: v('--cell'), past: v('--past'), fs: { s: .9, m: 1, l: 1.15, xl: 1.3 }[S.font] || 1,
+    return { bg: v('--bg'), bg2: v('--bg2'), panel2: v('--panel2'), line: v('--line'), txt: v('--txt'), mut: v('--mut'), acc: v('--acc'), ov: 1 - Math.min(80, Math.max(0, S.alpha)) / 100, cell: v('--cell'), past: v('--past'), fs: { s: .9, m: 1, l: 1.15, xl: 1.3 }[S.font] || 1,
       num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), recent: T('Ostatnio oglądane'), more: T('Pokaż więcej'), less: T('Pokaż mniej'), next: T('Następnie'),
         hint: S.epgFree ? '' : T('Ustawienia') + ' → ' + T('Przewodnik TV') + ' → ' + T('Uzupełniaj brakujący przewodnik') } };
   };
   function natList() { clearTimeout(natLT); natLT = setTimeout(() => {
     if (booting) return; const ix = new Map(), ch = []; const of = (c) => { let i = ix.get(c.id); if (i == null) { i = ch.length; ix.set(c.id, i); ch.push([c.id, c.name, S.showLogo ? logosOf(c) : [], (favs.has(c.id) ? 1 : 0) | (c.cu ? 2 : 0) | (isHead(c) ? 4 : 0), c.chno || 0]); } return i; };
+    const b2 = /^#(..)(..)(..)$/.exec(getComputedStyle(document.documentElement).getPropertyValue('--bg2').trim()); if (b2) document.documentElement.style.setProperty('--bg2o', `rgba(${b2.slice(1).map((x) => parseInt(x, 16)).join()},${1 - Math.min(80, Math.max(0, S.alpha)) / 100})`);
     const gr = groups.map((g) => { const lock = !g.head && guarded(g.id) && g.id !== okGroup; return [g.id, g.name, g.head ? 1 : lock ? 2 : locked.has(g.id) ? 3 : 0, g.head ? 0 : g.chans.length, g.head || lock ? [] : g.chans.map(of)]; });
     A.natData('list', JSON.stringify({ look: natLook(), gr, ch })); natState(true);
   }, 60); }
@@ -1435,7 +1437,7 @@
   function natState(sel) { if (sel) natSel = true; clearTimeout(natST); natST = setTimeout(natSync, 0); }
   function natSync() {
     if (!NAT || booting) return; clearTimeout(natST); natPlace();
-    const c = groupChans[selRow], o = { group: curGroup, play: P.cur && !P.cur.vod ? P.cur.ch.id : '', recent: recent.filter((id) => { const x = chans.get(id); return x && openCh(x); }) };
+    const c = groupChans[selRow], o = { group: curGroup, play: P.cur && !P.cur.vod ? P.cur.ch.id : '', msg: natMsg, recent: recent.filter((id) => { const x = chans.get(id); return x && openCh(x); }) };
     if (natSel || !natFocus()) { o.sel = c ? c.id : ''; o.zone = zone === 'rows' || zone === 'cells' ? 'rows' : zone === 'groups' ? 'groups' : zone === 'recent' || zone === 'recentMore' ? 'recent' : ''; if (zone === 'cells') o.time = cellT; if (natSel) natLast = ''; natSel = false; }
     const j = JSON.stringify(o); if (j !== natLast) { natLast = j; A.natData('state', j); }
   }
@@ -1443,8 +1445,9 @@
   const natFocus = () => natShown() && NZONES.includes(zone) && $('#panel').hidden && $('#dlg').hidden && $('#splash').hidden;
   function natPlace() {
     if (booting) return; // do tego czasu program pokazuje zapisaną listę
-    const d = window.devicePixelRatio || 1, q = (x) => { const b = $(x).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * d)); }, on = natShown();
-    const j = JSON.stringify(on ? { on, focus: natFocus(), d, g: q('#gcol'), t: q('#top'), i: q('#info'), e: q('#epg') } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
+    const d = window.devicePixelRatio || 1, q = (x) => { const b = $(x).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * d)); }, on = natShown(), rail = on && !NZONES.includes(zone), h = document.documentElement.classList;
+    h.toggle('natlive', on); h.toggle('natin', on && !rail); // panel programu zastępuje menu, a menu – panel
+    const m = q('#rail'), j = JSON.stringify(on ? { on, rail, focus: natFocus(), d, a: [0, m[1], Math.round(innerWidth * d), m[3]] } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
   }
   if (NAT) {
     const w = new MutationObserver(() => natSync()); for (const x of ['#dlg', '#panel', '#splash', '#epg', '#gcol', '#top', '#empty', '#vod']) w.observe($(x), { attributes: true, attributeFilter: ['hidden'] });
@@ -1922,7 +1925,7 @@
     if (k === 'up' || k === 'down') { if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
     if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
     if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else osdShow(); return true; }
-    if (k === 'ok') { if (S.rcList && groupChans.length) fsListShow(); else osdShow(); return true; }
+    if (k === 'ok') { if (S.rcList && groupChans.length) { if (NAT) exitFull(); else fsListShow(); } else osdShow(); return true; }
     if (k === 'menu' || k === 'long') { tracksDialog(); return true; }
     if (k === 'info') { osdShow(8000); return true; }
     if (k === 'pause') { P.pause(); osdShow(); return true; }

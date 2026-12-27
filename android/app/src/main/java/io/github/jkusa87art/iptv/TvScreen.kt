@@ -34,7 +34,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Szybki ekran telewizora: grupy, ostatnio oglądane, opis i przewodnik TV rysowane wprost na ekranie, bez strony.
+ * Szybki ekran telewizora: grupy, kanały, opis i przewodnik TV rysowane wprost na ekranie, bez strony.
+ * Obraz jest zawsze na całym ekranie, a na nim jeden przezroczysty panel naraz: menu (rysuje je strona) → grupy → kanały → przewodnik.
  * Leży nad obrazem, a pod przezroczystą stroną, więc menu, ustawienia i okna strony pokazują się nad nim.
  * Dane i czynności (odtwarzanie, PIN, menu kanału) należą do strony; ekran sam chodzi po liście i mówi stronie, co wybrano ([send]).
  * Ostatnia lista jest zapisana, więc przy następnym włączeniu widać ją, zanim strona się wczyta.
@@ -55,6 +56,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         val bg = col(j, "bg", "#0d1526"); val bg2 = col(j, "bg2", "#13203a"); val panel2 = col(j, "panel2", "#1e3154"); val line = col(j, "line", "#263b63")
         val txt = col(j, "txt", "#e8eef9"); val mut = col(j, "mut", "#93a3c3"); val acc = col(j, "acc", "#3b9eff"); val cell = col(j, "cell", "rgba(255,255,255,.07)"); val past = col(j, "past", "rgba(255,255,255,.04)")
         val fs = j.optDouble("fs", 1.0).toFloat(); val num = j.optBoolean("num", true); val numList = j.optBoolean("numList"); val logo = j.optBoolean("logo", true); val count = j.optBoolean("count", true)
+        val ov = j.optDouble("ov", .85).toFloat().coerceIn(.2f, 1f); private fun see(c: Int) = Color.argb((255 * ov).toInt(), Color.red(c), Color.green(c), Color.blue(c)); val glass = see(bg)
         val lang: Locale = Locale.forLanguageTag(j.optString("lang", "pl")); private val t = j.optJSONObject("t") ?: JSONObject()
         fun s(k: String): String = t.optString(k)
         private fun col(j: JSONObject, k: String, def: String): Int {
@@ -77,7 +79,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private var gi = 0; private var ri = 0; private var row = 0; private var top = 0
     private var cellT = 0L; private var tStart = half(System.currentTimeMillis())
     private var recent: List<String> = emptyList(); private var recentOpen = false
-    private var playing = ""
+    private var playing = ""; private var msg = ""; private var railOn = false
     var active = false; private set
     var focusHere = false; private set
     private var touched = false; private var ready = false
@@ -88,7 +90,18 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
 
     /* ---------- miejsca na ekranie (piksele) ---------- */
     private var d = resources.displayMetrics.density
-    private val rg = Rect(); private val rt = Rect(); private val ri2 = Rect(); private val re = Rect()
+    private val rg = Rect(); private val ri2 = Rect(); private val re = Rect(); private val area = Rect()
+
+    /** Panel zależy od tego, gdzie jest wybór: widać tylko jeden. */
+    private fun arrange() {
+        val a = area; if (a.isEmpty) return; val w = a.width()
+        rg.setEmpty(); re.setEmpty(); ri2.setEmpty()
+        when (zone) {
+            Zone.RECENT, Zone.MORE, Zone.GROUPS -> rg.set(a.left, a.top, a.left + (w * .34f).toInt(), a.bottom)
+            Zone.ROWS -> { re.set(a.left, a.top, a.left + (w * .46f).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
+            Zone.CELLS -> { val h = min((128 * look.fs * d).toInt(), (a.height() * .4f).toInt()); ri2.set(a.left, a.top, a.right, a.top + h); re.set(a.left, a.top + h, a.right, a.bottom) }
+        }
+    }
 
     init { setWillNotDraw(false); visibility = GONE }
     private fun half(t: Long) = t / 1800000 * 1800000
@@ -119,7 +132,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
                 "ep" -> { addGuide(JSONArray(json), epBase, epNew); epFile?.let { it.write(json); it.newLine() } }
                 "ep1" -> { val g = epNew; epFile?.close(); epFile = null; File(dir, "program.nowy").renameTo(File(dir, "program")); ui.post { guide = g; descKey = ""; invalidate() } }
                 "state" -> { val j = JSONObject(json); ui.post { applyState(j) } }
-                "place" -> { val j = JSONObject(json); if (j.optBoolean("on")) keep("miejsca", json); ui.post { applyPlace(j, true) } }
+                "place" -> { val j = JSONObject(json); if (j.optBoolean("on") && !j.optBoolean("rail")) keep("miejsca", json); ui.post { applyPlace(j, true) } }
                 "ready" -> ui.post { ready = true; val a = ArrayList(pending); pending.clear(); a.forEach { tell(it) } }
             }
         } catch (e: Exception) { Log.w("PakerIPTV", "ekran: $kind", e) }
@@ -151,7 +164,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         clamp(); invalidate()
     }
     private fun applyState(j: JSONObject) {
-        playing = j.optString("play"); val r = j.optJSONArray("recent") ?: JSONArray(); recent = List(r.length()) { r.getString(it) }
+        playing = j.optString("play"); msg = j.optString("msg"); val r = j.optJSONArray("recent") ?: JSONArray(); recent = List(r.length()) { r.getString(it) }
         if (j.has("sel")) {
             if (touched) { touched = false; tellRow(0) } // ktoś już wybrał coś na zapisanej liście: strona ma się dostosować
             else {
@@ -166,24 +179,24 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     }
     private fun rect(j: JSONObject, k: String, to: Rect) { val a = j.optJSONArray(k) ?: return; to.set(a.getInt(0), a.getInt(1), a.getInt(0) + a.getInt(2), a.getInt(1) + a.getInt(3)) }
     private fun applyPlace(j: JSONObject, show: Boolean) {
-        if (j.optBoolean("on")) { d = j.optDouble("d", d.toDouble()).toFloat(); rect(j, "g", rg); rect(j, "t", rt); rect(j, "i", ri2); rect(j, "e", re); paints() }
-        active = show && j.optBoolean("on") && groups.isNotEmpty(); focusHere = active && (j.optBoolean("focus") || !ready); refresh(); clamp(); invalidate()
+        if (j.optBoolean("on")) { d = j.optDouble("d", d.toDouble()).toFloat(); rect(j, "a", area); paints() }
+        railOn = j.optBoolean("rail"); active = show && j.optBoolean("on") && groups.isNotEmpty(); focusHere = active && ((j.optBoolean("focus") && !railOn) || !ready); refresh(); clamp(); invalidate()
     }
     var covered = false; set(v) { field = v; refresh() } // obraz na całym ekranie
-    private fun refresh() { visibility = if (active && !covered) VISIBLE else GONE }
+    private fun refresh() { visibility = if (active && !covered && !railOn) VISIBLE else GONE }
 
     /* ====================== wybór i pilot ====================== */
     private fun list(): List<Ch> = groups.getOrNull(gi)?.list ?: emptyList()
     private fun chan(): Ch? = list().getOrNull(row)
     private fun prog(c: Ch?): Guide? = c?.let { guide[it.id] }
-    private fun rowH() = 40f * look.fs * d
+    private fun rowH() = (if (zone == Zone.CELLS) 40f else 45f) * look.fs * d
     private fun itemH() = 31f * look.fs * d
     private fun visRows() = max(1, ((re.bottom - re.top - headH()) / rowH()).toInt())
-    private fun headH() = 3.6f * rem()
+    private fun headH() = if (zone == Zone.CELLS) 3.6f * rem() else 2.7f * rem()
     private fun rem() = 13.5f * look.fs * d
     private fun recents(): List<Ch> { val a = recent.mapNotNull { byId[it] }; return if (recentOpen) a.take(10) else a.take(3) }
     private fun clamp() { row = row.coerceIn(0, max(0, list().size - 1)); follow() }
-    private fun follow() { val v = visRows(); if (row < top) top = row; if (row >= top + v) top = row - v + 1; top = top.coerceIn(0, max(0, list().size - v)) }
+    private fun follow() { arrange(); val v = visRows(); if (row < top) top = row; if (row >= top + v) top = row - v + 1; top = top.coerceIn(0, max(0, list().size - v)) }
 
     private fun tell(o: JSONObject, back: ((String) -> Unit)? = null) { if (ready) send(o, back) else if (back == null) { pending.removeAll { it.optString("do") == o.optString("do") }; pending.add(o) } }
     private fun ev(what: String): JSONObject { val o = JSONObject().put("do", what); groups.getOrNull(gi)?.let { o.put("g", it.id) }; chan()?.let { o.put("c", it.id).put("i", row) }; return o }
@@ -197,7 +210,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private var okAt = 0L; private var okLong = false
     /** true = klawisz obsłużony tutaj, strona go nie dostaje. */
     fun key(e: KeyEvent): Boolean {
-        if (!active || covered || !focusHere) return false
+        if (!active || covered || railOn || !focusHere) return false
         val c = e.keyCode; val down = e.action == KeyEvent.ACTION_DOWN
         if (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER || c == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (down) { if (e.repeatCount == 0) { okAt = SystemClock.uptimeMillis(); okLong = false } else if (okAt > 0 && !okLong && SystemClock.uptimeMillis() - okAt > 450) { okLong = true; menu() } }
@@ -211,10 +224,12 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         if (!down) return true; if ((k == 'b' || k == 'm') && e.repeatCount > 0) return true
         if (!ready) touched = true
         when (k) { 'm' -> menu(); 'b' -> back(); else -> move(k) }
+        follow()
         invalidate(); return true
     }
-    private fun rail() { ui.removeCallbacks(sayRow); if (ready) { focusHere = false; send(JSONObject().put("do", "rail"), null) } }
-    private fun back() { if (zone == Zone.CELLS) { zone = Zone.ROWS; tStart = half(System.currentTimeMillis()) } else rail() }
+    private fun rail() { ui.removeCallbacks(sayRow); if (ready) { focusHere = false; railOn = true; refresh(); send(JSONObject().put("do", "rail"), null) } }
+    private fun back() { if (zone == Zone.CELLS) { zone = Zone.ROWS; tStart = half(System.currentTimeMillis()) } else if (zone == Zone.ROWS) toGroups() else rail() }
+    private fun toGroups() { zone = Zone.GROUPS; tellRow() }
     private fun menu() { when (zone) { Zone.ROWS, Zone.CELLS -> if (chan() != null) act(ev("menu")); Zone.GROUPS -> act(ev("gmenu")); else -> {} } }
     private fun ok() {
         if (!ready) touched = true
@@ -225,7 +240,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
             Zone.ROWS -> if (chan() != null) act(ev("ok"))
             Zone.CELLS -> if (chan() != null) act(ev("cell").put("s", cellT))
         }
-        invalidate()
+        follow(); invalidate()
     }
     private fun into() { val g = groups.getOrNull(gi) ?: return; if (g.guarded) { act(ev("lock")); return }; if (g.list.isEmpty()) { tellRow(0); return }; zone = Zone.ROWS; row = 0; top = 0; tellRow() }
     private fun stepGroup(v: Int) {
@@ -243,7 +258,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
             Zone.GROUPS -> when (k) { 'u' -> stepGroup(-1); 'd' -> stepGroup(1); 'U' -> repeat(6) { stepGroup(-1) }; 'D' -> repeat(6) { stepGroup(1) }; 'l' -> rail(); 'r' -> into() }
             Zone.ROWS, Zone.CELLS -> when (k) {
                 'u', 'd', 'U', 'D' -> { val was = row; row += when (k) { 'u' -> -1; 'd' -> 1; 'U' -> -8; else -> 8 }; clamp(); if (row != was) tellRow() }
-                'l' -> if (zone == Zone.ROWS) { zone = Zone.GROUPS; tellRow() } else cellMove(-1)
+                'l' -> if (zone == Zone.ROWS) toGroups() else cellMove(-1)
                 'r' -> if (zone == Zone.ROWS) { zone = Zone.CELLS; cellT = max(System.currentTimeMillis(), tStart) } else cellMove(1)
             }
         }
@@ -261,10 +276,10 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
 
     /* mysz albo touchpad w pilocie */
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val x = e.x.toInt(); val y = e.y.toInt(); if (!rg.contains(x, y) && !re.contains(x, y)) return false; if (e.action != MotionEvent.ACTION_UP) return true
-        if (re.contains(x, y)) { val i = top + ((y - re.top - headH()) / rowH()).toInt(); if (y > re.top + headH() && i in list().indices) { val same = i == row && zone == Zone.ROWS; row = i; zone = Zone.ROWS; if (same) ok() else tellRow(0) } }
-        else { val i = groupAt(y); if (i >= 0) { gi = i; zone = Zone.GROUPS; row = 0; top = 0; if (groups[i].guarded) into() else tellRow(0) } }
-        invalidate(); return true
+        val x = e.x.toInt(); val y = e.y.toInt(); if (!area.contains(x, y)) return false; if (e.action != MotionEvent.ACTION_UP) return true
+        if (re.contains(x, y)) { val i = top + ((y - re.top - headH()) / rowH()).toInt(); if (y > re.top + headH() && i in list().indices) { val same = i == row; row = i; if (same && zone == Zone.ROWS) ok() else tellRow(0) } }
+        else if (rg.contains(x, y)) { val i = groupAt(y); if (i >= 0) { gi = i; zone = Zone.GROUPS; into() } }
+        follow(); invalidate(); return true
     }
 
     /* ====================== rysowanie ====================== */
@@ -287,8 +302,8 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun block(c: Canvas, r: Rect, color: Int) { fill.color = color; c.drawRect(r, fill) }
 
     override fun onDraw(c: Canvas) {
-        if (rg.isEmpty || re.isEmpty) return
-        try { drawGroups(c); drawInfo(c); drawGuide(c) } catch (e: Exception) { Log.w("PakerIPTV", "rysowanie", e) }
+        if (area.isEmpty) return; arrange()
+        try { when (zone) { Zone.RECENT, Zone.MORE, Zone.GROUPS -> drawGroups(c); Zone.ROWS -> { drawList(c); drawOnAir(c); drawInfo(c) }; Zone.CELLS -> { drawInfo(c); drawGuide(c) } } } catch (e: Exception) { Log.w("PakerIPTV", "rysowanie", e) }
         ui.removeCallbacks(minute); ui.postDelayed(minute, 30000)
     }
     private val minute = Runnable { if (active && !covered) invalidate() }
@@ -297,7 +312,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private var gTop = 0f; private var gScroll = 0f
     private fun groupAt(y: Int): Int { val i = ((y - gTop + gScroll) / itemH()).toInt(); return if (y >= gTop && i in groups.indices && !groups[i].head) i else -1 }
     private fun drawGroups(c: Canvas) {
-        block(c, rg, look.bg); c.save(); c.clipRect(rg); val p = 6 * d; val l = rg.left + p; val r = rg.right - p; var y = rg.top + p; val rec = recents()
+        block(c, rg, look.glass); c.save(); c.clipRect(rg); val p = 6 * d; val l = rg.left + p; val r = rg.right - p; var y = rg.top + p; val rec = recents()
         if (rec.isNotEmpty()) {
             text(c, look.s("recent").uppercase(look.lang), l + 8 * d, y + 10 * d, r - l, rem() * .78f, look.mut, true); y += 21 * d; val h = 29 * look.fs * d
             rec.forEachIndexed { i, ch -> val on = focusHere && zone == Zone.RECENT && i == ri; if (on) round(c, l, y, r, y + h, 8 * d, look.acc); logo(c, ch, l + 8 * d, y + h / 2 - 10 * d, 28 * d, 20 * d); text(c, ch.name, l + 44 * d, y + h / 2, r - l - 50 * d, rem(), if (on) dark else look.txt); y += h }
@@ -323,8 +338,9 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private var titleKey = ""; private var title: StaticLayout? = null; private var descKey = ""; private var desc: StaticLayout? = null; private var descText = ""
     private fun lay(s: String, w: Int, size: Float, col: Int, lines: Int, bold: Boolean): StaticLayout { val p = TextPaint(Paint.ANTI_ALIAS_FLAG); p.textSize = size; p.color = col; p.typeface = if (bold) medium else normal; return StaticLayout.Builder.obtain(s, 0, s.length, p, max(10, w)).setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build() }
     private fun drawInfo(c: Canvas) {
-        block(c, ri2, look.bg); fill.color = look.line; c.drawRect(rt.left.toFloat(), rt.bottom - max(1f, d), rt.right.toFloat(), rt.bottom.toFloat(), fill)
-        val ch = chan() ?: return; c.save(); c.clipRect(ri2); val l = ri2.left + 14 * d; val w = ri2.right - l - 12 * d; var y = ri2.top + 8 * d; val now = System.currentTimeMillis()
+        val ch = chan() ?: return; val card = zone == Zone.ROWS
+        if (card) round(c, ri2.left.toFloat(), ri2.top.toFloat(), ri2.right.toFloat(), ri2.bottom.toFloat(), 12 * d, look.glass) else { block(c, ri2, look.glass); fill.color = look.line; c.drawRect(ri2.left.toFloat(), ri2.bottom - max(1f, d), ri2.right.toFloat(), ri2.bottom.toFloat(), fill) }
+        c.save(); c.clipRect(ri2); val l = ri2.left + 14 * d; val w = ri2.right - l - 12 * d; var y = ri2.top + 8 * d; val now = System.currentTimeMillis()
         logo(c, ch, l, y, 44 * d, 30 * d); val n = num(row); text(c, (if (n > 0) "$n · " else "") + ch.name, l + 52 * d, y + 15 * d, w - 52 * d, rem(), look.mut); y += 36 * d
         val g = prog(ch); val i = g?.at(if (zone == Zone.CELLS) cellT else now) ?: -1
         if (g == null || i < 0) { text(c, look.s("noinfo"), l, y + 12 * d, w, rem() * 1.35f, look.mut, true); val s = look.s("hint"); if (s.isNotEmpty() && !ch.head) lay(s, w.toInt(), rem() * .95f, look.mut, 2, false).also { c.translate(l, y + 30 * d); it.draw(c) }; c.restore(); return }
@@ -340,10 +356,42 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private val askLater = Handler(Looper.getMainLooper())
     private fun askDesc(id: String, s: Long, k: String) { askLater.removeCallbacksAndMessages(null); if (!ready) return; askLater.postDelayed({ send(JSONObject().put("do", "desc").put("c", id).put("s", s)) { r -> if (k == titleKey) { descText = r; desc = null; invalidate() } } }, 120) }
 
+    /** Co naprawdę gra: wybór na liście może już być na innym kanale. */
+    private fun drawOnAir(c: Canvas) {
+        val ch = byId[playing] ?: return; val i = if (list().getOrNull(row)?.id == playing) row else list().indexOfFirst { it.id == playing }; val n = num(i); val s = (if (n > 0) "$n · " else "") + ch.name
+        val l = re.right + 14 * d; val t = area.top + 14 * d; val room = area.right - 14 * d - l; tp.textSize = rem(); tp.typeface = medium; val w = min(room, tp.measureText(s) + 42 * d); val h = 28 * look.fs * d
+        round(c, l, t, l + w, t + h, 9 * d, look.glass); play(c, l + 12 * d, t + h / 2, look.acc); text(c, s, l + 28 * d, t + h / 2, w - 36 * d, rem(), look.txt, true)
+        if (msg.isNotEmpty()) { val m = lay(msg, (room - 28 * d).toInt(), rem(), look.txt, 4, false); val y = t + h + 8 * d; round(c, l, y, l + room, y + m.height + 20 * d, 9 * d, look.glass); c.save(); c.translate(l + 14 * d, y + 10 * d); m.draw(c); c.restore() }
+    }
+    private val tri = android.graphics.Path()
+    private fun play(c: Canvas, x: Float, y: Float, col: Int) { val a = 5 * d; tri.rewind(); tri.moveTo(x, y - a); tri.lineTo(x + a * 1.6f, y); tri.lineTo(x, y + a); tri.close(); fill.color = col; c.drawPath(tri, fill) }
+
+    /* ---------- lista kanałów z tym, co teraz leci ---------- */
+    private fun drawList(c: Canvas) {
+        block(c, re, look.glass); val l = re.left + 8 * d; val r = re.right - 8 * d; val now = System.currentTimeMillis(); val hh = headH(); val h = rowH(); val items = list(); val g0 = groups.getOrNull(gi)
+        if (g0 != null) text(c, g0.name, l + 12 * d, re.top + hh / 2, r - l - 90 * d, rem() * 1.1f, look.acc, true)
+        val clk = f(hm, now); tp.textSize = rem(); tp.typeface = normal; val cw = tp.measureText(clk); text(c, clk, r - 10 * d - cw, re.top + hh / 2, cw + 4, rem(), look.mut)
+        val y0 = re.top + hh; c.save(); c.clipRect(re.left.toFloat(), y0, re.right.toFloat(), re.bottom.toFloat())
+        for (i in top until min(items.size, top + visRows() + 2)) {
+            val ch = items[i]; val y = y0 + (i - top) * h; val m = y + h / 2; val on = i == row && focusHere; if (on || i == row) round(c, l, y, r, y + h - 2 * d, 10 * d, if (on) look.acc else look.panel2)
+            if (ch.head) { text(c, ch.name, l + 12 * d, m, r - l - 20 * d, rem() * .85f, if (on) dark else look.mut, true); continue }
+            val air = ch.id == playing; val col = if (on) dark else if (air) look.acc else look.txt; val soft = if (on) dark else look.mut; var x = l + 8 * d
+            if (air) play(c, x, m, col); x += 12 * d
+            if (look.num) { val nw = 2.2f * rem(); val n = num(i); if (n > 0) { val s = n.toString(); tp.textSize = rem(); tp.typeface = normal; text(c, s, x + nw - tp.measureText(s), m, nw + 2, rem(), soft) }; x += nw + 8 * d }
+            logo(c, ch, x, m - 14 * d, 44 * d, 28 * d); x += 54 * d
+            var e = r - 10 * d; if (ch.arch) { e -= 12 * d; clock(c, e + 5 * d, m, soft); e -= 6 * d }; if (ch.fav) { e -= 16 * d; text(c, "★", e, m, 20 * d, rem(), if (on) dark else Color.parseColor("#f5b53d")) }
+            val g = prog(ch); val k = g?.at(now) ?: -1
+            if (g == null || k < 0) { text(c, ch.name, x, m, e - x - 4 * d, rem() * 1.05f, col, true); continue }
+            text(c, ch.name, x, y + h * .29f, e - x - 4 * d, rem() * 1.05f, col, true); text(c, g.t[k], x, y + h * .63f, e - x - 4 * d, rem() * .9f, soft)
+            val bw = min(e - x - 4 * d, 150 * d); val by = y + h * .84f; round(c, x, by, x + bw, by + 2.5f * d, d, if (on) Color.argb(70, 4, 16, 31) else look.line); round(c, x, by, x + bw * (now - g.s[k]) / (g.e[k] - g.s[k]), by + 2.5f * d, d, if (on) dark else look.acc)
+        }
+        c.restore()
+    }
+
     /* ---------- przewodnik ---------- */
-    private fun num(i: Int): Int { val g = groups.getOrNull(gi) ?: return 0; val c = g.list.getOrNull(i) ?: return 0; return if (!look.num) 0 else if (look.numList && c.chno > 0) c.chno else g.nums[i] }
+    private fun num(i: Int): Int { if (i < 0) return 0; val g = groups.getOrNull(gi) ?: return 0; val c = g.list.getOrNull(i) ?: return 0; return if (!look.num) 0 else if (look.numList && c.chno > 0) c.chno else g.nums[i] }
     private fun drawGuide(c: Canvas) {
-        block(c, re, look.bg); val l = re.left.toFloat(); val w = re.width().toFloat(); val x0 = l + w * .34f; val per = (w - w * .34f) / span; val now = System.currentTimeMillis(); val hh = headH(); val y0 = re.top + hh
+        block(c, re, look.glass); val l = re.left.toFloat(); val w = re.width().toFloat(); val x0 = l + w * .34f; val per = (w - w * .34f) / span; val now = System.currentTimeMillis(); val hh = headH(); val y0 = re.top + hh
         text(c, f(dm, tStart) + ", " + f(hm, now), l + 10 * d, re.top + hh * .3f, w * .5f, rem() * .9f, look.acc)
         var t = tStart; while (t < tStart + span) { text(c, f(hm, t), x0 + (t - tStart) * per + 2 * d, re.top + hh * .73f, 80 * d, rem() * .9f, look.acc); t += 1800000L }
         fill.color = look.line; c.drawRect(l, y0 - max(1f, d), re.right.toFloat(), y0, fill)
@@ -355,7 +403,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     }
     private fun drawRow(c: Canvas, ch: Ch, i: Int, y: Float, h: Float, l: Float, x0: Float, per: Float, now: Long) {
         val m = y + h / 2; val on = i == row && focusHere && zone == Zone.ROWS; val soft = i == row && !on; if (on) round(c, l, y, x0, y + h - d, 8 * d, look.acc) else if (soft) round(c, l, y, x0, y + h - d, 8 * d, look.panel2)
-        var x = l + 8 * d; val col = if (on) dark else if (ch.id == playing) look.acc else look.txt
+        var x = l + 8 * d; val col = if (on) dark else if (ch.id == playing) look.acc else look.txt; if (ch.id == playing) play(c, l + 4 * d, m, col)
         if (look.num) { val n = num(i); val nw = 2.2f * rem(); if (n > 0) { val s = n.toString(); tp.textSize = rem(); tp.typeface = normal; val sw = tp.measureText(s); text(c, s, x + nw - sw, m, nw + 2, rem(), if (on) dark else look.mut) }; x += nw + 8 * d }
         logo(c, ch, x, m - 13 * d, 40 * d, 26 * d); x += 48 * d
         var r = x0 - 8 * d; if (ch.arch) { r -= 14 * d; clock(c, r + 6 * d, m, if (on) dark else look.mut) }; if (ch.fav) { r -= 16 * d; text(c, "★", r, m, 20 * d, rem(), if (on) dark else Color.parseColor("#f5b53d")) }
@@ -386,15 +434,17 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private val logos = object : LruCache<String, Bitmap>(16 * 1024 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
     private val logoBad = ConcurrentHashMap<String, Long>(); private val logoBusy = ConcurrentHashMap.newKeySet<String>(); private val loaders = Executors.newFixedThreadPool(3)
     private val dst = RectF()
+    private val darkLogo = ConcurrentHashMap.newKeySet<String>() // czarne logo na ciemnym tle byłoby niewidoczne: dostaje jasny podkład
+    private fun isDark(b: Bitmap): Boolean { var n = 0; var sum = 0L; val sx = max(1, b.width / 24); val sy = max(1, b.height / 16); for (y in 0 until b.height step sy) for (x in 0 until b.width step sx) { val p = b.getPixel(x, y); if (Color.alpha(p) < 120) { continue }; n++; sum += (Color.red(p) * 299 + Color.green(p) * 587 + Color.blue(p) * 114) / 1000 }; val all = (b.width / sx) * (b.height / sy); return n in 1 until max(2, all * 9 / 10) && sum / n < 62 }
     private fun logo(c: Canvas, ch: Ch, x: Float, y: Float, w: Float, h: Float) {
         val b = logos.get(ch.id)
-        if (b != null) { val k = min(w / b.width, h / b.height); val bw = b.width * k; val bh = b.height * k; dst.set(x + (w - bw) / 2, y + (h - bh) / 2, x + (w + bw) / 2, y + (h + bh) / 2); c.drawBitmap(b, null, dst, pic); return }
+        if (b != null) { val k = min(w / b.width, h / b.height); val bw = b.width * k; val bh = b.height * k; if (darkLogo.contains(ch.id)) round(c, x - 2 * d, y - d, x + w + 2 * d, y + h + d, 5 * d, Color.argb(215, 232, 238, 249)); dst.set(x + (w - bw) / 2, y + (h - bh) / 2, x + (w + bw) / 2, y + (h + bh) / 2); c.drawBitmap(b, null, dst, pic); return }
         round(c, x, y, x + w, y + h, 6 * d, look.panel2); tp.textSize = rem() * .75f; tp.typeface = medium; val tw = tp.measureText(ch.ini); text(c, ch.ini, x + (w - tw) / 2, y + h / 2, w, rem() * .75f, look.mut, true)
         if (!look.logo || ch.logos.isEmpty() || SystemClock.elapsedRealtime() - (logoBad[ch.id] ?: -600000L) < 180000 || !logoBusy.add(ch.id)) return
         loaders.execute {
             var got: Bitmap? = null
             for (u in ch.logos) { try { val raw = pics().open(u, 120, "", Uri.parse(u).path?.endsWith(".svg", true) == true).use { it.readBytes() }; if (raw.isNotEmpty()) got = BitmapFactory.decodeByteArray(raw, 0, raw.size) } catch (e: Exception) { /* następne źródło */ } catch (e: OutOfMemoryError) { break }; if (got != null) break }
-            val ok = got; if (ok != null) logos.put(ch.id, ok) else logoBad[ch.id] = SystemClock.elapsedRealtime()
+            val ok = got; if (ok != null) { if (isDark(ok)) darkLogo.add(ch.id); logos.put(ch.id, ok) } else logoBad[ch.id] = SystemClock.elapsedRealtime()
             logoBusy.remove(ch.id); if (ok != null) postInvalidate()
         }
     }

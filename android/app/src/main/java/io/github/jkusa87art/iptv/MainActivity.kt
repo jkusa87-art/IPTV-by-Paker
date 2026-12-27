@@ -121,6 +121,27 @@ class MainActivity : Activity() {
 
     }
 
+    /* ---------- miejsce obrazu ---------- */
+    private val still = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun placeVideo(x: Int, y: Int, w: Int, h: Int) {
+        val all = full || (w >= root.width - 2 && h >= root.height - 2); val m = FrameLayout.LayoutParams.MATCH_PARENT
+        val lp = if (all) FrameLayout.LayoutParams(m, m) else FrameLayout.LayoutParams(w, h).also { it.leftMargin = x; it.topMargin = y }
+        val was = pv.layoutParams as FrameLayout.LayoutParams; pv.visibility = View.VISIBLE
+        val same = was.width == lp.width && was.height == lp.height && was.leftMargin == lp.leftMargin && was.topMargin == lp.topMargin
+        if (!same) pv.layoutParams = lp
+        still.removeCallbacksAndMessages(null); still.postDelayed({ checkVideo() }, 90); if (!same && isTv) still.postDelayed({ nudge() }, 280)
+    }
+    /** Na niektórych telewizorach obraz zostawał w okienku podglądu: gdy układ się nie przeliczył, wymuszamy go od góry. */
+    private fun checkVideo() {
+        if (isDestroyed) return; val lp = pv.layoutParams as FrameLayout.LayoutParams
+        val w = if (lp.width < 0) root.width else lp.width; val h = if (lp.height < 0) root.height else lp.height
+        if (pv.width == w && pv.height == h && pv.left == lp.leftMargin && pv.top == lp.topMargin) return
+        android.util.Log.w("PakerIPTV", "obraz ${pv.width}x${pv.height} zamiast ${w}x$h")
+        var v: View? = pv; while (v != null && v !== root.rootView) { v.forceLayout(); v = v.parent as? View }; root.rootView.requestLayout()
+    }
+    /** Warstwa sprzętowa filmu przesuwa się dopiero przy zmianie rozmiaru, a pierwszą potrafi zgubić: druga, o włos inna, ją poprawia. */
+    private fun nudge() { if (isDestroyed) return; pv.setPadding(0, 0, 0, 2); still.postDelayed({ if (!isDestroyed) pv.setPadding(0, 0, 0, 0) }, 70) }
+
     /* ---------- ostatni kanał od razu po włączeniu ---------- */
     private var tv: TvScreen? = null
     private var boot = "" // kanał włączony, zanim otworzyła się strona
@@ -143,6 +164,7 @@ class MainActivity : Activity() {
         val s = web.settings
         browserUa = s.userAgentString ?: browserUa
         s.javaScriptEnabled = true
+        if (isTv) s.setNeedInitialFocus(false)
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.mediaPlaybackRequiresUserGesture = false
@@ -422,6 +444,7 @@ class MainActivity : Activity() {
     /* ---------- pilot: klawisze, których WebView nie przekazuje stronie ---------- */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (tv?.key(event) == true) return true
+        if (isTv && ::web.isInitialized && root.findFocus() == null) web.requestFocus() // inaczej pierwszy klawisz przepada na szukanie fokusu
         val k = when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
             KeyEvent.KEYCODE_CHANNEL_UP -> "chup"
@@ -471,8 +494,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 val p = player
                 if (w <= 0 || h <= 0 || p == null || p.mediaItemCount == 0) { pv.visibility = View.INVISIBLE; p?.volume = 0f; return@runOnUiThread }
-                val lp = FrameLayout.LayoutParams(w, h); lp.leftMargin = x; lp.topMargin = y
-                pv.layoutParams = lp; pv.visibility = View.VISIBLE; p.volume = 1f
+                placeVideo(x, y, w, h); p.volume = 1f
             }
         }
         @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.seekTo(ms.coerceAtLeast(0)) } }

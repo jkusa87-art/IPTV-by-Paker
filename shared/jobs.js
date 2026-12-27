@@ -138,7 +138,7 @@
       if (q.err) errs.push(q.err); got += q.count; for (const id in q.sp) p[id] = C.mergeProgs(p[id], q.sp[id]); Object.assign(n, sn);
       for (const [cc, m] of ms) for (const [k, ids] of m.pairs()) { const key = '~' + cc + '|' + k; if (n[key]) continue; const id = best(ids, (x) => p[x]); if (id) n[key] = id; }
     }
-    const missing = (fr) => { const m = new Map(); for (const c of list) { const k = C.epgFind(c, (x) => p[x], (x) => n[x], fr, home, now); if (k && C.epgGood(p[k], now)) continue; const cc = C.epgCc(c, home), nm = C.epgName(c.name); if (!nm || !C.freeEpg(cc).length) continue; if (!m.has(cc)) m.set(cc, new Map()); if (!m.get(cc).has(nm)) m.get(cc).set(nm, c.name); } return new Map([...m].sort((a, b) => b[1].size - a[1].size)); };
+    const missing = (fr) => { const m = new Map(); for (const c of list) { const k = C.epgFind(c, (x) => p[x], (x) => n[x], fr, home, now); const cc = C.epgCc(c, home); if (k && C.epgGood(p[k], now) && !C.epgFar(k, p[k], cc)) continue; const nm = C.epgName(c.name); if (!nm || !C.freeEpg(cc).length) continue; if (!m.has(cc)) m.set(cc, new Map()); if (!m.get(cc).has(nm)) m.get(cc).set(nm, c.name); } return new Map([...m].sort((a, b) => b[1].size - a[1].size)); };
     if (free) for (const [cc, left] of [...missing(false)].slice(0, 6)) {
       let err = '', any = false, i = 0;
       for (const u of C.freeEpg(cc)) { // osobny limit: duży przewodnik dostawcy nie może zabrać miejsca na uzupełnienie
