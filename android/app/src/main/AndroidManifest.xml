@@ -9,6 +9,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <!-- szukanie głosem: usługa rozpoznawania mowy w systemie -->
     <queries>
+        <package android:name="io.github.jkusa87art.pakermenedzer" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
     </queries>

@@ -563,6 +563,11 @@ class MainActivity : Activity() {
             if (SiteActivity.address(url) == null) return
             runOnUiThread { stopPlayer(); startActivity(Intent(this@MainActivity, SiteActivity::class.java).putExtra("url", url).putExtra("name", name.take(60)).putExtra("cookies", cookies)) }
         }
+        /** Menedżer aplikacji Paker, z którego instaluje się aktualizacje; false = nie jest zainstalowany. */
+        @JavascriptInterface fun openManager(): Boolean {
+            val p = "io.github.jkusa87art.pakermenedzer"; val i = packageManager.getLaunchIntentForPackage(p) ?: packageManager.getLeanbackLaunchIntentForPackage(p) ?: return false
+            runOnUiThread { try { startActivity(i) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) } }; return true
+        }
         @JavascriptInterface fun openUrl(url: String) {
             if (!OK_SCHEME.containsMatchIn(url)) return
             runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) } }

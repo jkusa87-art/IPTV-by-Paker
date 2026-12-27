@@ -4717,6 +4717,51 @@
 "Субтитры включены по умолчанию",
 "Altyazılar varsayılan olarak açık",
 "默认开启字幕"
+],
+"Znaleziono nową wersję": [
+"New version found",
+"Neue Version gefunden",
+"Nouvelle version trouvée",
+"Nueva versión encontrada",
+"Nuova versione trovata",
+"Nova versão encontrada",
+"Nieuwe versie gevonden",
+"Nalezena nová verze",
+"Našla sa nová verzia",
+"Знайдено нову версію",
+"Найдена новая версия",
+"Yeni sürüm bulundu",
+"发现新版本"
+],
+"Dostępna jest wersja {v}, a masz {m}.": [
+"Version {v} is available. You have {m}.",
+"Version {v} ist verfügbar. Installiert ist {m}.",
+"La version {v} est disponible. Vous avez la {m}.",
+"Está disponible la versión {v}. Tienes la {m}.",
+"È disponibile la versione {v}. Hai la {m}.",
+"A versão {v} está disponível. Tem a {m}.",
+"Versie {v} is beschikbaar. Je hebt {m}.",
+"K dispozici je verze {v}. Máte {m}.",
+"K dispozícii je verzia {v}. Máte {m}.",
+"Доступна версія {v}. У вас {m}.",
+"Доступна версия {v}. У вас {m}.",
+"{v} sürümü var. Sizdeki sürüm {m}.",
+"可更新到 {v}，当前版本为 {m}。"
+],
+"Pomiń": [
+"Skip",
+"Überspringen",
+"Ignorer",
+"Omitir",
+"Salta",
+"Ignorar",
+"Overslaan",
+"Přeskočit",
+"Preskočiť",
+"Пропустити",
+"Пропустить",
+"Atla",
+"跳过"
 ]
 };
   function pick(saved, system) {

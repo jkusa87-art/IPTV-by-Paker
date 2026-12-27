@@ -2105,12 +2105,31 @@
   }
   function finishSplash(c) { store.set('welcomed', true); if (c !== LANG) setLang(c); else { $('#splash').hidden = true; } }
 
+  /* ====================== nowa wersja ======================
+     Raz na uruchomienie pytamy GitHuba o najnowsze wydanie. „Pomiń” dotyczy tylko tej jednej wersji. Okna nie pokazujemy na filmie ani na innym oknie. */
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  async function checkUpdate() {
+    if (!android && !desktop) return; let v = '';
+    try { const r = await fetch('https://api.github.com/repos/jkusa87-art/IPTV-by-Paker/releases/latest', { cache: 'no-store', credentials: 'omit' }); if (r.ok) v = String((await r.json()).tag_name || '').replace(/^v/, ''); } catch (e) { /* bez internetu */ }
+    if (!/^\d+\.\d+\.\d+$/.test(v) || !newer(v, VERSION) || store.get('skipV', '') === v) return;
+    const t = setInterval(() => {
+      if (fs || !$('#dlg').hidden || !$('#panel').hidden || !$('#splash').hidden) return; clearInterval(t);
+      dialog(`<h2>${T('Znaleziono nową wersję')}</h2><p>${T('Dostępna jest wersja {v}, a masz {m}.', { v: esc(v), m: esc(VERSION) })}</p><div class="dbtns"><button class="btn" data-a="skip">${T('Pomiń')}</button><button class="btn pri" data-a="upd" autofocus>${T('Aktualizuj')}</button></div>`,
+        { skip: () => { store.set('skipV', v); closeDialog(); }, upd: () => { closeDialog(); getUpdate(); } });
+    }, 1000);
+  }
+  function getUpdate() { // Android: Menedżer aplikacji Paker, a gdy go nie ma – plik z wydania
+    if (A && A.openManager && A.openManager()) return;
+    const os = D && D.platform ? D.platform() : '', file = android ? 'IPTV-Android.apk' : os === 'linux' ? 'IPTV-Linux.AppImage' : os === 'darwin' ? 'IPTV-macOS-AppleSilicon.dmg' : 'IPTV-Windows.exe';
+    openUrl('https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/' + file);
+  }
+
   /* ====================== start ====================== */
   (async function start() {
     if (android && !store.get('welcomed', false)) splash();
     if (D && D.setUA) D.setUA(S.ua);
     const safe = /[?&]safe\b/.test(location.search); // okno padło i otwieramy je na nowo: bez automatycznego odtwarzania
-    setView('live');
+    setView('live'); setTimeout(checkUpdate, 5000);
     /* ostatni kanał gra od razu, zanim wczyta się cała lista */
     const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
     if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
