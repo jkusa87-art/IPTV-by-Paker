@@ -661,12 +661,12 @@
   const ffch = store.get('ffch', {}) || {};
   function remFF(k, v) { if (!k || ffch[k] === v) return; ffch[k] = v; const ks = Object.keys(ffch); if (ks.length > 3000) for (const x of ks.slice(0, 500)) delete ffch[x]; store.set('ffch', ffch); }
   const P = {
-    cur: null, hls: null, ts: null, retries: 0,
+    cur: null, hls: null, ts: null, retries: 0, rev: 0, rt: 0,
     play(ch, opt) {
       opt = opt || {};
       const url = playUrl(opt.url || ch.url);
       this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod, key: opt.key || '', meta: opt.meta || null, start: opt.start || 0 };
-      this.retries = 0; this.ast = null; this.atr = null;
+      this.retries = 0; this.ast = null; this.atr = null; this.rev = 0; clearTimeout(this.rt); this.rt = 0;
       msg('');
       if (android && S.external) { A.openExternal(url); return; }
       if (android) { A.play(url, uaFor(ch), JSON.stringify(Object.assign(nativeOpts(), { start: Math.round((opt.start || 0) * 1000) }))); this.place(); return; }
@@ -723,8 +723,9 @@
     watch(ff) {
       clearInterval(this.wt); if (android) return; const cur = this.cur, v = $('#vid'); let wait = 0, ran = 0, last = -1;
       this.wt = setInterval(() => {
-        if (this.cur !== cur || !cur) { clearInterval(this.wt); return; } if (v.paused && ran) return;
-        if (v.currentTime !== last && v.readyState > 2) { last = v.currentTime; ran++; wait = 0; } else wait++;
+        if (this.cur !== cur || !cur) { clearInterval(this.wt); return; } if (v.paused && ran) { wait = 0; return; }
+        if (v.currentTime !== last && v.readyState > 2) { last = v.currentTime; ran++; wait = 0; if (ran === 3) cur.ran = true; if (ran === 20) this.rev = 0; } else wait++;
+        if (ran && wait >= 8 && this.revive()) return; // kanał stanął w trakcie oglądania
         if (!ran && wait >= (ff ? 25 : 12)) { clearInterval(this.wt); if (ff || !D || !D.ffOpen || cur.ffTried) this.sorry('timeout'); else this.viaFF('timeout'); return; }
         if (ran === 5) {
           const noV = v.webkitVideoDecodedByteCount === 0, noA = v.webkitAudioDecodedByteCount === 0, k = this.ffKey();
@@ -733,13 +734,19 @@
         }
       }, 1000);
     },
+    /* Kanał, który już grał, a stanął (serwer urwał nadawanie albo zamilkł): łączymy się od nowa, coraz rzadziej, aż wróci. Na Androidzie robi to LiveGuard.kt. */
+    revive() {
+      const cur = this.cur; if (android || !cur || !cur.ran || cur.vod || cur.arch || !S.retry) return false; if (this.rt) return true;
+      clearInterval(this.wt); if (this.rev > 0) msg(T('Wznawiam kanał…'));
+      this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
+    },
     sorry(e) {
-      clearInterval(this.wt); if (!this.cur) return; this.destroy(); e = String(e || '');
+      clearInterval(this.wt); if (!this.cur || this.revive()) return; this.destroy(); e = String(e || '');
       const h = /^HTTP (\w{3})$/.exec(e);
       msg(h ? (/^(401|403|429|45\d|50[39])$/.test(h[1]) ? T('Dostawca odrzucił połączenie ({e}). Mógł zostać przekroczony limit urządzeń oglądających naraz.', { e }) : T('Dostawca nie udostępnia teraz tego kanału ({e}).', { e })) : /^(timeout|network|data)$/.test(e) ? T('Dostawca nie wysyła teraz obrazu tego kanału.') : T('Nie można odtworzyć kanału.') + (/^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(e) ? ' (' + e + ')' : ''));
     },
     fail(why, code) {
-      if (!this.cur) return;
+      if (!this.cur || this.revive()) return;
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen && /codec|format|mse|demux|parsing|append/i.test(String(why || 'mse'))) { this.viaFF(why); return; }
       if (code) why = 'HTTP ' + code;
       if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
@@ -752,7 +759,7 @@
       if (this.ts) { try { this.ts.destroy(); } catch (e) { /* ignoruj */ } this.ts = null; }
       v.removeAttribute('src'); try { v.load(); } catch (e) { /* ignoruj */ }
     },
-    stop() { clearInterval(this.wt); this.cur = null; msg(''); if (android) A.stop(); else this.destroy(); this.place(); },
+    stop() { clearInterval(this.wt); clearTimeout(this.rt); this.rt = 0; this.cur = null; msg(''); if (android) A.stop(); else this.destroy(); this.place(); },
     seek(s) { if (android) A.seekBy(s * 1000); else { if (this.cur && this.cur.ff && (this.cur.vod || this.cur.arch)) { this.seekTo(this.pos().t + s); return; } const v = $('#vid'); try { v.currentTime = Math.max(0, v.currentTime + s); } catch (e) { /* strumień na żywo */ } } },
     pause() { if (android) A.togglePause(); else { const v = $('#vid'); if (v.paused) v.play(); else v.pause(); } },
     /* pozycja i długość w sekundach (na Androidzie z odtwarzacza systemowego, co sekundę) */
@@ -803,18 +810,19 @@
       $('#vid').style.objectFit = { fit: 'contain', fill: 'fill', zoom: 'cover' }[S.aspect] || 'contain';
     },
   };
-  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
+  function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, retry: S.retry !== false, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
   function msg(t) { if (NAT) { natMsg = t || ''; natState(); } $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
   $('#vid').addEventListener('error', () => P.fail(''));
-  $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) exitFull(); });
+  $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) exitFull(); else P.revive(); });
   $('#pv').onclick = () => { if (P.cur) goFull(); };
   // zdarzenia odtwarzacza z Androida
   window.IPTV = window.IPTV || {};
   window.IPTV.onPlayer = (state, info) => {
     if (state === 'playing') { P.retries = 0; msg(''); }
     else if (state === 'buffering') { /* nic */ }
+    else if (state === 'reviving') msg(T('Wznawiam kanał…'));
     else if (state === 'error') P.fail(info);
     else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
   };

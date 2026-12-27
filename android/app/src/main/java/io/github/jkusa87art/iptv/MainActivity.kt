@@ -71,6 +71,14 @@ class MainActivity : Activity() {
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true).build()
     }
+    /* odtwarzacz: serwer, który zamilkł, ma dać błąd po chwili, a nie po trzech minutach; długie czekanie jest tylko dla list i przewodnika */
+    private val httpLive: OkHttpClient by lazy { http.newBuilder().readTimeout(10, TimeUnit.SECONDS).build() }
+    private val httpFilm: OkHttpClient by lazy { http.newBuilder().readTimeout(40, TimeUnit.SECONDS).build() }
+    private var nowUrl = ""; private var nowUa = ""
+    private val guard by lazy { LiveGuard(root, { player }, { pv.isShown && !hidden && !opts.optBoolean("tunnel") }, { s, i -> emit(s, i) }, { n ->
+        if (n % 3 == 0) playerKey = "" // kolejne próby nie pomogły: zupełnie nowy odtwarzacz
+        pv.setKeepContentOnPlayerReset(true); try { open(nowUrl, nowUa, true) } catch (e: Exception) { emit("error", e.javaClass.simpleName) }
+    }) }
 
     companion object {
         /** Test na emulatorze telefonu: zachowuj się jak telewizor. */
@@ -340,7 +348,7 @@ class MainActivity : Activity() {
 
     private fun buildPlayer(ua: String): ExoPlayer {
         val tunnel = opts.optBoolean("tunnel") && !careful
-        val key = listOf(opts.optString("buffer"), opts.optString("decoder"), opts.optBoolean("passthrough", true), tunnel, ua).joinToString("|")
+        val key = listOf(opts.optString("buffer"), opts.optString("decoder"), opts.optBoolean("passthrough", true), tunnel, opts.optBoolean("live", true), ua).joinToString("|")
         player?.let { if (key == playerKey) return it; it.release() }
         playerKey = key
         val sw = opts.optString("decoder") == "sw"
@@ -359,25 +367,25 @@ class MainActivity : Activity() {
         })
         val (minB, maxB) = when (opts.optString("buffer")) { "s" -> 6000 to 20000; "l" -> 30000 to 120000; else -> 15000 to 50000 }
         // ile zebrać przed pierwszym obrazem i po zacięciu: mniej znaczy szybszą zmianę kanału
-        val (first, again) = when (opts.optString("buffer")) { "s" -> 400 to 1200; "l" -> 1500 to 4000; else -> 700 to 2000 }
+        val (first, again) = when (opts.optString("buffer")) { "s" -> 400 to 1500; "l" -> 1500 to 6000; else -> 700 to 3500 }
         val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, first, again).setTargetBufferBytes(bufferBytes()).setPrioritizeTimeOverSizeThresholds(false).build()
         val ts = DefaultTrackSelector(this)
         ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(tunnel))
-        val ds = OkHttpDataSource.Factory(http).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
+        val ds = OkHttpDataSource.Factory(if (opts.optBoolean("live", true)) httpLive else httpFilm).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
         val p = ExoPlayer.Builder(this, rf).setTrackSelector(ts).setLoadControl(lc)
             .setMediaSourceFactory(DefaultMediaSourceFactory(ds, androidx.media3.extractor.DefaultExtractorsFactory().setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES))).build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> emit("playing")
-                    Player.STATE_BUFFERING -> emit("buffering")
-                    Player.STATE_ENDED -> emit("ended")
+                    Player.STATE_BUFFERING -> { emit("buffering"); guard.buffering() }
+                    Player.STATE_ENDED -> if (!guard.ended()) emit("ended")
                     else -> {}
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
-                emit("error", error.errorCodeName)
+                if (!guard.failed()) emit("error", error.errorCodeName)
             }
             override fun onTracksChanged(tracks: Tracks) { autoFrameRate(tracks); emitTracks(tracks) }
         })
@@ -407,7 +415,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopPlayer() {
-        markFilm(false)
+        markFilm(false); guard.end()
         root.removeCallbacks(tick); boot = ""
         player?.let { it.stop(); it.clearMediaItems() }
         pv.visibility = View.INVISIBLE
@@ -418,23 +426,32 @@ class MainActivity : Activity() {
     /** Włącza adres w odtwarzaczu. */
     private fun start(url: String, ua: String, first: Boolean = false) {
         if (!first) boot = ""
-        val p = buildPlayer(ua)
-        val b = MediaItem.Builder().setUri(url)
-        if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-        if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-        val start = opts.optLong("start", 0L)
-        if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
-        p.prepare(); p.playWhenReady = true
+        guard.end(); pv.setKeepContentOnPlayerReset(false); nowUrl = url; nowUa = ua
+        val p = open(url, ua)
+        guard.begin(opts.optBoolean("live", true) && opts.optBoolean("retry", true))
         startTick()
         p.volume = 1f
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
+    /** keep: wznawiamy ten sam kanał, więc wybrany dźwięk i napisy zostają. */
+    private fun open(url: String, ua: String, keep: Boolean = false): ExoPlayer {
+        val vol = player?.volume ?: 1f
+        val p = buildPlayer(ua)
+        val b = MediaItem.Builder().setUri(url)
+        if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        // blisko „na żywo” tylko na życzenie (mały bufor); inaczej odstęp podaje sam kanał, bo zbyt mały kończy się przycinaniem
+        if (opts.optBoolean("live", true) && opts.optString("buffer") == "s") b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(4000).build())
+        if (!keep) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        val start = opts.optLong("start", 0L)
+        if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
+        p.prepare(); p.playWhenReady = true; p.volume = vol
+        return p
+    }
 
-    override fun onStop() { super.onStop(); hidden = true; speech.stop(); markFilm(false); player?.pause() }
-    override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick() } } } }
+    override fun onStop() { super.onStop(); hidden = true; speech.stop(); markFilm(false); guard.end(); player?.pause() }
+    override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick(); guard.begin(opts.optBoolean("live", true) && opts.optBoolean("retry", true)) } } } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { pictures.pause(); tv?.trim() } }
-    override fun onDestroy() { markFilm(false); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
+    override fun onDestroy() { markFilm(false); if (::root.isInitialized) guard.end(); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

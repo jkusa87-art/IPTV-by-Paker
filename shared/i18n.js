@@ -4687,6 +4687,21 @@
 "Вернуть папку сохранения по умолчанию",
 "Varsayılan kayıt klasörüne dön",
 "恢复默认保存文件夹"
+],
+"Wznawiam kanał…": [
+"Resuming the channel…",
+"Sender wird fortgesetzt…",
+"Reprise de la chaîne…",
+"Reanudando el canal…",
+"Ripristino del canale…",
+"A retomar o canal…",
+"Zender wordt hervat…",
+"Obnovuji kanál…",
+"Obnovujem kanál…",
+"Відновлюю канал…",
+"Возобновляю канал…",
+"Kanal sürdürülüyor…",
+"正在恢复频道…"
 ]
 };
   function pick(saved, system) {

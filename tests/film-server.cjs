@@ -5,6 +5,7 @@ const dir = path.join(os.tmpdir(), 'paker-film'), film = path.join(dir, 'film.mp
 if (process.argv[2] === 'make') {
   fs.mkdirSync(dir, { recursive: true }); const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
   ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=24,noise=alls=60:allf=t', '-f', 'lavfi', '-i', 'sine=440', '-t', '70', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-b:v', '40M', '-minrate', '40M', '-maxrate', '40M', '-bufsize', '40M', '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-c:a', 'aac', '-movflags', '+faststart', film);
+  ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25', '-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', '120', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '25', '-b:v', '800k', '-c:a', 'aac', '-f', 'mpegts', path.join(dir, 'zywo.ts'));
   ff('-f', 'lavfi', '-i', 'testsrc=s=2000x3000', '-frames:v', '1', poster); console.log('film', Math.round(fs.statSync(film).size / 1048576), 'MB'); process.exit(0);
 }
 const f = (t) => new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000', NM = 3000;
@@ -12,9 +13,18 @@ const send = (q, r, file, type) => {
   const size = fs.statSync(file).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : size - 1;
   r.writeHead(m ? 206 : 200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': b - a + 1, ...(m ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) }); const s = fs.createReadStream(file, { start: a, end: b }); s.pipe(r); r.on('close', () => s.destroy());
 };
+/* kanał na żywo w tempie nadawania: /zywo/cisza.ts za pierwszym razem milknie po kilku sekundach (połączenie wisi), /zywo/urwany.ts się kończy, /zywo/licznik podaje, ile było połączeń */
+const hits = {};
+const live = (q, r, name) => {
+  const n = hits[name] = (hits[name] || 0) + 1, all = fs.readFileSync(path.join(dir, 'zywo.ts')), per = Math.ceil(all.length / 120 / 188) * 188, bad = n === 1 && name !== 'dobry'; let at = per * 3, t = 0;
+  r.writeHead(200, { 'content-type': 'video/mp2t', 'access-control-allow-origin': '*' }); r.write(all.subarray(0, at));
+  const h = setInterval(() => { t++; if (bad && t > 5) { clearInterval(h); if (name === 'urwany') r.end(); return; } if (at >= all.length) { clearInterval(h); return r.end(); } r.write(all.subarray(at, at += per)); }, 1000); r.on('close', () => clearInterval(h));
+};
 http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), a = u.searchParams.get('action'), json = (x) => r.end(JSON.stringify(x)), base = 'http://127.0.0.1:8099';
   console.log(q.url.slice(0, 120), q.headers.range || '');
+  if (u.pathname === '/zywo/licznik') { r.setHeader('access-control-allow-origin', '*'); return json(hits); }
+  if (u.pathname.startsWith('/zywo/')) return live(q, r, path.basename(u.pathname, '.ts'));
   if (u.pathname === '/wolno') return setTimeout(() => r.end('koniec'), 12000);
   if (u.pathname === '/plakat.jpg') return send(q, r, poster, 'image/jpeg');
   /* użytkownik „tv”: 48 kanałów w 4 grupach z pełnym przewodnikiem, do testu szybkiego ekranu telewizora */

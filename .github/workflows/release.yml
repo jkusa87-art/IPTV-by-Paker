@@ -176,7 +176,7 @@ jobs:
   browser-layout:
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -193,6 +193,8 @@ jobs:
           node tests/epg-match.cjs
           node tests/big-list.cjs
           node tests/tv-screen.cjs
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          node tests/live-resume.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest
