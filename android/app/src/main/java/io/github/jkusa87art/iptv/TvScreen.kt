@@ -167,6 +167,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         playing = j.optString("play"); msg = j.optString("msg"); val r = j.optJSONArray("recent") ?: JSONArray(); recent = List(r.length()) { r.getString(it) }
         if (j.has("sel")) {
             if (touched) { touched = false; tellRow(0) } // ktoś już wybrał coś na zapisanej liście: strona ma się dostosować
+            else if (SystemClock.uptimeMillis() - movedAt < 1000) { if (zone != Zone.RECENT && zone != Zone.MORE) tellRow(0) } // strona nie zna jeszcze ostatniego ruchu pilotem: nie cofamy go
             else {
                 val g = groups.indexOfFirst { it.id == j.optString("group") }; if (g >= 0) { if (g != gi) top = 0; gi = g }
                 val i = list().indexOfFirst { it.id == j.optString("sel") }; if (i >= 0) row = if (i == 0) first() else i
@@ -205,7 +206,8 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     /** Miejsce na liście do pokazania przy następnym włączeniu; zapis dopiero po chwili bez ruchu. */
     private val saveSpot = Runnable { val g = groups.getOrNull(gi); if (g != null) { val j = JSONObject().put("group", g.id).put("sel", chan()?.id ?: "").put("zone", "rows").put("play", playing).put("recent", JSONArray(recent)).toString(); try { work.execute { keep("stan", j) } } catch (e: Exception) { /* zamykanie */ } } }
     private fun remember() { ui.removeCallbacks(saveSpot); ui.postDelayed(saveSpot, 1500) }
-    private fun act(o: JSONObject) { ui.removeCallbacks(sayRow); tell(o) }
+    private var movedAt = -9999L
+    private fun act(o: JSONObject) { movedAt = -9999L; ui.removeCallbacks(sayRow); tell(o) }
 
     private var okAt = 0L; private var okLong = false
     /** true = klawisz obsłużony tutaj, strona go nie dostaje. */
@@ -223,11 +225,11 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         }
         if (!down) return true; if ((k == 'b' || k == 'm') && e.repeatCount > 0) return true
         if (!ready) touched = true
-        when (k) { 'm' -> menu(); 'b' -> back(); else -> move(k) }
+        when (k) { 'm' -> menu(); 'b' -> { movedAt = SystemClock.uptimeMillis(); back() }; else -> { movedAt = SystemClock.uptimeMillis(); move(k) } }
         follow()
         invalidate(); return true
     }
-    private fun rail() { ui.removeCallbacks(sayRow); if (ready) { focusHere = false; railOn = true; refresh(); send(JSONObject().put("do", "rail"), null) } }
+    private fun rail() { ui.removeCallbacks(sayRow); movedAt = -9999L; if (ready) { focusHere = false; railOn = true; refresh(); send(JSONObject().put("do", "rail"), null) } }
     private fun back() { if (zone == Zone.CELLS) { zone = Zone.ROWS; tStart = half(System.currentTimeMillis()) } else if (zone == Zone.ROWS) toGroups() else rail() }
     private fun toGroups() { zone = Zone.GROUPS; tellRow() }
     private fun menu() { when (zone) { Zone.ROWS, Zone.CELLS -> if (chan() != null) act(ev("menu")); Zone.GROUPS -> act(ev("gmenu")); else -> {} } }
