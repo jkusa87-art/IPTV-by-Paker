@@ -1,4 +1,9 @@
-## IPTV by Paker 2.7.3
+## IPTV by Paker 2.7.4
+
+- telewizor: ustawienia są w jednym miejscu, w menu po lewej. Zębatka u góry zniknęła, a jej motyw, język i folder zapisu są w tych ustawieniach
+- nad grupami nie ma już „Ostatnio oglądane”, więc widać więcej grup
+
+Z wersji 2.7.3
 
 - filmy i seriale otwierają się od razu: kategorie i pierwsze plakaty są zapamiętane, a reszta wczytuje się już podczas wybierania w menu
 - nad listą jest nazwa zakładki: TV na żywo, Filmy albo Seriale
@@ -36,4 +41,4 @@ Poprawki
 
 Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-English: films and series open at once; the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
+English: on TV all settings are now in the left menu; films and series open at once; the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.

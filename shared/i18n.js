@@ -338,21 +338,6 @@
 "Ayarlar",
 "设置"
 ],
-"Ostatnio oglądane": [
-"Recently watched",
-"Zuletzt gesehen",
-"Regardées récemment",
-"Vistos recientemente",
-"Visti di recente",
-"Assistidos recentemente",
-"Onlangs bekeken",
-"Naposledy sledované",
-"Naposledy sledované",
-"Нещодавно переглянуті",
-"Недавно просмотренные",
-"Son izlenenler",
-"最近观看"
-],
 "Wcześniej": [
 "Earlier",
 "Früher",
@@ -397,36 +382,6 @@
 "Позже",
 "Sonraki",
 "稍后"
-],
-"Pokaż mniej": [
-"Show less",
-"Weniger anzeigen",
-"Afficher moins",
-"Mostrar menos",
-"Mostra meno",
-"Mostrar menos",
-"Minder tonen",
-"Zobrazit méně",
-"Zobraziť menej",
-"Показати менше",
-"Показать меньше",
-"Daha az göster",
-"收起"
-],
-"Pokaż więcej": [
-"Show more",
-"Mehr anzeigen",
-"Afficher plus",
-"Mostrar más",
-"Mostra altro",
-"Mostrar mais",
-"Meer tonen",
-"Zobrazit více",
-"Zobraziť viac",
-"Показати більше",
-"Показать больше",
-"Daha fazla göster",
-"显示更多"
 ],
 "Odblokuj grupę": [
 "Unlock group",
@@ -4702,6 +4657,36 @@
 "Слушаю…",
 "Dinliyorum…",
 "正在聆听…"
+],
+"Folder zapisu": [
+"Save folder",
+"Speicherordner",
+"Dossier d’enregistrement",
+"Carpeta de guardado",
+"Cartella di salvataggio",
+"Pasta de gravação",
+"Opslagmap",
+"Složka pro ukládání",
+"Priečinok na ukladanie",
+"Папка збереження",
+"Папка сохранения",
+"Kayıt klasörü",
+"保存文件夹"
+],
+"Przywróć domyślny folder zapisu": [
+"Restore the default save folder",
+"Standard-Speicherordner wiederherstellen",
+"Rétablir le dossier d’enregistrement par défaut",
+"Restaurar la carpeta de guardado predeterminada",
+"Ripristina la cartella di salvataggio predefinita",
+"Repor a pasta de gravação predefinida",
+"Standaard opslagmap herstellen",
+"Obnovit výchozí složku pro ukládání",
+"Obnoviť predvolený priečinok na ukladanie",
+"Повернути типову папку збереження",
+"Вернуть папку сохранения по умолчанию",
+"Varsayılan kayıt klasörüne dön",
+"恢复默认保存文件夹"
 ]
 };
   function pick(saved, system) {
