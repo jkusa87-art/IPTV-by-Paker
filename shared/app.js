@@ -40,9 +40,12 @@
     accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true,
     buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true,
     rcChan: true, rcInvert: false, rcSeek: true, rcList: true,
-    pinOn: false, pin: '', pinKeep: 'always', pinSettings: false, pinLists: true, pinEpg: false,
+    fastTv: true, pinOn: false, pin: '', pinKeep: 'always', pinSettings: false, pinLists: true, pinEpg: false,
   }, store.get('settings', {}));
-  const save = () => store.set('settings', S);
+  const save = () => { store.set('settings', S); if (NAT) natList(); };
+  /* Telewizor: grupy, kanały i przewodnik rysuje program (TvScreen.kt), a nie strona – to dużo szybsze na słabym sprzęcie. */
+  let natLT = 0, natET = 0, natER = 0, natST = 0, natSel = false, natLast = '', natPl = '';
+  const NAT = isTv && S.fastTv !== false && !!A.natData; if (NAT) document.documentElement.classList.add('nat');
   let lists = store.get('lists', []);
   const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
   const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.url) || unsafeHttp(l.epgUser);
@@ -119,7 +122,7 @@
       if (e.v !== 2) { for (const k in e.p) m.set(k, e.p[k]); n = e.n || {}; }
       else { n = e.n; ics = e.ic || {}; for (let i = 0; i < e.parts; i++) { const part = await DB.get('epg:' + e.gen + ':' + i); if (my !== epgLoad) return; for (const [k, a] of part || []) m.set(k, a); await breathe(); } }
     }
-    if (my !== epgLoad) return; epg = m; epgNames = new Map(Object.entries(n)); epgIcons = ics; keyCache.clear(); shiftCache.clear(); renderRows(); showInfo(); if (fs) osdUpdate();
+    if (my !== epgLoad) return; epg = m; epgNames = new Map(Object.entries(n)); epgIcons = ics; keyCache.clear(); shiftCache.clear(); if (NAT) { natList(); natEpg(); } renderRows(); showInfo(); if (fs) osdUpdate();
   }
   /* Filmy i seriale wczytujemy dopiero po wejściu w nie; do ustawień i liczników wystarczy spis grup. */
   const vodMeta = new Map(), vodMov = new Map(), vodSer = new Map(); // listId -> spis; pozycje
@@ -204,11 +207,11 @@
   const short = new Map(), shortAt = new Map(); let shortT = 0, shortBusy = false;
   function askShort() { clearTimeout(shortT); if (!shortBusy) shortT = setTimeout(runShort, 900); }
   async function runShort() {
-    if (shortBusy || epgBusy || document.hidden) return; const now = Date.now(), box = $('#rows'), a = Math.floor(box.scrollTop / ROW()), b = a + Math.ceil(box.clientHeight / ROW());
+    if (shortBusy || epgBusy || document.hidden) return; const now = Date.now(), box = $('#rows'), a = NAT ? Math.max(0, selRow - 6) : Math.floor(box.scrollTop / ROW()), b = NAT ? selRow + 8 : a + Math.ceil(box.clientHeight / ROW());
     const todo = (fs ? (P.cur && !P.cur.vod ? [P.cur.ch] : []) : view === 'live' ? groupChans.slice(a, b) : []).filter((c) => { const l = listById(c.list); return l && l.type === 'xt' && c.sid && !isHead(c) && !(now - shortAt.get(c.id) < 3600000) && !C.epgScore(progs(c), now); }); if (!todo.length) return;
     shortBusy = true; let any = false;
     for (const c of todo) { shortAt.set(c.id, now); try { const p = C.xtShort(await getJson(C.xtApi(listById(c.list), 'get_short_epg', '&stream_id=' + encodeURIComponent(c.sid) + '&limit=12'))); if (p.length) { short.set(c.id, p); any = true; } } catch (e) { break; } } // serwer nie odpowiada: spróbujemy przy następnym ruchu
-    shortBusy = false; if (short.size > 2000) short.clear(); if (any) { shiftCache.clear(); renderRows(); showInfo(); if (fs) osdUpdate(); } if (!fs) askShort();
+    shortBusy = false; if (short.size > 2000) short.clear(); if (any) { shiftCache.clear(); if (NAT) natEpg(); renderRows(); showInfo(); if (fs) osdUpdate(); } if (!fs) askShort();
   }
   function noEpg() { // ile widocznych kanałów bez programu mogłoby go dostać z darmowych przewodników
     const now = Date.now(), m = new Set(); for (const c of wanted()) { if (C.epgScore(progs(c), now) >= 1) continue; const cc = C.epgCc(c, HOME), nm = C.epgName(c.name); if (nm && C.freeEpg(cc).length) m.add(cc + '|' + nm); } return m.size;
@@ -371,7 +374,7 @@
     r.setProperty('--acc', ACC[S.accent] || ACC.blue);
     r.setProperty('--fs', { s: '.9', m: '1', l: '1.15', xl: '1.3' }[S.font] || '1');
     r.setProperty('--ov', String(1 - Math.min(80, Math.max(0, S.alpha)) / 100));
-    document.documentElement.classList.toggle('nopv', !S.showPreview);
+    document.documentElement.classList.toggle('nopv', !S.showPreview); if (NAT) natList();
   }
   applyLook();
 
@@ -394,6 +397,7 @@
 
   /* ====================== kolumna grup ====================== */
   function renderGroups() {
+    if (NAT) { natList(); return; }
     const ul = $('#glist');
     ul.innerHTML = groups.map((g, i) => g.head
       ? `<li class="gh">${esc(g.name)}</li>`
@@ -402,6 +406,7 @@
   }
   let recentOpen = false;
   function renderRecent() {
+    if (NAT) { natState(); return; }
     const ok = recent.map((id) => chans.get(id)).filter((c) => c && openCh(c));
     $('#recentBox').hidden = !ok.length;
     const show = recentOpen ? ok : ok.slice(0, 3);
@@ -463,6 +468,7 @@
   const x0 = () => ($('#rows').clientWidth || 800) * 0.34;
   const pxPerMs = () => (($('#rows').clientWidth || 800) - x0()) / SPAN;
   function renderTicks() {
+    if (NAT) return;
     $('#tlDay').textContent = fmtD.format(new Date(tStart)) + ', ' + hm(Date.now());
     const w = pxPerMs(); let h = '';
     for (let t = tStart; t < tStart + SPAN; t += 1800000) h += `<span style="left:${x0() + (t - tStart) * w}px">${hm(t)}</span>`;
@@ -482,9 +488,12 @@
   /* Logo kanału: z listy, a gdy go nie ma albo nie działa – z tego samego kanału w innej grupie („TVP 1 HD”, „TVP 1 FHD”) lub z przewodnika. */
   let twins = null;
   function logoOf(c) {
-    if (c.logo && !badLogo.has(c.logo)) return c.logo; if (!c.list || !chans.has(c.id)) return '';
+    if (c.logo && !badLogo.has(c.logo)) return c.logo; return logosOf(c).find((u) => !badLogo.has(u)) || '';
+  }
+  function logosOf(c) {
+    if (!c.list || !chans.has(c.id)) return c.logo ? [c.logo] : [];
     if (!twins) { twins = new Map(); for (const x of wanted()) if (x.logo) { const k = C.epgCc(x, HOME) + '|' + C.epgName(x.name), a = twins.get(k) || []; if (a.length < 6 && !a.includes(x.logo)) a.push(x.logo); twins.set(k, a); } }
-    const k = C.epgCc(c, HOME) + '|' + C.epgName(c.name); if (isHead(c)) return ''; return (twins.get(k) || []).concat(epgIcons[epgKey(c)] || [], epgIcons['@' + k] || []).find((u) => C.httpUrl(u) && !badLogo.has(u)) || '';
+    const k = C.epgCc(c, HOME) + '|' + C.epgName(c.name); const own = c.logo ? [c.logo] : []; if (isHead(c)) return own; return [...new Set(own.concat(twins.get(k) || [], epgIcons[epgKey(c)] || [], epgIcons['@' + k] || []))].filter((u) => C.httpUrl(u)).slice(0, 5);
   }
   function logoTag(c, cls) {
     const ini = (c.name || '?').replace(/^\s*[^|]{0,14}\|\s*/, '').replace(/^\W*([A-Z]{2,3}\W+)?/i, '').slice(0, 2);
@@ -495,6 +504,7 @@
   const rowEls = new Map(); let nowEl = null;
   function setHtml(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; return true; } return false; }
   function renderRows() {
+    if (NAT) { natState(); askShort(); return; }
     const box = $('#rows'), inn = $('#rowsIn');
     if (!box || $('#epg').hidden) return;
     const rh = ROW();
@@ -547,6 +557,7 @@
   $('#rows').addEventListener('mouseover', (e) => { const p = e.target.closest('.pg[data-k]'); if (p) fitPg(p); });
   $('#rows').addEventListener('mouseout', (e) => { const p = e.target.closest('.pg[data-k]:not(.sel)'); if (p && p.firstElementChild) p.firstElementChild.style.transform = ''; });
   function scrollToRow() {
+    if (NAT) { natState(true); return; }
     const box = $('#rows'), rh = ROW();
     if (selRow * rh < box.scrollTop) box.scrollTop = selRow * rh;
     else if ((selRow + 1) * rh > box.scrollTop + box.clientHeight) box.scrollTop = (selRow + 1) * rh - box.clientHeight;
@@ -590,6 +601,7 @@
 
   /* ---------- panel informacji (nad przewodnikiem) ---------- */
   function showInfo() {
+    if (NAT) return;
     const box = $('#info'); if (!box) return;
     const c = groupChans[selRow];
     if (!c) { setHtml(box, ''); return; }
@@ -670,6 +682,8 @@
       this.load(url);
       this.place();
     },
+    /* program włączył ostatni kanał sam, zanim otworzyła się strona: przejmujemy go bez przerywania */
+    adopt(ch) { const url = playUrl(ch.url); this.cur = { ch, url, arch: null, vod: false, key: '', meta: null, start: 0 }; this.retries = 0; this.ast = null; this.atr = null; msg(''); if (A.replay) A.replay(); this.place(); },
     load(url) {
       const v = $('#vid');
       const was = this.linked; this.destroy(); this.watch(false); this.linked = false;
@@ -777,6 +791,7 @@
       const at = v.audioTracks; if (at) for (let i = 0; i < at.length; i++) at[i].enabled = i === t.i;
     },
     place() {
+      if (NAT) natPlace();
       // ustawia obraz w okienku podglądu albo na cały ekran
       const showPv = !fs && view === 'live' && !$('#top').hidden && S.showPreview && !$('#panel').classList.contains('wide');
       const el = $('#pvHost');
@@ -818,7 +833,7 @@
     if (!ch) return;
     P.play(ch, opt);
     recent = [ch.id].concat(recent.filter((x) => x !== ch.id)).slice(0, 30);
-    store.set('recent', recent); store.set('last', ch.id); store.set('lastCh', ch);
+    store.set('recent', recent); store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && !S.external && openCh(ch) && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
     renderRecent(); renderRows(); osdUpdate();
   }
 
@@ -888,7 +903,7 @@
     if (D && D.setFullScreen) D.setFullScreen(false);
     if (A && A.fullScreen) A.fullScreen(false);
     if (P.cur && P.cur.vod) { vposSave(); P.stop(); if (isVodView()) vodRender(true); return; }
-    if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } }
+    if (P.cur) { const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
   }
   function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; }, ms || 4500); }
@@ -1114,7 +1129,7 @@
     ] }),
     general: () => ({ title: T('Ogólne'), items: [
       android || desktop ? tog('autostart', T('Uruchom aplikację po starcie systemu'), android ? T('Może nie działać na wszystkich urządzeniach') : '', () => { if (A && A.setAutostart) A.setAutostart(S.autostart); if (D && D.setAutostart) D.setAutostart(S.autostart); }) : null,
-      tog('lastOnStart', T('Włącz ostatnio oglądany kanał po uruchomieniu aplikacji')),
+      tog('lastOnStart', T('Włącz ostatnio oglądany kanał po uruchomieniu aplikacji'), '', () => { if (!S.lastOnStart && A && A.remember) A.remember(''); }),
       android ? tog('confirmExit', T('Potwierdź wyjście ponownym naciśnięciem Wstecz')) : null,
       canCook() ? opt('cookies', T('Okna o plikach cookie'), COOK) : null,
       { type: 'text', key: 'ua', label: 'User-Agent', ph: T('Nie ustawiono') },
@@ -1177,6 +1192,7 @@
       opt('font', T('Rozmiar czcionki'), [['s', T('Mała')], ['m', T('Średnia')], ['l', T('Duża')], ['xl', T('Bardzo duża')]], null, () => { applyLook(); renderRows(); }),
       opt('alpha', T('Przezroczystość interfejsu, %'), [0, 10, 15, 25, 40, 60].map((n) => [n, String(n)]), null, applyLook),
       head(T('Przewodnik TV')),
+      isTv && A.natData ? tog('fastTv', T('Szybki ekran kanałów'), T('Listę i przewodnik rysuje program, a nie strona. Wyłącz, gdy coś źle wygląda.'), () => location.reload()) : null,
       tog('showPreview', T('Pokaż podgląd wideo'), '', () => { applyLook(); P.place(); }),
       tog('showNum', T('Pokaż numery kanałów'), '', renderRows),
       S.showNum ? tog('numList', T('Numery z listy dostawcy'), T('Wyłączone: w każdej grupie od 1'), renderRows) : null,
@@ -1392,6 +1408,65 @@
       else { play(c); scrollToRow(); showInfo(); }
     });
   }
+
+  /* ====================== szybki ekran telewizora ======================
+     Strona zostaje właścicielem danych i czynności (odtwarzanie, PIN, menu, ulubione), a program rysuje i chodzi po liście sam.
+     natData(rodzaj, json): list – grupy, kanały i wygląd; ep0, ep, ep1 – przewodnik w częściach; state – co wybrane i co gra; place – miejsca na ekranie. */
+  const NZONES = ['groups', 'recent', 'recentMore', 'rows', 'cells'];
+  const natLook = () => {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    return { bg: v('--bg'), bg2: v('--bg2'), panel2: v('--panel2'), line: v('--line'), txt: v('--txt'), mut: v('--mut'), acc: v('--acc'), cell: v('--cell'), past: v('--past'), fs: { s: .9, m: 1, l: 1.15, xl: 1.3 }[S.font] || 1,
+      num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), recent: T('Ostatnio oglądane'), more: T('Pokaż więcej'), less: T('Pokaż mniej'), next: T('Następnie'),
+        hint: S.epgFree ? '' : T('Ustawienia') + ' → ' + T('Przewodnik TV') + ' → ' + T('Uzupełniaj brakujący przewodnik') } };
+  };
+  function natList() { clearTimeout(natLT); natLT = setTimeout(() => {
+    if (booting) return; const ix = new Map(), ch = []; const of = (c) => { let i = ix.get(c.id); if (i == null) { i = ch.length; ix.set(c.id, i); ch.push([c.id, c.name, S.showLogo ? logosOf(c) : [], (favs.has(c.id) ? 1 : 0) | (c.cu ? 2 : 0) | (isHead(c) ? 4 : 0), c.chno || 0]); } return i; };
+    const gr = groups.map((g) => { const lock = !g.head && guarded(g.id) && g.id !== okGroup; return [g.id, g.name, g.head ? 1 : lock ? 2 : locked.has(g.id) ? 3 : 0, g.head ? 0 : g.chans.length, g.head || lock ? [] : g.chans.map(of)]; });
+    A.natData('list', JSON.stringify({ look: natLook(), gr, ch })); natState(true);
+  }, 60); }
+  /* przewodnik: tytuły i godziny; opisy strona podaje na życzenie. Kanały z tym samym programem wysyłamy razem. */
+  function natEpg() { clearTimeout(natET); natET = setTimeout(async () => {
+    const my = ++natER, by = new Map(), base = Math.floor(Date.now() / 86400000) * 1440 - 10080; let n = 0; A.natData('ep0', '{"base":' + base + '}');
+    for (const c of wanted()) { const a = progs(c); if (a.length) { if (!by.has(a)) by.set(a, []); by.get(a).push(c.id); } if (++n % 120 === 0) { await breathe(); if (my !== natER) return; } }
+    let part = [], k = 0; const send = async () => { A.natData('ep', JSON.stringify(part)); part = []; k = 0; await breathe(); };
+    for (const [a, ids] of by) { const f = []; for (const p of a) f.push(Math.floor(p[0] / 60000) - base, Math.floor(p[1] / 60000) - base, p[2]); part.push([ids, f]); k += a.length; if (k > 1500) { await send(); if (my !== natER) return; } }
+    if (part.length) await send(); if (my === natER) A.natData('ep1', '{}');
+  }, 150); }
+  function natState(sel) { if (sel) natSel = true; clearTimeout(natST); natST = setTimeout(natSync, 0); }
+  function natSync() {
+    if (!NAT || booting) return; clearTimeout(natST); natPlace();
+    const c = groupChans[selRow], o = { group: curGroup, play: P.cur && !P.cur.vod ? P.cur.ch.id : '', recent: recent.filter((id) => { const x = chans.get(id); return x && openCh(x); }) };
+    if (natSel || !natFocus()) { o.sel = c ? c.id : ''; o.zone = zone === 'rows' || zone === 'cells' ? 'rows' : zone === 'groups' ? 'groups' : zone === 'recent' || zone === 'recentMore' ? 'recent' : ''; if (zone === 'cells') o.time = cellT; if (natSel) natLast = ''; natSel = false; }
+    const j = JSON.stringify(o); if (j !== natLast) { natLast = j; A.natData('state', j); }
+  }
+  const natShown = () => view === 'live' && !fs && !booting && !$('#epg').hidden && !$('#gcol').hidden;
+  const natFocus = () => natShown() && NZONES.includes(zone) && $('#panel').hidden && $('#dlg').hidden && $('#splash').hidden;
+  function natPlace() {
+    if (booting) return; // do tego czasu program pokazuje zapisaną listę
+    const d = window.devicePixelRatio || 1, q = (x) => { const b = $(x).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * d)); }, on = natShown();
+    const j = JSON.stringify(on ? { on, focus: natFocus(), d, g: q('#gcol'), t: q('#top'), i: q('#info'), e: q('#epg') } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
+  }
+  if (NAT) {
+    const w = new MutationObserver(() => natSync()); for (const x of ['#dlg', '#panel', '#splash', '#epg', '#gcol', '#top', '#empty', '#vod']) w.observe($(x), { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(() => natList()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    window.addEventListener('resize', () => natSync());
+  }
+  /* czynności z szybkiego ekranu; zwraca opis programu, gdy o niego pyta */
+  window.IPTV.nat = (o) => {
+    if (booting) return ''; const c = o.c ? chans.get(o.c) : null, g = o.g ? groups.find((x) => x.id === o.g && !x.head) : null;
+    if (o.do === 'desc') { const p = c && progAt(c, o.s + 60000).p; return p ? p[3] || '' : ''; }
+    if (o.do === 'rail') { natLast = ''; toRail(); return ''; }
+    if (o.do === 'more') return '';
+    if (o.do === 'recent') { if (c) { const x = groups.find((y) => !y.head && !y.special && y.chans.includes(c)) || groups.find((y) => y.id === '@all'); if (x && x.id !== curGroup) selectGroup(x.id); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows'; play(c); natState(true); } return ''; }
+    if (o.do === 'lock') { zone = 'groups'; zoneIdx = groups.indexOf(g); openGroup(g, () => { zone = groupChans.length ? 'rows' : 'groups'; selRow = 0; natList(); }); return ''; }
+    if (o.do === 'gmenu') { zone = 'groups'; zoneIdx = groups.indexOf(g); groupMenu(g); return ''; }
+    if (g && g.id !== curGroup) selectGroup(g.id); natSel = false; if (g && zone !== 'groups' && o.do === 'group') { zone = 'groups'; zoneIdx = groups.indexOf(g); }
+    if (o.do === 'group') return ''; const i = c ? (groupChans[o.i] === c ? o.i : groupChans.indexOf(c)) : -1; if (i < 0) return ''; selRow = i; zone = 'rows';
+    if (o.do === 'row') askShort(); else if (o.do === 'menu') chanMenu(c);
+    else if (o.do === 'ok') { if (P.cur && P.cur.ch.id === c.id && !P.cur.arch) goFull(); else play(c); }
+    else if (o.do === 'cell') { const p = progAt(c, o.s + 60000).p; zone = 'cells'; cellT = o.s; if (p) cellAction(c, p); else play(c); }
+    return '';
+  };
 
   /* ====================== filmy i seriale ====================== */
   const PAGE = isTv ? 48 : 120; // ile plakatów naraz
@@ -1703,7 +1778,7 @@
     $('#recentMore').classList.toggle('sel', zone === 'recentMore');
     const s = zone === 'groups' ? $('#glist .gi.sel') : zone === 'rail' ? $('#rail .ri.sel') : zone === 'recent' ? $('#recent .rc.sel') : null;
     if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    renderRows(); showInfo();
+    renderRows(); showInfo(); if (NAT) natState(true);
   }
   const navGroups = () => groups.map((g, i) => (g.head ? -1 : i)).filter((i) => i >= 0);
   let stepT = 0;
@@ -1895,7 +1970,7 @@
     }
   });
   // klawisze przekazane z Androida (Wstecz, Kanał+/-, Menu, Info, Pauza)
-  window.IPTV.key = (k) => { if (k === 'back') { key('back'); return 'ok'; } key(k); return 'ok'; };
+  window.IPTV.key = (k) => { key(k); if (NAT) natSync(); return 'ok'; };
   document.addEventListener('focusin', (e) => {
     const b = e.target.closest('#rail .ri'); if (b) { zone = 'rail'; zoneIdx = $$('#rail .ri').indexOf(b); paintFocus(); }
     else if (e.target.closest('#empty button')) { zone = 'empty'; paintFocus(); }
@@ -1949,9 +2024,10 @@
     setView('live');
     /* ostatni kanał gra od razu, zanim wczyta się cała lista */
     const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
-    if (quick) { P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
+    if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
+    else if (A && A.playing && A.playing()) A.stop();
     await loadStored(); booting = false;
-    rebuild();
+    rebuild(); if (NAT) { natEpg(); A.natData('ready', '{}'); }
     if (quick && P.cur && P.cur.ch === quick) { const c = chans.get(quick.id); if (c) { P.cur.ch = c; const i = groupChans.indexOf(c); if (i >= 0) selRow = i; renderRows(); } else if (chans.size) { P.stop(); exitFull(); } }
     zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
     const guide = loadEpg().catch(() => { /* brak */ }); loadVodMeta();

@@ -4567,6 +4567,36 @@
 "Последнее неожиданное закрытие",
 "Son beklenmedik kapanma",
 "上次意外退出"
+],
+"Szybki ekran kanałów": [
+"Fast channel screen",
+"Schneller Senderbildschirm",
+"Écran des chaînes rapide",
+"Pantalla de canales rápida",
+"Schermata canali veloce",
+"Ecrã de canais rápido",
+"Snel zenderscherm",
+"Rychlá obrazovka kanálů",
+"Rýchla obrazovka kanálov",
+"Швидкий екран каналів",
+"Быстрый экран каналов",
+"Hızlı kanal ekranı",
+"快速频道界面"
+],
+"Listę i przewodnik rysuje program, a nie strona. Wyłącz, gdy coś źle wygląda.": [
+"The app itself draws the list and the guide. Turn it off if something looks wrong.",
+"Liste und Programm werden direkt von der App gezeichnet. Ausschalten, wenn etwas falsch aussieht.",
+"La liste et le guide sont dessinés par l’application. Désactivez en cas de problème d’affichage.",
+"La aplicación dibuja la lista y la guía. Desactívalo si algo se ve mal.",
+"L'app disegna direttamente lista e guida. Disattiva se qualcosa non va.",
+"A aplicação desenha a lista e o guia. Desative se algo ficar mal.",
+"De app tekent de lijst en de gids zelf. Zet uit als iets er verkeerd uitziet.",
+"Seznam a průvodce kreslí přímo aplikace. Vypněte, pokud něco vypadá špatně.",
+"Zoznam a sprievodcu kreslí priamo aplikácia. Vypnite, ak niečo vyzerá zle.",
+"Список і програму малює сам застосунок. Вимкніть, якщо щось виглядає не так.",
+"Список и программу рисует само приложение. Отключите, если что-то выглядит неправильно.",
+"Liste ve rehberi uygulama çizer. Bir şey yanlış görünürse kapatın.",
+"列表和节目单由应用直接绘制。如显示异常请关闭。"
 ]
 };
   function pick(saved, system) {

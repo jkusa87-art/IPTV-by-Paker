@@ -420,3 +420,5 @@ html.tv .row{contain:layout style paint}html.tv .row.act{z-index:2}
 html.tv #rail{background:var(--bg2)}
 html.tv .pg[data-k].sel>span,html.tv #panel,html.tv .dbox,html.tv #toast{box-shadow:none}
 html.tv *{transition:none!important}
+/* szybki ekran telewizora: te części rysuje program pod przezroczystą stroną */
+html.nat #gcol,html.nat #top,html.nat #epg{visibility:hidden;background:none;border-color:transparent}

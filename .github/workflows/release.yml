@@ -192,6 +192,7 @@ jobs:
           node tests/epg-free.cjs
           node tests/epg-match.cjs
           node tests/big-list.cjs
+          node tests/tv-screen.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest
@@ -219,7 +220,7 @@ jobs:
           disable-animations: true
           heap-size: 192M
           ram-size: 2048M
-          script: adb shell svc wifi disable && adb shell svc data disable && adb reverse tcp:8099 tcp:8099 && adb shell getprop | grep dalvik.vm.heap && cd android && gradle connectedDebugAndroidTest --no-daemon
+          script: adb shell svc wifi disable && adb shell svc data disable && adb reverse tcp:8099 tcp:8099 && adb shell getprop | grep dalvik.vm.heap && cd android && (gradle connectedDebugAndroidTest --no-daemon; e=$?; mkdir -p app/build/reports/androidTests/connected; adb pull /sdcard/Pictures/paker app/build/reports/androidTests/connected/ekrany || true; exit $e)
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: android-layout-results, path: android/app/build/reports/androidTests/connected, if-no-files-found: warn}

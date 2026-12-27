@@ -17,6 +17,12 @@ http.createServer((q, r) => {
   console.log(q.url.slice(0, 120), q.headers.range || '');
   if (u.pathname === '/wolno') return setTimeout(() => r.end('koniec'), 12000);
   if (u.pathname === '/plakat.jpg') return send(q, r, poster, 'image/jpeg');
+  /* użytkownik „tv”: 48 kanałów w 4 grupach z pełnym przewodnikiem, do testu szybkiego ekranu telewizora */
+  if (u.searchParams.get('username') === 'tv') {
+    if (u.pathname === '/xmltv.php') { const n = Math.floor(Date.now() / 1800000) * 1800000 - 1800000; let s = '<tv>'; for (let i = 0; i < 48; i++) { s += `<channel id="k${i}.pl"><display-name>Kanał ${i}</display-name></channel>`; if (i % 9 !== 5) for (let k = 0; k < 40; k++) s += `<programme start="${f(n + k * 2700000)}" stop="${f(n + (k + 1) * 2700000)}" channel="k${i}.pl"><title>Audycja ${i} część ${k}</title><desc>Opis audycji ${i} części ${k}, trochę dłuższy, żeby zajął więcej niż jeden wiersz na ekranie telewizora.</desc></programme>`; } return r.end(s + '</tv>'); }
+    return !a ? json({ user_info: { auth: 1 }, server_info: {} }) : a === 'get_live_categories' ? json(['OGÓLNE', 'FILMOWE', 'SPORTOWE', 'DLA DZIECI'].map((n, i) => ({ category_id: String(i), category_name: 'PL| ' + n }))) : a === 'get_live_streams' ? json(Array.from({ length: 48 }, (_, i) => ({ num: i + 1, name: i === 0 ? '##### PL OGÓLNE #####' : `PL| Kanał ${i} FHD`, stream_id: i + 1, epg_channel_id: i ? `k${i}.pl` : '', stream_icon: i % 3 ? base + '/plakat.jpg?' + i : '', tv_archive: i % 2, tv_archive_duration: 3, category_id: String(i % 4) }))) : json([]);
+  }
+  if (u.pathname.startsWith('/live/tv/')) return send(q, r, film, 'video/mp4');
   if (/\.(mkv|mp4)$/.test(u.pathname)) return send(q, r, film, 'video/mp4');
   if (u.pathname === '/xmltv.php') { const n = Date.now() - 1800000; r.setHeader('content-type', 'application/octet-stream'); return r.end(zlib.gzipSync(`<tv><channel id="tvp1.pl"><display-name>TVP 1</display-name></channel><programme start="${f(n)}" stop="${f(n + 7200000)}" channel="tvp1.pl"><title>Wiadomości testowe</title></programme></tv>`)); }
   if (u.pathname === '/player_api.php') return !a ? json({ user_info: { auth: 1 }, server_info: {} }) : a === 'get_live_categories' ? json([{ category_id: '1', category_name: 'PL| Ogólne' }]) : a === 'get_live_streams' ? json([{ num: 1, name: 'PL| TVP1 FHD', stream_id: 1, category_id: '1' }]) : a === 'get_vod_categories' ? json([{ category_id: '1', category_name: 'PL| Filmy' }])

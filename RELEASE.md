@@ -1,19 +1,11 @@
-## IPTV by Paker 2.6.3
+## IPTV by Paker 2.7.0
 
-Logo kanałów
-- wracają logo, których serwer nie chciał wydać programowi: wtedy wczytuje je samo okno, jak zwykła przeglądarka
-- gdy logo z listy nie działa albo go nie ma, program bierze je z tego samego kanału w innej jakości lub z przewodnika TV
-- nieudane logo jest sprawdzane ponownie, zamiast znikać do końca oglądania
+Nowy, szybki ekran kanałów na telewizorze
+- grupy, listę kanałów, przewodnik TV i opis programu rysuje teraz sam program, a nie strona w jego wnętrzu
+- ostatnio oglądany kanał włącza się od razu po uruchomieniu, zanim wczyta się reszta programu
+- lista i przewodnik są zapamiętane, więc widać je od razu przy następnym włączeniu
+- reszta bez zmian: menu, filmy, seriale, ustawienia, PIN i ulubione działają jak dotąd
 
-Przewodnik TV
-- kanał, dla którego dostawca ma tylko część dnia, jest uzupełniany z darmowych przewodników
-- wpisy „Brak informacji” od dostawcy nie liczą się już jako program
-- duży przewodnik dostawcy nie zabiera miejsca na uzupełnianie braków
+Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-Szybkość na telewizorze
-- krótsze oczekiwanie na pierwszy obraz po zmianie kanału
-- szybsze otwieranie: program nie wczytuje już odtwarzaczy, których Android nie używa
-
-Uzupełnianie włącza się w Ustawienia → Przewodnik TV → „Uzupełniaj brakujący przewodnik”.
-
-English: channel logos are back and have fallbacks, partly missing guides are completed from free sources, channels start faster and the app opens faster on Android TV.
+English: a new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
