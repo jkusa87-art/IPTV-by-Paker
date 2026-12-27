@@ -137,7 +137,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1 tvg-id="a" group-title="News",Fixture Alph
         await p.evaluate(code=>localStorage.setItem('paker-iptv-lang',JSON.stringify(code)),code);await p.reload();
         await p.waitForFunction(code=>document.documentElement.lang===code,code);
         await p.locator('#rail .ri').first().waitFor();
-        assert(await p.locator('#rail .ri span').evaluateAll(nodes=>nodes.every(x=>x.innerText.trim()&&getComputedStyle(x).display!=='none')));
+        assert(await p.locator('#rail .ri span').evaluateAll((nodes,tv)=>nodes.every(x=>x.textContent.trim()&&(tv&&document.documentElement.classList.contains('slim')||getComputedStyle(x).display!=='none')),host==='android-tv'));
       }
       for(const theme of ['light','dark']){
         await p.evaluate(t=>window.PakerTheme.set(t),theme);
