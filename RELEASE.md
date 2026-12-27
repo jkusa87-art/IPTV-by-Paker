@@ -1,15 +1,22 @@
-## IPTV by Paker 2.6.1
+## IPTV by Paker 2.6.2
 
-Przewodnik TV dla większej liczby kanałów
-- trzecie darmowe źródło dla polskich kanałów: epgshare01.online (obok epg.ovh i iptv-epg.org)
-- lepsze dopasowanie nazw: program rozpoznaje kanał, gdy lista i przewodnik nazywają go trochę inaczej, np. „Kuchnia+” i „CANAL+ Kuchnia”
-- nowa lista Ustawienia → Przewodnik TV → „Kanały bez programu” pokazuje, czego nie ma w żadnym źródle
+Filmy na telewizorze
+- program nie powinien już wyłączać się po włączeniu filmu: odtwarzacz zbierał na zapas więcej, niż telewizor daje programowi pamięci; teraz bufor dopasowuje się do urządzenia
+- gdy telewizorowi zabraknie pamięci, program otwiera się na nowo zamiast znikać
+- powód nagłego zamknięcia widać w Ustawienia → O aplikacji (Android 11 i nowsze)
 
-Uzupełnianie włącza się w Ustawienia → Przewodnik TV → „Uzupełniaj brakujący przewodnik”. Program pobiera gotowe pliki i dopasowuje kanały u Ciebie; nie wysyła listy ani nazw kanałów.
+Szybsze działanie
+- listy, filmy i przewodnik pobierają się w tle i nie zatrzymują obrazu ani pilota
+- kanały widać od razu po starcie, a filmy i seriale wczytują się dopiero po wejściu w nie
+- przewodnik nie pobiera się już przy każdym uruchomieniu
+- plakaty i logo są zmniejszane i zapamiętywane na urządzeniu
+- wolny serwer nie zatrzymuje już pozostałych pobrań
 
-Klawiatura na telewizorze
-- układ jak w telefonie: pasek z polskimi literami, 123, emoji, przecinek, długa spacja, kropka i Enter
-- przezroczysta, a okno przeniesiesz w dowolne miejsce palcem, myszą albo pilotem (strzałka na pasku → ✥)
-- przytrzymany OK na literze pokazuje jej odmiany
+Przewodnik TV
+- duży przewodnik dostawcy nie przepada z powodu limitu rozmiaru lub czasu, a z urwanego pliku zostaje to, co przyszło
+- program dostają też kanały w grupach bez nazwy kraju i kanały, które dostawca nazywa trochę inaczej niż przewodnik
+- brakujący program pojedynczego kanału Xtream program sprawdza u dostawcy
+- gdy źródło nie odpowiada, zostaje poprzedni program
+- spakowane przewodniki działają także na starszych telewizorach
 
-English: a third free guide source for Polish channels, better matching of channel names and a list of channels that still have no guide; the on-screen TV keyboard now looks like a phone keyboard and can be moved anywhere.
+English: films should no longer close the app on TVs (the playback buffer now fits the device memory); lists, films and the guide load in the background, so start-up and the remote respond much faster; more channels get a TV guide.

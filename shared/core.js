@@ -27,7 +27,7 @@
     }
     return [line, ''];
   }
-  const MAX_LIST = 64 * 1024 * 1024, MAX_EPG = 128 * 1024 * 1024, MAX_XML_RECORD = 2 * 1024 * 1024;
+  const MAX_LIST = 64 * 1024 * 1024, MAX_EPG = 1536 * 1024 * 1024, MAX_XML_RECORD = 2 * 1024 * 1024;
   function normUrl(u) {
     u = String(u || '').trim();
     if (u && !/^[a-z][\w+.-]*:\/\//i.test(u)) u = 'https://' + u;
@@ -282,8 +282,9 @@
     if (m[7] && m[7] !== 'Z') { const sg = m[7][0] === '-' ? -1 : 1; t -= sg * ((+m[7].slice(1, 3)) * 60 + (+m[7].slice(3, 5))) * 60000; }
     return t;
   }
+  const TAGS = Object.create(null);
   function tag(body, name) {
-    const re = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'); const m = re.exec(body);
+    const re = TAGS[name] || (TAGS[name] = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i')); const m = re.exec(body);
     return m ? unesc(m[1]).trim() : '';
   }
   /* Parser przyrostowy: push(tekst) wiele razy, potem end(). Woła onChannel({id,names,icon}) i onProg(id,[start,stop,tytuł,opis]). */
@@ -300,12 +301,11 @@
           const e = buf.indexOf('</programme>', a);
           if (e < 0) { buf = buf.slice(a); return; }
           if (e - a > MAX_XML_RECORD) throw limitError();
-          const block = buf.slice(a, e);
           i = e + 12;
-          const head = block.slice(0, block.indexOf('>') + 1);
-          const at = attrs(head);
-          const ch = at.channel;
+          const at = attrs(buf.slice(a, buf.indexOf('>', a) + 1));
+          const ch = at.channel && at.channel.indexOf('&') >= 0 ? unesc(at.channel) : at.channel;
           if (!ch || (want && !want.has(ch))) continue;
+          const block = buf.slice(a, e);
           const st = xmltvTime(at.start), sp = xmltvTime(at.stop) || st + 3600000;
           if (sp < from || st > to) continue;
           onProg(ch, [st, sp, tag(block, 'title'), desc ? tag(block, 'desc').slice(0, 600) : '']);
@@ -319,7 +319,7 @@
           const names = []; const re = /<display-name[^>]*>([\s\S]*?)<\/display-name>/gi; let m;
           while ((m = re.exec(block))) names.push(unesc(m[1]).trim());
           const ic = /<icon[^>]*src="([^"]*)"/i.exec(block);
-          if (at.id) onChannel({ id: at.id, names, icon: ic ? unesc(ic[1]) : '' });
+          if (at.id) onChannel({ id: unesc(at.id), names, icon: ic ? unesc(ic[1]) : '' });
         } else {
           const e = buf.indexOf('>', a);
           if (e < 0) { buf = buf.slice(a); return; }
@@ -350,6 +350,47 @@
     for (const x of a) { const l = out[out.length - 1]; if (l && x[0] - l[0] < 60000) continue; if (l && l[1] > x[0]) out[out.length - 1] = [l[0], x[0], l[2], l[3]]; out.push(x); }
     return out;
   }
+  /* Kanały przewodnika pasujące do kanałów z listy. left: Map (nazwa epgName -> nazwa z listy) jednego kraju. cc ustawiony = źródło z wielu krajów,
+     więc kanał z końcówką innego kraju („Discovery.de”) nie pasuje. pairs(): najpierw nazwy dokładne, potem luźniejsze – tylko gdy pasuje dokładnie jeden kanał. */
+  let keyCh = null, keyVal = null;
+  const chKeys = (ch) => { if (keyCh !== ch) { keyCh = ch; const all = [...ch.names, ch.id]; keyVal = /\((?:niem|ang|czes|ros|węg)\.?\)/i.test(all.join(' ')) ? [] : all.map((x) => [epgName(x), epgLoose(x)]); } return keyVal; }; // obcojęzyczne odmiany pomijamy
+  function epgMatcher(left, cc) {
+    const nm = new Map(), lm = new Map(), loose = new Set(); for (const x of left.values()) { const z = epgLoose(x); if (z) loose.add(z); }
+    const home = (ch) => { const m = /\.([a-z]{2})\d?$/i.exec(ch.id); let c = m ? m[1].toUpperCase() : ''; if (c === 'UK') c = 'GB'; return c || groupCountry(ch.names[0]); };
+    return {
+      add(ch) { // true, gdy kanał przewodnika do czegoś pasuje
+        let hit = false, ok = !cc;
+        for (const [k, z] of chKeys(ch)) {
+          const a = left.has(k), b = z && loose.has(z); if (!a && !b) continue;
+          if (!ok) { const h = home(ch); if (h && h !== cc && h !== { '@en': 'GB' }[cc]) return false; ok = true; }
+          if (a) { if (!nm.has(k)) nm.set(k, []); nm.get(k).push(ch.id); hit = true; }
+          if (b) { if (!lm.has(z)) lm.set(z, new Map()); const v = lm.get(z); if (!v.has(k)) v.set(k, []); v.get(k).push(ch.id); hit = true; }
+        }
+        return hit;
+      },
+      pairs() { const out = [...nm]; for (const [k, name] of left) { const v = !nm.has(k) && lm.get(epgLoose(name)); if (v && v.size === 1) out.push([k, [...v.values()][0]]); } return out; }
+    };
+  }
+  /* Kraj kanału do wyboru przewodnika; gdy ani grupa, ani nazwa go nie zdradza („SPORT”), przyjmujemy kraj użytkownika. */
+  const epgCc = (c, home) => groupCountry(c.group) || groupCountry(c.name) || home || '';
+  const homeCc = (langs) => { for (const x of langs || []) { const l = String(x || '').toLowerCase(), m = /-([a-z]{2})$/.exec(l), c = { pl: 'PL', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', nl: 'NL', cs: 'CZ', sk: 'SK', uk: 'UA', ru: 'RU', tr: 'TR', zh: 'CN', pt: 'PT' }[l] || (m && m[1].toUpperCase()); if (c) return c; } return ''; };
+  /* Klucz programu dla kanału. get(klucz) -> program, n(nazwa) -> klucz. Najpierw to, co ma program na najbliższe godziny. */
+  const freshIn = (a, now) => !!a && a.some((x) => x[1] > now && x[0] < now + 43200000);
+  function epgFind(c, get, n, free, home, now) {
+    let any = ''; const seen = (k) => { if (!k) return false; const a = get(k); if (!a) return false; if (!any) any = k; return freshIn(a, now); };
+    if (seen(c.tvg)) return c.tvg;
+    let k = n(normName(c.tvgName || c.name)); if (seen(k)) return k;
+    if (c.tvgName && c.tvgName !== c.name) { k = n(normName(c.name)); if (seen(k)) return k; }
+    const cc = epgCc(c, home), nm = epgName(c.name); k = n('~' + cc + '|' + nm); if (seen(k)) return k;
+    if (free) { k = n(cc + '|' + nm); if (seen(k)) return k; }
+    return any;
+  }
+  /* get_short_epg: krótki program jednego kanału prosto od dostawcy (tytuły w base64) */
+  function xtShort(d) {
+    const un = (v) => { v = String(v || ''); try { return new TextDecoder().decode(Uint8Array.from(atob(v), (x) => x.charCodeAt(0))).trim(); } catch (e) { return v; } };
+    return mergeProgs(null, ((d && d.epg_listings) || []).map((x) => [+x.start_timestamp * 1000, +x.stop_timestamp * 1000, un(x.title), un(x.description).slice(0, 600)]).filter((x) => x[0] > 0 && x[1] > x[0] && x[2]));
+  }
+
   /* darmowe przewodniki dla kraju, w kolejności prób */
   const freeEpg = (cc) => { const c = { '@en': 'GB' }[cc] || cc; if (!/^[A-Z]{2}$/.test(c)) return []; const l = c.toLowerCase(); return [...(c === 'PL' ? ['https://epg.ovh/pl.gz'] : []), `https://iptv-epg.org/files/epg-${l}.xml.gz`, ...(c === 'PL' ? ['https://epgshare01.online/epgshare01/epg_ripper_PL1.xml.gz'] : [])]; };
 
@@ -385,5 +426,5 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

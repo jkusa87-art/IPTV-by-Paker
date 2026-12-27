@@ -101,10 +101,9 @@ class MainActivity : Activity() {
             visibility = View.INVISIBLE
         }
         root.addView(pv, FrameLayout.LayoutParams(1, 1))
-        web = WebView(this)
-        web.setBackgroundColor(Color.TRANSPARENT)
-        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        buildWeb("")
         setContentView(PakerEdge.wrap(this, root))
+        checkLastExit()
         // klawiatura ekranowa nie może zasłaniać pola: strona dostaje tylko widoczną część ekranu
         val seen = android.graphics.Rect(); val at = IntArray(2)
         if (isTv) root.viewTreeObserver.addOnGlobalLayoutListener {
@@ -113,6 +112,13 @@ class MainActivity : Activity() {
             if ((web.layoutParams as FrameLayout.LayoutParams).bottomMargin != pad) { (web.layoutParams as FrameLayout.LayoutParams).bottomMargin = pad; web.requestLayout() }
         }
 
+    }
+
+    private var goneAt = -60000L
+    private fun buildWeb(query: String) {
+        web = WebView(this)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         val s = web.settings
         s.javaScriptEnabled = true
@@ -128,6 +134,16 @@ class MainActivity : Activity() {
                 val u = request.url
                 if (u.host == HOST && u.path == "/proxy") return proxy(u)
                 return loader.shouldInterceptRequest(u)
+            }
+            /* Gdy systemowi zabraknie pamięci, zamyka proces strony. Bez tej obsługi Android zamykał wtedy cały program; teraz otwieramy stronę od nowa. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (view !== web) { view.destroy(); return true }
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - goneAt < 20000) return false // pada raz za razem: nie kręcimy się w kółko
+                goneAt = now
+                stopPlayer(); full = false; immersive()
+                root.removeView(view); view.destroy(); buildWeb("?safe")
+                return true
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST &&
                 !(!request.isForMainFrame && request.url.scheme == "https" && request.url.host == "pakersoft.com") // instrukcja w ramce wewnątrz programu
@@ -146,7 +162,7 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "PakerAndroid")
         web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
-        web.loadUrl("https://$HOST/assets/index.html")
+        web.loadUrl("https://$HOST/assets/index.html$query")
     }
 
     /** Telewizor: zawsze pełny ekran. Telefon: paski Androida znikają tylko przy oglądaniu na pełnym ekranie, inaczej zasłaniałyby belki programu. */
@@ -162,26 +178,43 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
     /* ---------- pobieranie list i przewodnika w imieniu strony (bez CORS i z http) ---------- */
-    /** Logo kanałów: krótko czekamy na martwe serwery i pozwalamy oknu zapamiętać obrazek. */
-    private val images: OkHttpClient by lazy { http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build() }
+    private val pictures by lazy { Pictures(java.io.File(cacheDir, "obrazki"), http) }
+    /** Odpowiedź oddajemy oknu od razu, a z serwerem łączymy się przy pierwszym czytaniu. Okno pyta o adresy po kolei, więc czekanie tutaj na wolny serwer zatrzymywało wszystko inne. */
+    private class Later(private val open: () -> java.io.InputStream) : java.io.InputStream() {
+        private var s: java.io.InputStream? = null
+        private var closed = false
+        private fun src(): java.io.InputStream { s?.let { return it }; val n = open(); synchronized(this) { s = n; if (closed) { n.close() } }; return n }
+        override fun read(): Int = src().read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = src().read(b, off, len)
+        override fun available(): Int = 0
+        override fun close() { synchronized(this) { closed = true; try { s?.close() } catch (e: Exception) { /* już zamknięty */ } } }
+    }
     private fun proxy(u: Uri): WebResourceResponse {
         val img = u.getQueryParameter("img") == "1"
         val target = u.getQueryParameter("u") ?: ""
         val ua = u.getQueryParameter("ua") ?: ""
         val cors = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to if (img) "max-age=86400" else "no-store")
+        fun answer(mime: String, body: java.io.InputStream) = WebResourceResponse(mime, null, 200, "OK", cors, body)
+        if (u.getQueryParameter("ping") == "1") return answer("text/plain", "ok".byteInputStream())
         if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(target)) return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", cors, "bad url".byteInputStream())
-        return try {
-            val rb = Request.Builder().url(target)
-            if (ua.isNotBlank()) rb.header("User-Agent", ua)
-            val r = (if (img) images else http).newCall(rb.build()).execute()
-            val body = r.body
-            val code = if (r.code in 300..399) 502 else r.code
-            WebResourceResponse(body?.contentType()?.let { "${it.type}/${it.subtype}" } ?: "application/octet-stream", null, code,
-                r.message.ifBlank { if (r.isSuccessful) "OK" else "Error" }, cors, body?.byteStream() ?: "".byteInputStream())
-        } catch (e: Exception) {
-            WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", cors, (e.message ?: "error").byteInputStream())
+        if (img) {
+            val w = (u.getQueryParameter("w")?.toIntOrNull() ?: 120).coerceIn(32, 640)
+            val svg = Uri.parse(target).path?.endsWith(".svg", true) == true
+            return answer(if (svg) "image/svg+xml" else "image/png", Later { pictures.open(target, w, ua, svg) })
         }
+        return answer("application/octet-stream", Later { download(target, ua) }) // pierwsze trzy znaki to kod odpowiedzi serwera
     }
+    private fun download(target: String, ua: String): java.io.InputStream = try {
+        val rb = Request.Builder().url(target)
+        if (ua.isNotBlank()) rb.header("User-Agent", ua)
+        val r = http.newCall(rb.build()).execute()
+        val code = if (r.code in 200..599 && r.code !in 300..399) r.code else 502
+        val raw = r.body?.byteStream() ?: "".byteInputStream()
+        /* spakowany plik (np. epg.xml.gz) rozpakowuje program: starsze telewizory nie potrafią tego w oknie */
+        val p = java.io.PushbackInputStream(raw, 2); val a = p.read(); val b = if (a < 0) -1 else p.read()
+        if (b >= 0) p.unread(b); if (a >= 0) p.unread(a)
+        java.io.SequenceInputStream("$code".byteInputStream(), if (a == 0x1f && b == 0x8b) java.util.zip.GZIPInputStream(p, 65536) else p)
+    } catch (e: Exception) { "502".byteInputStream() }
 
     /* ---------- odtwarzacz ---------- */
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
@@ -215,8 +248,53 @@ class MainActivity : Activity() {
 
     private fun emit(state: String, info: String = "") = js("window.IPTV&&IPTV.onPlayer(${JSONObject.quote(state)},${JSONObject.quote(info)})")
 
+    /**
+     * Ile filmu trzymać w pamięci. Film z serwera przychodzi szybciej, niż się ogląda, a domyślny bufor odtwarzacza rośnie wtedy do ponad 130 MB –
+     * więcej, niż wiele telewizorów daje całej aplikacji. Kanał na żywo nigdy tyle nie zbierze, dlatego program wyłączał się tylko przy filmach.
+     */
+    private fun bufferBytes(): Int {
+        val mb = 1024 * 1024
+        val low = (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+        val share = Runtime.getRuntime().maxMemory() / (if (opts.optString("buffer") == "l") 3 else 5)
+        val top = if (careful || low) 16L else if (opts.optString("buffer") == "l") 80L else 40L
+        return share.coerceIn(12L * mb, top * mb).toInt()
+    }
+
+    /* ---------- nagłe zamknięcia ---------- */
+    private val prefs by lazy { getSharedPreferences("iptv", Context.MODE_PRIVATE) }
+    private val myVersion: String by lazy { try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" } }
+    /** Film wyłączył już ten program na tym urządzeniu: odtwarzamy ostrożniej (mały bufor, bez przełączania trybu ekranu i bez tunelowania). */
+    private var careful = false
+    private var lastExit = ""
+    private fun checkLastExit() {
+        val film = prefs.getLong("film", 0L)
+        var bad = film > 0
+        if (Build.VERSION.SDK_INT >= 30) try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val names = mapOf(android.app.ApplicationExitInfo.REASON_CRASH to "CRASH", android.app.ApplicationExitInfo.REASON_CRASH_NATIVE to "CRASH_NATIVE",
+                android.app.ApplicationExitInfo.REASON_ANR to "ANR", android.app.ApplicationExitInfo.REASON_LOW_MEMORY to "LOW_MEMORY", android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE to "RESOURCES")
+            val all = am.getHistoricalProcessExitReasons(packageName, 0, 10).filter { it.processName == packageName }
+            all.firstOrNull { it.reason in names }?.let {
+                val what = (it.description ?: "").lines().first().take(120)
+                lastExit = JSONObject().put("at", it.timestamp).put("why", listOf(names[it.reason], if (it.rss > 0) "${it.rss / 1024} MB" else "", what).filter { x -> !x.isNullOrBlank() }.joinToString(" · ")).toString()
+            }
+            bad = film > 0 && all.any { it.reason in names && it.timestamp >= film }
+        } catch (e: Exception) { /* brak danych */ }
+        val e = prefs.edit().remove("film")
+        if (bad) e.putString("careful", myVersion)
+        e.apply()
+        careful = bad || prefs.getString("careful", "") == myVersion
+    }
+    private val filmOk = Runnable { prefs.edit().remove("film").apply() }
+    /** Znacznik na czas pierwszej półtorej minuty filmu; zostaje, gdy program nagle zniknie. */
+    private fun markFilm(on: Boolean) {
+        root.removeCallbacks(filmOk)
+        if (on) { prefs.edit().putLong("film", System.currentTimeMillis()).commit(); root.postDelayed(filmOk, 90000) } else if (prefs.contains("film")) filmOk.run()
+    }
+
     private fun buildPlayer(ua: String): ExoPlayer {
-        val key = listOf(opts.optString("buffer"), opts.optString("decoder"), opts.optBoolean("passthrough", true), opts.optBoolean("tunnel"), ua).joinToString("|")
+        val tunnel = opts.optBoolean("tunnel") && !careful
+        val key = listOf(opts.optString("buffer"), opts.optString("decoder"), opts.optBoolean("passthrough", true), tunnel, ua).joinToString("|")
         player?.let { if (key == playerKey) return it; it.release() }
         playerKey = key
         val sw = opts.optString("decoder") == "sw"
@@ -234,9 +312,9 @@ class MainActivity : Activity() {
             MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
         })
         val (minB, maxB) = when (opts.optString("buffer")) { "s" -> 6000 to 20000; "l" -> 30000 to 120000; else -> 15000 to 50000 }
-        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, 1500, 3000).build()
+        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(minB, maxB, 1500, 3000).setTargetBufferBytes(bufferBytes()).setPrioritizeTimeOverSizeThresholds(false).build()
         val ts = DefaultTrackSelector(this)
-        ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(opts.optBoolean("tunnel")))
+        ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(tunnel))
         val ds = OkHttpDataSource.Factory(http).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
         val p = ExoPlayer.Builder(this, rf).setTrackSelector(ts).setLoadControl(lc)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(ds)).build()
@@ -264,7 +342,7 @@ class MainActivity : Activity() {
     private fun autoFrameRate(tracks: Tracks) {
         if (Build.VERSION.SDK_INT < 23) return
         val lp = window.attributes
-        if (!opts.optBoolean("afr", true)) { if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp }; return }
+        if (careful || !opts.optBoolean("afr", true)) { if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp }; return }
         var fps = 0f
         for (g in tracks.groups) if (g.type == C.TRACK_TYPE_VIDEO) for (i in 0 until g.length) if (g.isTrackSelected(i)) fps = g.getTrackFormat(i).frameRate
         if (fps <= 1f) return
@@ -281,6 +359,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopPlayer() {
+        markFilm(false)
         web.removeCallbacks(tick)
         player?.let { it.stop(); it.clearMediaItems() }
         pv.visibility = View.INVISIBLE
@@ -288,9 +367,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 23) { val lp = window.attributes; if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp } }
     }
 
-    override fun onStop() { super.onStop(); hidden = true; player?.pause() }
+    override fun onStop() { super.onStop(); hidden = true; markFilm(false); player?.pause() }
     override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick() } } } }
-    override fun onDestroy() { player?.release(); player = null; web.removeJavascriptInterface("PakerAndroid"); web.destroy(); super.onDestroy() }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) pictures.pause() }
+    override fun onDestroy() { markFilm(false); player?.release(); player = null; web.removeJavascriptInterface("PakerAndroid"); web.destroy(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -331,19 +411,24 @@ class MainActivity : Activity() {
             runOnUiThread {
                 opts = try { JSONObject(optsJson) } catch (e: Exception) { JSONObject() }
                 aspect()
-                val p = buildPlayer(ua)
-                val b = MediaItem.Builder().setUri(url)
-                if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-                if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
-                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-                val start = opts.optLong("start", 0L)
-                if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
-                p.prepare(); p.playWhenReady = true
-                startTick()
-                p.volume = 1f
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                markFilm(!opts.optBoolean("live", true))
+                try { start(url, ua) } catch (e: Exception) { emit("error", e.javaClass.simpleName) } // np. nieobsługiwany rodzaj adresu
             }
         }
+        private fun start(url: String, ua: String) {
+            val p = buildPlayer(ua)
+            val b = MediaItem.Builder().setUri(url)
+            if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+            if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+            val start = opts.optLong("start", 0L)
+            if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
+            p.prepare(); p.playWhenReady = true
+            startTick()
+            p.volume = 1f
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        @JavascriptInterface fun lastExit(): String = this@MainActivity.lastExit
         @JavascriptInterface fun setOpts(optsJson: String) { runOnUiThread { opts = try { JSONObject(optsJson) } catch (e: Exception) { opts }; aspect() } }
         @JavascriptInterface fun stop() { runOnUiThread { stopPlayer() } }
         @JavascriptInterface fun setRect(x: Int, y: Int, w: Int, h: Int) {
