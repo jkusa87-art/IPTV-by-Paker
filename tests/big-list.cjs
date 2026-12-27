@@ -48,7 +48,9 @@ function* guide() {
   await p.addInitScript(() => { window.__see = 0; const f = () => { const o = document.querySelector('#osd'), e = document.querySelector('#empty'); if (o && !o.hidden && window.__play == null) window.__play = document.querySelectorAll('#rows .cn').length; if (e && /Brak kana/.test(e.textContent)) window.__see++; }; new MutationObserver(f).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); });
   await p.reload(); await rows(); await p.waitForTimeout(1500); const q = await p.evaluate(() => [window.__play, window.__see, document.documentElement.classList.contains('fsmode'), JSON.parse(localStorage.getItem('paker-iptv-last'))]); assert.deepEqual(q, [0, 0, true, id]);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); if (await p.evaluate(() => document.documentElement.classList.contains('fsmode'))) await p.keyboard.press('Escape'); await p.locator('#rows .row.playing').waitFor({ timeout: 10000 });
+  // drugie wejście w filmy po włączeniu programu: kategorie i plakaty z zapamiętanego ekranu
+  t = Date.now(); await p.click('[data-nav=movies]'); await p.waitForFunction(() => document.querySelectorAll('#vgrid .vc').length > 20 && document.querySelectorAll('#vclist .gi').length > 60, null, { timeout: 60000 }); R.filmyDrugiRaz = Date.now() - t;
   console.log(JSON.stringify(R)); assert.deepEqual(errors, []);
-  if (check) { assert.equal(R.przewodnikPonownie, 0, 'przewodnik pobrany drugi raz tuż po starcie'); assert.ok(R.klawiszFilmy < 150 && R.klawiszWDol < 250 && R.klawiszKanaly < 150, 'wolna reakcja na pilota'); assert.ok(R.zaciecia1.max < 6000, 'zacięcie przy pobieraniu'); }
+  if (check) { assert.equal(R.przewodnikPonownie, 0, 'przewodnik pobrany drugi raz tuż po starcie'); assert.ok(R.klawiszFilmy < 150 && R.klawiszWDol < 250 && R.klawiszKanaly < 150, 'wolna reakcja na pilota'); assert.ok(R.zaciecia1.max < 6000, 'zacięcie przy pobieraniu'); assert.ok(R.filmyDrugiRaz < 1500, 'filmy otwierają się wolno'); }
   await br.close(); srv.close(); console.log('PASS duża lista');
 })().catch((e) => { console.error(e); process.exit(1); });

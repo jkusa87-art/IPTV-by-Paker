@@ -148,6 +148,8 @@
       }
     }
     vodState[kind] = 'ok'; vodVer++; if (view === kind) vodRender(true);
+    /* pierwszy ekran plakatów na następny raz: pokazuje się, zanim wczyta się cała lista */
+    const top = vodAll(kind).slice(0, 60); if (top.length) store.set('vtop-' + kind, top.map((x) => (x.plot ? Object.assign({}, x, { plot: '' }) : x)));
   }
   function setListData(l, d) {
     const old = listCh.get(l.id) || [];
@@ -1559,14 +1561,18 @@
   const vodKeyNow = () => { const st = VS[view]; return [view, st.cat, st.q, st.sort, vodVer].join('|'); };
   function vodCompute() {
     if (vDone && vDone === vodKeyNow()) return; // przeliczamy tylko po zmianie danych, a nie przy każdym ruchu pilota
-    const st = VS[view], all = vodAll(view);
+    const st = VS[view], early = vodState[view] !== 'ok', was = (vCats[st.ci] || {}).id; let all = vodAll(view), total = all.length;
     const cm = new Map();
-    for (const x of all) { const g = x.group || T('Bez kategorii'); cm.set(g, (cm.get(g) || 0) + 1); }
+    if (early) { // lista dopiero się wczytuje: kategorie i liczby bierzemy ze spisu, a plakaty z poprzedniego razu
+      total = 0; for (const l of enabledLists()) for (const [g0, n] of groupsOf(view, l)) if (!isOff(view, l, g0) && (adultOn() || !C.adultGroup(g0))) { const g = g0 || T('Bez kategorii'); cm.set(g, (cm.get(g) || 0) + n); total += n; }
+      if (!all.length) { const on = new Set(enabledLists().map((l) => l.id)); all = (store.get('vtop-' + view, []) || []).filter((x) => x && on.has(x.list) && !vhidden.has(view + '|' + x.list + '|' + (x.group || '')) && (adultOn() || !isAdult(x, true))); }
+    } else for (const x of all) { const g = x.group || T('Bez kategorii'); cm.set(g, (cm.get(g) || 0) + 1); }
     vCont = new Map();
     for (const k in vpos) { const e = vpos[k]; if (e && e.kind === view && e.ref) { const p = vCont.get(e.ref); if (!p || e.at > p.at) vCont.set(e.ref, e); } }
     const cont = all.filter((x) => vCont.has(vref(x)) && !vodLocked.has(x.group || T('Bez kategorii'))).sort((x, y) => vCont.get(vref(y)).at - vCont.get(vref(x)).at);
-    vCats = [{ id: '@all', name: T('Wszystkie'), n: all.length }].concat(cont.length ? [{ id: '@cont', name: T('Kontynuuj oglądanie'), n: cont.length }] : []).concat([...cm.entries()].sort((a, b) => a[0].localeCompare(b[0], LANG)).map(([g, n]) => ({ id: g, name: g, n })));
+    vCats = [{ id: '@all', name: T('Wszystkie'), n: total }].concat(cont.length ? [{ id: '@cont', name: T('Kontynuuj oglądanie'), n: cont.length }] : []).concat([...cm.entries()].sort((a, b) => a[0].localeCompare(b[0], LANG)).map(([g, n]) => ({ id: g, name: g, n })));
     if (!vCats.some((c) => c.id === st.cat)) st.cat = '@all';
+    if (was) { const i = vCats.findIndex((c) => c.id === was); if (i >= 0) st.ci = i; } // dopisana kategoria nie przesuwa zaznaczenia
     const q = C.fold(st.q);
     let a = (st.cat === '@cont' ? cont : all).filter((x) => (st.cat === '@all' || st.cat === '@cont' || (x.group || T('Bez kategorii')) === st.cat) && (!q || C.fold(x.name).indexOf(q) >= 0));
     if (st.cat === '@all') a = a.filter((x) => !vodLocked.has(x.group || T('Bez kategorii')));
@@ -1582,17 +1588,18 @@
   }
   function vodRender(keepScroll) {
     slim(); const st = VS[view]; vodCompute();
-    if (setHtml($('#vclist'), vCats.map((c, i) => `<li class="gi${c.id === st.cat ? ' cur' : ''}" data-i="${i}">${vodLocked.has(c.id) ? IC.lock : ''}<span class="gn">${esc(c.name)}</span><small>${c.n}</small></li>`).join(''))) vCatEls = $$('#vclist .gi');
+    const here = view === 'movies' ? T('Filmy') : T('Seriale');
+    if (setHtml($('#vclist'), (isTv ? `<li class="vhd">${here}</li>` : '') + vCats.map((c, i) => `<li class="gi${c.id === st.cat ? ' cur' : ''}" data-i="${i}">${vodLocked.has(c.id) ? IC.lock : ''}<span class="gn">${esc(c.name)}</span><small>${c.n}</small></li>`).join(''))) vCatEls = $$('#vclist .gi');
     vCatEls.forEach((li, i) => li.classList.toggle('sel', zone === 'vcats' && i === st.ci));
-    { const cat = st.cat !== '@all' && vCats.find((c) => c.id === st.cat); $('#vtitle').innerHTML = `${view === 'movies' ? T('Filmy') : T('Seriale')}${isTv ? '<small>' + esc(cat ? cat.name : T('Wszystkie')) + ' · ' + vItems.length + '</small>' : ' · ' + vItems.length}`; }
+    { const cat = st.cat !== '@all' && vCats.find((c) => c.id === st.cat); const n = st.q || !vCats.length ? vItems.length : (cat || vCats[0]).n; $('#vtitle').innerHTML = isTv ? `<span>${here}</span><small>${esc(cat ? cat.name : T('Wszystkie'))} · ${n}</small>` : `${here} · ${n}`; }
     $('#vsort').textContent = T('Sortuj') + ': ' + sortName(st.sort);
     $('#vq').value = st.q;
     st.idx = Math.max(0, Math.min(st.idx, vItems.length - 1));
     if (st.idx >= st.lim) st.lim = Math.ceil((st.idx + 1) / PAGE) * PAGE;
     const g = $('#vgrid'), key = vDone + '|' + S.showLogo, end = Math.min(st.lim, vItems.length);
     const more = () => (end < vItems.length ? `<div class="vmore muted">…</div>` : '') + (!vItems.length ? vodState[view] === 'ok' ? `<div class="vempty muted">${T('Brak pozycji.')}</div>` : '<div class="vempty"><i class="spin" style="display:inline-block"></i></div>' : '');
-    if (vShown !== key || g._n > end) { const top = keepScroll ? g.scrollTop : 0; g.innerHTML = vItems.slice(0, end).map(vodCard).join('') + more(); g.scrollTop = top; vShown = key; vSel = null; }
-    else { if (g._n < end) { const m = g.querySelector('.vmore'); if (m) m.remove(); g.insertAdjacentHTML('beforeend', vItems.slice(g._n, end).map((x, i) => vodCard(x, g._n + i)).join('') + more()); } if (!keepScroll) g.scrollTop = 0; }
+    if (vShown !== key || g._n > end) { const top = keepScroll ? g.scrollTop : 0; const h = vItems.slice(0, end).map(vodCard).join('') + more(); if (h !== g._h || !g.firstChild) { g.innerHTML = g._h = h; vSel = null; } g.scrollTop = top; vShown = key; }
+    else { if (g._n < end) { g._h = ''; const m = g.querySelector('.vmore'); if (m) m.remove(); g.insertAdjacentHTML('beforeend', vItems.slice(g._n, end).map((x, i) => vodCard(x, g._n + i)).join('') + more()); } if (!keepScroll) g.scrollTop = 0; }
     g._n = end; if (vSel) vSel.classList.remove('sel'); vSel = zone === 'vgrid' && end ? g.children[st.idx] : null; if (vSel) vSel.classList.add('sel');
     const bs = $('#vsort'); bs.classList.toggle('sel', zone === 'vbar' && zoneIdx === 0);
     const bq = $('#vq'); bq.classList.toggle('sel', zone === 'vbar' && zoneIdx === 1);
@@ -1814,7 +1821,7 @@
   function setView(v) {
     activeNav = v;
     view = v === 'fav' ? 'live' : v;
-    clearTimeout(vodFree); if (android && !isVodView()) vodFree = setTimeout(() => { if (!isVodView()) { vodDrop(); $('#vgrid').innerHTML = ''; } }, 60000); // filmy oddają pamięć podczas oglądania telewizji
+    clearTimeout(vodFree); if (android && !isVodView()) vodFree = setTimeout(() => { if (!isVodView()) { vodDrop(); $('#vgrid').innerHTML = ''; } }, 600000); // po 10 minutach oglądania telewizji filmy oddają pamięć
     $$('#rail .ri').forEach(b => {
       const current = b.dataset.nav === activeNav;
       b.classList.toggle('cur', current);
@@ -1848,8 +1855,10 @@
     if (!isTv) return; const h = document.documentElement.classList; if (zone === 'rail') h.remove('slim'); else if (/^(groups|recent|recentMore|rows|cells|vcats|vgrid|vbar|sites)$/.test(zone)) h.add('slim');
     if (zone === 'vgrid' || zone === 'vbar') h.add('vwide'); else if (zone !== 'panel') h.remove('vwide');
   }
+  /* W menu: filmy i seriale zaczynają się wczytywać, zanim ktoś je otworzy. */
+  let preT = 0; function preload() { clearTimeout(preT); if (zone === 'rail') preT = setTimeout(() => { if (zone !== 'rail' || document.hidden || booting) return; const n = ($$('#rail .ri')[zoneIdx] || { dataset: {} }).dataset.nav, a = n === 'series' ? ['series', 'movies'] : ['movies', 'series']; needVod(a[0]).then(() => needVod(a[1])).catch(() => { /* wczytają się po wejściu */ }); }, 350); }
   function paintFocus() {
-    slim();
+    slim(); preload();
     const rail = $$('#rail .ri');
     rail.forEach((b, i) => b.classList.toggle('sel', zone === 'rail' && i === zoneIdx));
     if (rail.includes(document.activeElement)) {

@@ -320,6 +320,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun groupAt(y: Int): Int { val i = ((y - gTop + gScroll) / itemH()).toInt(); return if (y >= gTop && i in groups.indices && !groups[i].head) i else -1 }
     private fun drawGroups(c: Canvas) {
         block(c, rg, look.glass); c.save(); c.clipRect(rg); val p = 6 * d; val l = rg.left + p; val r = rg.right - p; var y = rg.top + p; val rec = recents()
+        text(c, look.s("live"), l + 8 * d, y + 12 * d, r - l - 16 * d, rem() * 1.12f, look.acc, true); y += 28 * d // nazwa zakładki
         if (rec.isNotEmpty()) {
             text(c, look.s("recent").uppercase(look.lang), l + 8 * d, y + 10 * d, r - l, rem() * .78f, look.mut, true); y += 21 * d; val h = 29 * look.fs * d
             rec.forEachIndexed { i, ch -> val on = focusHere && zone == Zone.RECENT && i == ri; if (on) round(c, l, y, r, y + h, 8 * d, look.acc); logo(c, ch, l + 8 * d, y + h / 2 - 10 * d, 28 * d, 20 * d); text(c, ch.name, l + 44 * d, y + h / 2, r - l - 50 * d, rem(), if (on) dark else look.txt); y += h }

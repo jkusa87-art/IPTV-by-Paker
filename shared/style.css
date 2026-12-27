@@ -436,3 +436,4 @@ html.tv #rail .ri.cur:not(.sel){background:none;box-shadow:none;font-weight:inhe
 @media (orientation:landscape){html.tv.slim #rail{width:3.6rem;padding-left:6px;padding-right:6px}html.tv.slim #rail .ri{justify-content:center;padding-left:0;padding-right:0}html.tv.slim #rail .ri span{display:none}}
 html.tv #vclist{width:17rem}html.tv.vwide #vclist{display:none}
 html.tv #vtitle{display:flex;flex-direction:column;line-height:1.2}#vtitle small{font-size:.8rem;font-weight:500;color:var(--mut)}
+html.tv .vhd{position:sticky;top:-6px;z-index:1;margin:-6px -6px 4px;padding:10px 16px 8px;background:var(--bg);font-weight:700;font-size:1.05rem;color:var(--acc)}html.tv:not(.vwide) #vtitle span{display:none}html.tv:not(.vwide) #vtitle small{font-size:1rem;color:var(--txt)}
