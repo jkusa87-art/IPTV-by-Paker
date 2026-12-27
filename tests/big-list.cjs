@@ -42,6 +42,12 @@ function* guide() {
   await p.evaluate(() => document.querySelector('#rows .row').scrollIntoView()); R.klawiszKanaly = await press('ArrowDown', 40); await longs();
   t = Date.now(); await p.click('[data-nav=movies]'); await p.waitForFunction(() => document.querySelectorAll('#vgrid .vc').length > 20, null, { timeout: 60000 }); R.otwarcieFilmow = Date.now() - t; await p.waitForTimeout(6000);
   assert.match(await p.textContent('#vtitle'), /60000$/); await p.keyboard.press('ArrowRight'); R.klawiszFilmy = await press('ArrowRight', 30); R.klawiszWDol = await press('ArrowDown', 30); R.pamiecFilmy = await mem();
+  // ostatni kanał startuje przed wczytaniem listy, a w tym czasie nie widać „Brak kanałów”
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('paker-iptv-settings') || '{}'); s.lastOnStart = true; localStorage.setItem('paker-iptv-settings', JSON.stringify(s)); });
+  await p.click('[data-nav=live]'); await p.locator('#rows .row .ch').nth(2).click(); const id = await p.evaluate(() => JSON.parse(localStorage.getItem('paker-iptv-last')));
+  await p.addInitScript(() => { window.__see = 0; const f = () => { const o = document.querySelector('#osd'), e = document.querySelector('#empty'); if (o && !o.hidden && window.__play == null) window.__play = document.querySelectorAll('#rows .cn').length; if (e && /Brak kana/.test(e.textContent)) window.__see++; }; new MutationObserver(f).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); });
+  await p.reload(); await rows(); await p.waitForTimeout(1500); const q = await p.evaluate(() => [window.__play, window.__see, document.documentElement.classList.contains('fsmode'), JSON.parse(localStorage.getItem('paker-iptv-last'))]); assert.deepEqual(q, [0, 0, true, id]);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); if (await p.evaluate(() => document.documentElement.classList.contains('fsmode'))) await p.keyboard.press('Escape'); await p.locator('#rows .row.playing').waitFor({ timeout: 10000 });
   console.log(JSON.stringify(R)); assert.deepEqual(errors, []);
   if (check) { assert.equal(R.przewodnikPonownie, 0, 'przewodnik pobrany drugi raz tuż po starcie'); assert.ok(R.klawiszFilmy < 150 && R.klawiszWDol < 250 && R.klawiszKanaly < 150, 'wolna reakcja na pilota'); assert.ok(R.zaciecia1.max < 6000, 'zacięcie przy pobieraniu'); }
   await br.close(); srv.close(); console.log('PASS duża lista');

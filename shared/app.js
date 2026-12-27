@@ -598,7 +598,7 @@
   }
 
   /* ---------- pusty stan ---------- */
-  let view = 'live', activeNav = 'live';
+  let view = 'live', activeNav = 'live', booting = true;
   function renderEmpty() {
     const e = $('#empty');
     let msg = '', btn = '';
@@ -616,6 +616,8 @@
       msg = `<h2>${T('Witaj w {n}', { n: esc(NAME) })}</h2><p>${T('Dodaj listę kanałów od swojego dostawcy telewizji internetowej: adres M3U, plik M3U albo dane Xtream Codes.')}</p>`;
       btn = `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
       if (!android && !desktop) btn += `<p class="muted small" style="max-width:34rem">${T('Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.')}</p>`;
+    } else if (booting) {
+      msg = '<i class="spin big"></i>'; // lista jeszcze się wczytuje: nie straszymy brakiem kanałów
     } else if (!chans.size) {
       msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>`;
       btn = `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>`;
@@ -807,7 +809,7 @@
     if (!ch) return;
     P.play(ch, opt);
     recent = [ch.id].concat(recent.filter((x) => x !== ch.id)).slice(0, 30);
-    store.set('recent', recent); store.set('last', ch.id);
+    store.set('recent', recent); store.set('last', ch.id); store.set('lastCh', ch);
     renderRecent(); renderRows(); osdUpdate();
   }
 
@@ -1934,18 +1936,22 @@
   (async function start() {
     if (android && !store.get('welcomed', false)) splash();
     if (D && D.setUA) D.setUA(S.ua);
-    setView('live');
-    await loadStored();
-    rebuild();
-    zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
     const safe = /[?&]safe\b/.test(location.search); // okno padło i otwieramy je na nowo: bez automatycznego odtwarzania
-    loadEpg().catch(() => { /* brak */ }); loadVodMeta();
-    if (S.lastOnStart && !safe) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
+    setView('live');
+    /* ostatni kanał gra od razu, zanim wczyta się cała lista */
+    const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
+    if (quick) { P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
+    await loadStored(); booting = false;
+    rebuild();
+    if (quick && P.cur && P.cur.ch === quick) { const c = chans.get(quick.id); if (c) { P.cur.ch = c; const i = groupChans.indexOf(c); if (i >= 0) selRow = i; renderRows(); } else if (chans.size) { P.stop(); exitFull(); } }
+    zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
+    const guide = loadEpg().catch(() => { /* brak */ }); loadVodMeta();
+    if (S.lastOnStart && !safe && !quick) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
     if (android && chans.size) await new Promise((ok) => setTimeout(ok, 6000)); // najpierw obraz i menu, potem pobieranie
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000 || (l.type === 'xt' && !l.vod && l.vodv !== 2)));
     if (store.get('needUpdate', false) || ((S.listsOnStart || lists.some((l) => l.on !== false && l.type === 'xt' && !l.vod && l.vodv !== 2)) && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
     /* przewodnik sięga kilka dni naprzód, więc nie pobieramy go przy każdym włączeniu */
-    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== 3 || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true);
+    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== 3 || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true); else guide.then(askFreeEpg);
     setInterval(() => { if (Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true); }, 3600000);
   })();
 })();

@@ -171,6 +171,7 @@ html.paker-ad-on #panel{bottom:var(--paker-ad-h,48px)}
 .ck{width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid var(--mut);display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ck.on{background:var(--acc);border-color:var(--acc);color:#04101f}.pi.sel .ck.on{background:#04101f;border-color:#04101f;color:var(--acc)}
 .spin{width:18px;height:18px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:sp 1s linear infinite;flex:none}
+.spin.big{width:44px;height:44px;border-width:4px;color:var(--acc);margin:14px}
 @keyframes sp{to{transform:rotate(360deg)}}
 
 /* okna */

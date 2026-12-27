@@ -7,6 +7,7 @@ Filmy na telewizorze
 
 Szybsze działanie
 - listy, filmy i przewodnik pobierają się w tle i nie zatrzymują obrazu ani pilota
+- ostatnio oglądany kanał włącza się od razu, zanim wczyta się cała lista
 - kanały widać od razu po starcie, a filmy i seriale wczytują się dopiero po wejściu w nie
 - przewodnik nie pobiera się już przy każdym uruchomieniu
 - plakaty i logo są zmniejszane i zapamiętywane na urządzeniu
