@@ -1,3 +1,9 @@
+## IPTV by Paker 2.6.2
+
+- Kandydat do wydania: pełny zestaw instalatorów musi pochodzić z jednej kompilacji, w tym oba pakiety macOS. Weryfikacja ciągłości podpisu Androida i rosnącego versionCode pozostaje obowiązkowa.
+
+English: release candidate requiring fresh artifacts from all platforms in one successful build, with Android signature and increasing versionCode checks preserved.
+
 ## IPTV by Paker 2.6.1
 
 Przewodnik TV dla większej liczby kanałów
