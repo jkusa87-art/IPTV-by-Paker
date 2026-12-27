@@ -20,6 +20,7 @@
   "overrides": {
     "tar@<8.0.2": "8.0.5",
     "minimatch@>=7.0.0 <11.0.25": "11.0.25",
+    "@electron/universal": { "minimatch": "11.0.25" },
     "@isaacs/nonrecursive-glob-match@>=1.0.1 <=1.1.10": "1.1.11",
     "semver@>=7.0.0 <7.8.6": "7.8.6"
   },
