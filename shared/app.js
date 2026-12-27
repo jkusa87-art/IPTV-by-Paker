@@ -642,7 +642,7 @@
     const empty = !!msg;
     e.hidden = !empty; $('#top').hidden = empty || showVod; $('#epg').hidden = empty || showVod;
     $('#vod').hidden = !showVod;
-    $('#gcol').hidden = isVodView() || view === 'rec' || !chans.size;
+    $('#gcol').hidden = isVodView() || view === 'rec' || !chans.size || (empty && activeNav === 'fav'); // pusta kolumna przesuwała napis w prawo
     if (showVod) { vodRender(); }
     else if (empty) {
       e.innerHTML = `<div class="empty-content"><img class="anim" src="icon-anim.webp" alt="">${msg}<div class="empty-actions">${btn}</div></div>`;
@@ -1957,7 +1957,7 @@
       return true;
     }
     if (zone === 'rows' || zone === 'cells') {
-      if (!groupChans.length) { if (k === 'left') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } return true; }
+      if (!groupChans.length) { if (k === 'left' && $('#gcol').hidden) toRail(); else if (k === 'left') { zone = 'groups'; zoneIdx = groups.findIndex((g) => g.id === curGroup); paintFocus(); } return true; }
       if (zone === 'rows' && compactGroups() && k === 'up' && selRow === 0) { zone = 'groups'; zoneIdx = Math.max(0, groups.findIndex(g => g.id === curGroup)); paintFocus(); return true; }
       if (k === 'up' || k === 'down' || k === 'pgup' || k === 'pgdn') {
         const d = { up: -1, down: 1, pgup: -8, pgdn: 8 }[k];

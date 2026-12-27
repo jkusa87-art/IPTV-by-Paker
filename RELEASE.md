@@ -1,4 +1,9 @@
-## IPTV by Paker 2.7.6
+## IPTV by Paker 2.7.7
+
+- puste Ulubione: ikona i opis są na środku
+- zaznaczenie z pilota rysuje się w środku przycisku i nie wychodzi na sąsiednie
+
+Z wersji 2.7.6
 
 - po uruchomieniu program sprawdza, czy jest nowa wersja, i pyta: „Aktualizuj” albo „Pomiń”
 
