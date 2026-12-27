@@ -65,7 +65,7 @@ class TvScreenTest {
             // grupy, menu strony po lewej, ustawienia nad listą
             press(KeyEvent.KEYCODE_DPAD_LEFT); assertTrue(raw(sc), raw(sc).startsWith("GROUPS")); val g = probe(sc); press(KeyEvent.KEYCODE_DPAD_DOWN); assertNotEquals(g, probe(sc)); Thread.sleep(500); shot("5-grupy")
             wait(sc, "strona zna grupę") { eval(sc, "JSON.parse(localStorage.getItem('paker-iptv-group'))").contains("PL|") }
-            press(KeyEvent.KEYCODE_DPAD_LEFT); wait(sc, "menu") { eval(sc, "!!document.querySelector('#rail .ri.sel')") == "true" && raw(sc).endsWith("true|false|false") }; shot("9-menu")
+            press(KeyEvent.KEYCODE_DPAD_LEFT); wait(sc, "menu") { eval(sc, "!!document.querySelector('#rail .ri.sel')") == "true" && raw(sc).endsWith("true|false|true") }; shot("9-menu")
             eval(sc, "document.querySelector('[data-nav=settings]').click();true"); wait(sc, "ustawienia") { eval(sc, "!document.querySelector('#panel').hidden") == "true" }; shot("6-ustawienia"); press(KeyEvent.KEYCODE_BACK)
             wait(sc, "ustawienia zamknięte") { eval(sc, "document.querySelector('#panel').hidden") == "true" }
             press(KeyEvent.KEYCODE_DPAD_RIGHT); wait(sc, "z menu do grup") { raw(sc).startsWith("GROUPS") && raw(sc).endsWith("true|true|true") }; Thread.sleep(2500)

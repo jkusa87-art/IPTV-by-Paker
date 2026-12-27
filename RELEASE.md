@@ -1,6 +1,9 @@
 ## IPTV by Paker 2.7.2
 
 - pasy nad i pod obrazem są zawsze czarne
+- menu po lewej zwęża się do ikon, gdy przechodzisz dalej, a następna kolumna dosuwa się do lewej: w filmach, serialach i TV na żywo; w filmach mieści się więcej plakatów
+- na ekranie jest jedno zaznaczenie, a to, co otwarte, pokazuje tytuł
+- OK działa na przyciskach okien także podczas oglądania
 
 Z wersji 2.7.1
 

@@ -1492,7 +1492,7 @@
   const natLook = () => {
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
     return { bg: v('--bg'), bg2: v('--bg2'), panel2: v('--panel2'), line: v('--line'), txt: v('--txt'), mut: v('--mut'), acc: v('--acc'), ov: 1 - Math.min(80, Math.max(0, S.alpha)) / 100, cell: v('--cell'), past: v('--past'), fs: { s: .9, m: 1, l: 1.15, xl: 1.3 }[S.font] || 1,
-      num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), recent: T('Ostatnio oglądane'), more: T('Pokaż więcej'), less: T('Pokaż mniej'), next: T('Następnie'),
+      num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { live: T('TV na żywo'), none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), recent: T('Ostatnio oglądane'), more: T('Pokaż więcej'), less: T('Pokaż mniej'), next: T('Następnie'),
         hint: S.epgFree ? '' : T('Ustawienia') + ' → ' + T('Przewodnik TV') + ' → ' + T('Uzupełniaj brakujący przewodnik') } };
   };
   function natList() { clearTimeout(natLT); natLT = setTimeout(() => {
@@ -1521,8 +1521,8 @@
   function natPlace() {
     if (booting) return; // do tego czasu program pokazuje zapisaną listę
     const d = window.devicePixelRatio || 1, q = (x) => { const b = $(x).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * d)); }, on = natShown(), rail = on && !NZONES.includes(zone), h = document.documentElement.classList;
-    h.toggle('natlive', on); h.toggle('natin', on && !rail); // panel programu zastępuje menu, a menu – panel
-    const m = q('#rail'), j = JSON.stringify(on ? { on, rail, focus: natFocus(), d, a: [0, m[1], Math.round(innerWidth * d), m[3]] } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
+    slim(); h.toggle('natlive', on);
+    const m = q('#rail'), j = JSON.stringify(on ? { on, rail, focus: natFocus(), d, a: [m[0] + m[2], m[1], Math.round(innerWidth * d) - m[0] - m[2], m[3]] } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
   }
   if (NAT) {
     const w = new MutationObserver(() => natSync()); for (const x of ['#dlg', '#panel', '#splash', '#epg', '#gcol', '#top', '#empty', '#vod']) w.observe($(x), { attributes: true, attributeFilter: ['hidden'] });
@@ -1581,10 +1581,10 @@
     return '';
   }
   function vodRender(keepScroll) {
-    const st = VS[view]; vodCompute();
+    slim(); const st = VS[view]; vodCompute();
     if (setHtml($('#vclist'), vCats.map((c, i) => `<li class="gi${c.id === st.cat ? ' cur' : ''}" data-i="${i}">${vodLocked.has(c.id) ? IC.lock : ''}<span class="gn">${esc(c.name)}</span><small>${c.n}</small></li>`).join(''))) vCatEls = $$('#vclist .gi');
     vCatEls.forEach((li, i) => li.classList.toggle('sel', zone === 'vcats' && i === st.ci));
-    $('#vtitle').textContent = (view === 'movies' ? T('Filmy') : T('Seriale')) + ' · ' + vItems.length;
+    { const cat = st.cat !== '@all' && vCats.find((c) => c.id === st.cat); $('#vtitle').innerHTML = `${view === 'movies' ? T('Filmy') : T('Seriale')}${isTv ? '<small>' + esc(cat ? cat.name : T('Wszystkie')) + ' · ' + vItems.length + '</small>' : ' · ' + vItems.length}`; }
     $('#vsort').textContent = T('Sortuj') + ': ' + sortName(st.sort);
     $('#vq').value = st.q;
     st.idx = Math.max(0, Math.min(st.idx, vItems.length - 1));
@@ -1843,7 +1843,13 @@
     else if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex(c => c.id === VS[view].cat)); vodRender(true); }
   }
   function focusZone(z, i) { zone = z; zoneIdx = i == null ? zoneIdx : i; paintFocus(); }
+  /* Telewizor: menu po lewej jest szerokie, gdy się w nim stoi, a dalej zwęża się do ikon i następna kolumna dosuwa się do lewej. W siatce filmów znikają też kategorie. */
+  function slim() {
+    if (!isTv) return; const h = document.documentElement.classList; if (zone === 'rail') h.remove('slim'); else if (/^(groups|recent|recentMore|rows|cells|vcats|vgrid|vbar|sites)$/.test(zone)) h.add('slim');
+    if (zone === 'vgrid' || zone === 'vbar') h.add('vwide'); else if (zone !== 'panel') h.remove('vwide');
+  }
   function paintFocus() {
+    slim();
     const rail = $$('#rail .ri');
     rail.forEach((b, i) => b.classList.toggle('sel', zone === 'rail' && i === zoneIdx));
     if (rail.includes(document.activeElement)) {
@@ -2034,7 +2040,8 @@
     let k = KEYS[e.key];
     if (typing && k !== 'back' && !(k === 'up' || k === 'down')) return;
     if (typing && k === 'back' && e.key === 'Backspace') return;
-    if (k === 'ok' && t && (t.tagName === 'BUTTON' || t.tagName === 'A') && !fs) return; // natywny Enter/Space dla rzeczywistego fokusu
+    if (k === 'ok' && e.repeat && longOk) { e.preventDefault(); return; } // przytrzymane OK otworzyło okno: nie naciska od razu jego przycisku
+    if (k === 'ok' && t && (t.tagName === 'BUTTON' || t.tagName === 'A') && (!fs || !$('#dlg').hidden)) return; // natywny Enter/Space dla rzeczywistego fokusu
     if (/^[0-9]$/.test(e.key) && !typing && $('#dlg').hidden) { digit(e.key); e.preventDefault(); return; }
     if (k === 'f11') { if (fs) exitFull(); else goFull(); e.preventDefault(); return; }
     if (!k) return;
