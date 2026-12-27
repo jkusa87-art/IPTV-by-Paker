@@ -4537,36 +4537,6 @@
 "У всех видимых каналов есть программа",
 "Görünen tüm kanalların yayın akışı var",
 "所有可见频道都有节目单"
-],
-"Gdy minęło ponad 12 godzin od ostatniej aktualizacji": [
-"When more than 12 hours have passed since the last update",
-"Wenn seit der letzten Aktualisierung mehr als 12 Stunden vergangen sind",
-"Si plus de 12 heures se sont écoulées depuis la dernière mise à jour",
-"Si han pasado más de 12 horas desde la última actualización",
-"Se sono passate più di 12 ore dall'ultimo aggiornamento",
-"Quando passaram mais de 12 horas desde a última atualização",
-"Als de laatste update meer dan 12 uur geleden is",
-"Když od poslední aktualizace uplynulo více než 12 hodin",
-"Keď od poslednej aktualizácie uplynulo viac ako 12 hodín",
-"Якщо від останнього оновлення минуло понад 12 годин",
-"Если с последнего обновления прошло более 12 часов",
-"Son güncellemeden bu yana 12 saatten fazla geçtiyse",
-"距上次更新超过 12 小时时"
-],
-"Ostatnie nagłe zamknięcie": [
-"Last unexpected exit",
-"Letztes unerwartetes Beenden",
-"Dernière fermeture inattendue",
-"Último cierre inesperado",
-"Ultima chiusura imprevista",
-"Último encerramento inesperado",
-"Laatste onverwachte afsluiting",
-"Poslední neočekávané ukončení",
-"Posledné neočakávané ukončenie",
-"Останнє несподіване закриття",
-"Последнее неожиданное закрытие",
-"Son beklenmedik kapanma",
-"上次意外退出"
 ]
 };
   function pick(saved, system) {

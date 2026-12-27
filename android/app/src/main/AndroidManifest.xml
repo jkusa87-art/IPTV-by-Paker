@@ -13,10 +13,9 @@
         android:networkSecurityConfig="@xml/network"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"
-        android:largeHeap="true"
         android:theme="@style/PakerOkno">
         <activity android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|keyboard|navigation|density|colorMode|layoutDirection|fontScale|touchscreen">
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|keyboard|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -24,7 +23,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".SiteActivity" android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|keyboard|navigation|density|colorMode|layoutDirection|fontScale|touchscreen" />
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|keyboard|navigation" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
