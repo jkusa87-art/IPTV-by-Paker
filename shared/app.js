@@ -66,7 +66,7 @@
   const favs = new Set(store.get('favs', []));
   const locked = new Set(store.get('locked', []));
   const hidden = new Set(store.get('hidden', [])), vhidden = new Set(store.get('vhidden', [])); // ukryte grupy: kanały; filmy i seriale
-  let recent = store.get('recent', []);
+  try { localStorage.removeItem('paker-iptv-recent'); } catch (e) { /* bez pamięci */ } // dawna lista „Ostatnio oglądane”
   const saveLists = () => store.set('lists', lists);
   /* Zablokowana grupa jest dostępna tylko po PIN-ie: jej kanałów nie ma w „Wszystkich kanałach”, ulubionych, wyszukiwaniu, ostatnich ani pod numerem. */
   let okGroup = ''; // zablokowana grupa otwarta przed chwilą PIN-em
@@ -345,7 +345,6 @@
       <button type="button" class="ri" data-nav="guide" id="howTo" aria-label="${esc(T('Jak to działa'))}">${IC.help}<span>${T('Jak to działa')}</span></button>
     </nav>
     <section id="gcol">
-      <div id="recentBox"><h3>${T('Ostatnio oglądane')}</h3><ul id="recent"></ul><button class="more" id="recentMore" hidden></button></div>
       <ul id="glist"></ul>
     </section>
     <section id="main">
@@ -408,21 +407,7 @@
     ul.innerHTML = groups.map((g, i) => g.head
       ? `<li class="gh">${esc(g.name)}</li>`
       : `<li class="gi${g.id === curGroup ? ' cur' : ''}" role="button" aria-current="${g.id === curGroup}" data-i="${i}">${locked.has(g.id) ? IC.lock : ''}<span class="gn">${esc(g.name)}</span>${S.showCount ? `<small>${g.chans.length}</small>` : ''}</li>`).join('');
-    renderRecent();
   }
-  let recentOpen = false;
-  function renderRecent() {
-    if (NAT) { natState(); return; }
-    const ok = recent.map((id) => chans.get(id)).filter((c) => c && openCh(c));
-    $('#recentBox').hidden = !ok.length;
-    const show = recentOpen ? ok : ok.slice(0, 3);
-    $('#recent').innerHTML = show.map((c) => `<li class="rc" data-id="${esc(c.id)}">${logoTag(c, 'rl')}<span>${esc(c.name)}</span></li>`).join('');
-    const mb = $('#recentMore');
-    mb.hidden = ok.length <= 3;
-    mb.textContent = recentOpen ? T('Pokaż mniej') : T('Pokaż więcej');
-  }
-  $('#recentMore').onclick = () => { recentOpen = !recentOpen; renderRecent(); };
-  $('#recent').onclick = (e) => { const li = e.target.closest('.rc'); if (li) { const c = chans.get(li.dataset.id); if (c) { const g = groups.find((x) => !x.head && x.chans.indexOf(c) >= 0 && !x.special) || groups.find((x) => x.id === '@all'); if (g) selectGroup(g.id); selRow = Math.max(0, groupChans.indexOf(c)); play(c); scrollToRow(); } } };
   $('#glist').onclick = (e) => { const li = e.target.closest('.gi'); if (li) { focusZone('groups', +li.dataset.i); openGroup(groups[+li.dataset.i]); } };
   $('#glist').oncontextmenu = (e) => { const li = e.target.closest('.gi'); if (li) { e.preventDefault(); groupMenu(groups[+li.dataset.i]); } };
   async function openGroup(g, after) {
@@ -839,9 +824,8 @@
   function play(ch, opt) {
     if (!ch) return;
     P.play(ch, opt);
-    recent = [ch.id].concat(recent.filter((x) => x !== ch.id)).slice(0, 30);
-    store.set('recent', recent); store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
-    renderRecent(); renderRows(); osdUpdate();
+    store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
+    renderRows(); osdUpdate();
   }
 
   /* ---------- pełny ekran ---------- */
@@ -1165,7 +1149,7 @@
   const act = (label, fn, sub, cls) => ({ type: 'action', label, fn, sub, cls });
   const head = (label) => ({ type: 'head', label });
   function adultSet(v) {
-    S.adult = v; adultOpen = v === 'pin' && adultOpen; save(); vodVer++; if (!adultOn() && P.cur && isAdult(P.cur.vod ? P.cur.meta || P.cur.ch : P.cur.ch, P.cur.vod)) P.stop(); rebuild(); if (NAT) natEpg(); renderRecent(); if (isVodView() && !$('#vod').hidden) vodRender(true);
+    S.adult = v; adultOpen = v === 'pin' && adultOpen; save(); vodVer++; if (!adultOn() && P.cur && isAdult(P.cur.vod ? P.cur.meta || P.cur.ch : P.cur.ch, P.cur.vod)) P.stop(); rebuild(); if (NAT) natEpg(); if (isVodView() && !$('#vod').hidden) vodRender(true);
   }
   const adultItems = () => [
     head(T('Treści dla dorosłych')),
@@ -1176,11 +1160,15 @@
     S.adult === 'pin' && !adultOpen ? act(T('Pokaż teraz (PIN)'), async () => { if (!(await askPin(true))) return; adultOpen = true; adultSet('pin'); renderPanel(); }) : null,
     { type: 'info', label: T('Dotyczy kanałów, filmów i seriali 18+. Program rozpoznaje je po nazwie grupy i kanału, więc pojedyncze mogą zostać pominięte: ich grupę ukryjesz w „Zarządzaj grupami”.') },
   ];
+  /* Telewizor: jedne ustawienia, te z menu po lewej. Motyw, język i folder zapisu z okna pod zębatką u góry są tutaj, a zębatka jest ukryta. */
+  const FOLD = window.PakerFolderAndroid || null;
+  if (isTv && FOLD) for (const [o, n] of [[document, 'visibilitychange'], [window, 'focus']]) o.addEventListener(n, () => { const p = pStack[pStack.length - 1]; if (!document.hidden && p && p[0] === 'general') renderPanel(); }); // powrót z wyboru folderu
   const PAGES = {
     adult: () => ({ title: T('Treści dla dorosłych'), items: adultItems().slice(1) }),
     root: () => ({ title: T('Ustawienia'), items: [
       act(T('Ogólne'), () => openPage('general')),
       { type: 'theme' },
+      isTv ? { type: 'lang' } : null,
       act(T('Listy kanałów'), async () => { if (S.pinOn && S.pinLists && !(await askPin())) return; openPage('lists'); }),
       lists.length ? act(T('Zarządzaj grupami'), openGroups, T('Kraje, kanały, filmy i seriale, które mają być widoczne')) : null,
       act(T('Przewodnik TV'), async () => { if (S.pinOn && S.pinEpg && !(await askPin())) return; openPage('epg'); }),
@@ -1198,6 +1186,8 @@
       canCook() ? opt('cookies', T('Okna o plikach cookie'), COOK) : null,
       { type: 'text', key: 'ua', label: 'User-Agent', ph: T('Nie ustawiono') },
       { type: 'text', key: 'udpProxy', label: T('UDP proxy (adres:port)'), ph: T('Nie ustawiono') },
+      isTv && FOLD ? act(T('Folder zapisu'), () => FOLD.pick(), String(FOLD.dir())) : null,
+      isTv && FOLD && !FOLD.standard() ? act(T('Przywróć domyślny folder zapisu'), () => { FOLD.reset(); renderPanel(); }) : null,
       act(T('Zapisz dane'), exportData, T('Listy, ulubione i ustawienia do pliku')),
       act(T('Wczytaj dane'), importData, T('Z pliku zapisanego wcześniej')),
     ] }),
@@ -1344,7 +1334,7 @@
     if (S.pinOn && S.pinSettings && !(await askPin())) return;
     pStack = [['root']]; pSel = 0; $('#panel').hidden = false; zone = 'panel'; renderPanel();
   }
-  /* Jedna ikona ustawień: ustawienia programu otwiera druga zakładka jej okna. Na telewizorze (pilot) zostaje też pozycja w menu. */
+  /* Telefon, komputer, przeglądarka: ustawienia programu otwiera też druga zakładka okna pod zębatką. Na telewizorze zębatka jest ukryta. */
   window.PakerProgramSettings = { mount(root, close) { setTimeout(() => { close(); openSettings(); }, 0); } };
   function openPage(id, arg) { if (pStack.length) pStack[pStack.length - 1][2] = pSel; pStack.push([id, arg]); pSel = 0; $('#pBody').scrollTop = 0; renderPanel(); }
   async function openGroups() { if (S.pinOn && S.pinLists && !(await askPin())) return; if (lists.length === 1) openPage('groups', lists[0].id); else openPage('pickList'); }
@@ -1400,8 +1390,12 @@
       if (long && S.epgExtra.indexOf(it.u) >= 0) { if (await confirmDlg(T('Usunąć to źródło?'), T('Usuń'))) { S.epgExtra = S.epgExtra.filter((x) => x !== it.u); save(); renderPanel(); } return; }
       const k = S.epgOff.indexOf(it.u); if (k >= 0) S.epgOff.splice(k, 1); else S.epgOff.push(it.u); save(); renderPanel();
     } else if (it.type === 'lang') {
-      openPage('choice', () => ({ title: T('Język'), items: Object.keys(I.NAMES).map((c) => ({ type: 'radio', label: I.NAMES[c], on: c === LANG, fn: () => setLang(c) })) }));
-      pSel = Object.keys(I.NAMES).indexOf(LANG); renderPanel();
+      let sys = false; try { const m = localStorage.getItem('paker-lang-mode'); sys = isTv && (m === 'system' || (!m && !store.get('lang', ''))); } catch (e) { /* bez pamięci */ }
+      const own = (c, m) => { try { localStorage.setItem('paker-lang-mode', m); } catch (e) { /* bez pamięci */ } setLang(c); };
+      const o = (isTv ? [{ type: 'radio', label: T('Jak w systemie'), on: sys, fn: () => own(I.pick('', navigator.languages && navigator.languages.length ? navigator.languages : navigator.language), 'system') }] : [])
+        .concat(Object.keys(I.NAMES).map((c) => ({ type: 'radio', label: I.NAMES[c], on: !sys && c === LANG, fn: () => own(c, 'manual') })));
+      openPage('choice', () => ({ title: T('Język'), items: o }));
+      pSel = Math.max(0, o.findIndex((x) => x.on)); renderPanel();
     } else if (it.type === 'theme') {
       const cur = window.PakerTheme ? window.PakerTheme.get() : 'system';
       const o = [['system', T('Jak w systemie')], ['light', T('Jasny')], ['dark', T('Ciemny')]];
@@ -1490,11 +1484,11 @@
   /* ====================== szybki ekran telewizora ======================
      Strona zostaje właścicielem danych i czynności (odtwarzanie, PIN, menu, ulubione), a program rysuje i chodzi po liście sam.
      natData(rodzaj, json): list – grupy, kanały i wygląd; ep0, ep, ep1 – przewodnik w częściach; state – co wybrane i co gra; place – miejsca na ekranie. */
-  const NZONES = ['groups', 'recent', 'recentMore', 'rows', 'cells'];
+  const NZONES = ['groups', 'rows', 'cells'];
   const natLook = () => {
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
     return { bg: v('--bg'), bg2: v('--bg2'), panel2: v('--panel2'), line: v('--line'), txt: v('--txt'), mut: v('--mut'), acc: v('--acc'), ov: 1 - Math.min(80, Math.max(0, S.alpha)) / 100, cell: v('--cell'), past: v('--past'), fs: { s: .9, m: 1, l: 1.15, xl: 1.3 }[S.font] || 1,
-      num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { live: T('TV na żywo'), none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), recent: T('Ostatnio oglądane'), more: T('Pokaż więcej'), less: T('Pokaż mniej'), next: T('Następnie'),
+      num: S.showNum, numList: S.numList, logo: S.showLogo, count: S.showCount, lang: LANG, t: { live: T('TV na żywo'), none: T('Brak informacji'), noinfo: T('Brak informacji o programie'), next: T('Następnie'),
         hint: S.epgFree ? '' : T('Ustawienia') + ' → ' + T('Przewodnik TV') + ' → ' + T('Uzupełniaj brakujący przewodnik') } };
   };
   function natList() { clearTimeout(natLT); natLT = setTimeout(() => {
@@ -1514,8 +1508,8 @@
   function natState(sel) { if (sel) natSel = true; clearTimeout(natST); natST = setTimeout(natSync, 0); }
   function natSync() {
     if (!NAT || booting) return; clearTimeout(natST); natPlace();
-    const c = groupChans[selRow], o = { group: curGroup, play: P.cur && !P.cur.vod ? P.cur.ch.id : '', msg: natMsg, recent: recent.filter((id) => { const x = chans.get(id); return x && openCh(x); }) };
-    if (natSel || !natFocus()) { o.sel = c ? c.id : ''; o.zone = zone === 'rows' || zone === 'cells' ? 'rows' : zone === 'groups' ? 'groups' : zone === 'recent' || zone === 'recentMore' ? 'recent' : ''; if (zone === 'cells') o.time = cellT; if (natSel) natLast = ''; natSel = false; }
+    const c = groupChans[selRow], o = { group: curGroup, play: P.cur && !P.cur.vod ? P.cur.ch.id : '', msg: natMsg };
+    if (natSel || !natFocus()) { o.sel = c ? c.id : ''; o.zone = zone === 'rows' || zone === 'cells' ? 'rows' : zone === 'groups' ? 'groups' : ''; if (zone === 'cells') o.time = cellT; if (natSel) natLast = ''; natSel = false; }
     const j = JSON.stringify(o); if (j !== natLast) { natLast = j; A.natData('state', j); }
   }
   const natShown = () => view === 'live' && !fs && !booting && !$('#epg').hidden && !$('#gcol').hidden;
@@ -1537,7 +1531,6 @@
     if (o.do === 'desc') { const p = c && progAt(c, o.s + 60000).p; return p ? p[3] || '' : ''; }
     if (o.do === 'rail') { natLast = ''; toRail(); return ''; }
     if (o.do === 'more') return '';
-    if (o.do === 'recent') { if (c) { homeOf(c); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows'; play(c); natState(true); } return ''; }
     if (o.do === 'lock') { zone = 'groups'; zoneIdx = groups.indexOf(g); openGroup(g, () => { zone = groupChans.length ? 'rows' : 'groups'; selRow = 0; natList(); }); return ''; }
     if (o.do === 'gmenu') { zone = 'groups'; zoneIdx = groups.indexOf(g); groupMenu(g); return ''; }
     if (g && g.id !== curGroup) selectGroup(g.id); natSel = false; if (g && zone !== 'groups' && o.do === 'group') { zone = 'groups'; zoneIdx = groups.indexOf(g); }
@@ -1852,7 +1845,7 @@
   function focusZone(z, i) { zone = z; zoneIdx = i == null ? zoneIdx : i; paintFocus(); }
   /* Telewizor: menu po lewej jest szerokie, gdy się w nim stoi, a dalej zwęża się do ikon i następna kolumna dosuwa się do lewej. W siatce filmów znikają też kategorie. */
   function slim() {
-    if (!isTv) return; const h = document.documentElement.classList; if (zone === 'rail') h.remove('slim'); else if (/^(groups|recent|recentMore|rows|cells|vcats|vgrid|vbar|sites)$/.test(zone)) h.add('slim');
+    if (!isTv) return; const h = document.documentElement.classList; if (zone === 'rail') h.remove('slim'); else if (/^(groups|rows|cells|vcats|vgrid|vbar|sites)$/.test(zone)) h.add('slim');
     if (zone === 'vgrid' || zone === 'vbar') h.add('vwide'); else if (zone !== 'panel') h.remove('vwide');
   }
   /* W menu: filmy i seriale zaczynają się wczytywać, zanim ktoś je otworzy. */
@@ -1867,9 +1860,7 @@
     }
     if (zone !== 'empty' && document.activeElement?.closest('#empty')) document.activeElement.blur();
     $$('#glist .gi').forEach((li) => li.classList.toggle('sel', zone === 'groups' && +li.dataset.i === zoneIdx));
-    $$('#recent .rc').forEach((li, i) => li.classList.toggle('sel', zone === 'recent' && i === zoneIdx));
-    $('#recentMore').classList.toggle('sel', zone === 'recentMore');
-    const s = zone === 'groups' ? $('#glist .gi.sel') : zone === 'rail' ? $('#rail .ri.sel') : zone === 'recent' ? $('#recent .rc.sel') : null;
+    const s = zone === 'groups' ? $('#glist .gi.sel') : zone === 'rail' ? $('#rail .ri.sel') : null;
     if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     renderRows(); showInfo(); if (NAT) natState(true);
   }
@@ -1878,7 +1869,7 @@
   function stepGroup(d) {
     const ids = navGroups(); let k = ids.indexOf(zoneIdx);
     if (k < 0) k = 0; else k += d;
-    if (k < 0) { if (!$('#recentBox').hidden) { zone = 'recent'; zoneIdx = $$('#recent .rc').length - 1; if (!$('#recentMore').hidden) zone = 'recentMore'; } return paintFocus(); }
+    if (k < 0) return paintFocus();
     zoneIdx = ids[Math.min(ids.length - 1, k)]; paintFocus();
     clearTimeout(stepT); stepT = setTimeout(() => { const g = zone === 'groups' && groups[zoneIdx]; if (g && !g.head && g.id !== curGroup && !locked.has(g.id)) selectGroup(g.id); }, 140); // kanały grupy od razu, bez OK; zablokowana czeka na PIN
   }
@@ -1947,15 +1938,6 @@
     if (zone === 'empty') {
       if (k === 'ok') { const b = $('#empty button'); if (b) b.click(); return true; }
       if (k === 'left' || k === 'up' || k === 'back') { toRail(); return true; }
-      return true;
-    }
-    if (zone === 'recent' || zone === 'recentMore') {
-      const n = $$('#recent .rc').length;
-      if (k === 'up') { if (zone === 'recentMore') { zone = 'recent'; zoneIdx = n - 1; } else zoneIdx = Math.max(0, zoneIdx - 1); paintFocus(); return true; }
-      if (k === 'down') { if (zone === 'recent' && zoneIdx < n - 1) zoneIdx++; else if (zone === 'recent' && !$('#recentMore').hidden) zone = 'recentMore'; else { zone = 'groups'; zoneIdx = navGroups()[0]; } paintFocus(); return true; }
-      if (k === 'ok') { if (zone === 'recentMore') { $('#recentMore').click(); paintFocus(); } else { const li = $$('#recent .rc')[zoneIdx]; if (li) li.click(); } return true; }
-      if (k === 'left') { zone = 'rail'; zoneIdx = 1; paintFocus(); return true; }
-      if (k === 'right') { if (!$('#epg').hidden && groupChans.length) { zone = 'rows'; paintFocus(); } else toRail(); return true; }
       return true;
     }
     if (zone === 'groups') {

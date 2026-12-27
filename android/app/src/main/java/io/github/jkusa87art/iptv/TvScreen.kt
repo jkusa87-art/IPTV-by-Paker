@@ -69,16 +69,15 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         }
     }
 
-    private enum class Zone { RECENT, MORE, GROUPS, ROWS, CELLS }
+    private enum class Zone { GROUPS, ROWS, CELLS }
     private val span = 2 * 3600000L
     private var look = Look(JSONObject())
     private var groups: List<Gr> = emptyList()
     private var byId: Map<String, Ch> = emptyMap()
     @Volatile private var guide: Map<String, Guide> = emptyMap()
     private var zone = Zone.ROWS
-    private var gi = 0; private var ri = 0; private var row = 0; private var top = 0
+    private var gi = 0; private var row = 0; private var top = 0
     private var cellT = 0L; private var tStart = half(System.currentTimeMillis())
-    private var recent: List<String> = emptyList(); private var recentOpen = false
     private var playing = ""; private var msg = ""; private var railOn = false
     var active = false; private set
     var focusHere = false; private set
@@ -98,7 +97,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         val a = area; if (a.isEmpty) return; val w = a.width()
         rg.setEmpty(); re.setEmpty(); ri2.setEmpty()
         when (seen) {
-            Zone.RECENT, Zone.MORE, Zone.GROUPS -> rg.set(a.left, a.top, a.left + min(w * .45f, w * .31f * look.fs).toInt(), a.bottom)
+            Zone.GROUPS -> rg.set(a.left, a.top, a.left + min(w * .45f, w * .31f * look.fs).toInt(), a.bottom)
             Zone.ROWS -> { re.set(a.left, a.top, a.left + min(w * .5f, max(w * .35f, 290 * d) * look.fs).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
             Zone.CELLS -> { val h = min((128 * look.fs * d).toInt(), (a.height() * .4f).toInt()); ri2.set(a.left, a.top, a.right, a.top + h); re.set(a.left, a.top + h, a.right, a.bottom) }
         }
@@ -165,14 +164,14 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         clamp(); invalidate()
     }
     private fun applyState(j: JSONObject) {
-        playing = j.optString("play"); msg = j.optString("msg"); val r = j.optJSONArray("recent") ?: JSONArray(); recent = List(r.length()) { r.getString(it) }
+        playing = j.optString("play"); msg = j.optString("msg")
         if (j.has("sel")) {
             if (touched) { touched = false; tellRow(0) } // ktoś już wybrał coś na zapisanej liście: strona ma się dostosować
-            else if (SystemClock.uptimeMillis() - movedAt < 1000) { if (zone != Zone.RECENT && zone != Zone.MORE) tellRow(0) } // strona nie zna jeszcze ostatniego ruchu pilotem: nie cofamy go
+            else if (SystemClock.uptimeMillis() - movedAt < 1000) tellRow(0) // strona nie zna jeszcze ostatniego ruchu pilotem: nie cofamy go
             else {
                 val g = groups.indexOfFirst { it.id == j.optString("group") }; if (g >= 0) { if (g != gi) top = 0; gi = g }
                 val i = list().indexOfFirst { it.id == j.optString("sel") }; if (i >= 0) row = if (i == 0) first() else i
-                when (j.optString("zone")) { "rows" -> zone = if (j.has("time")) Zone.CELLS.also { cellT = j.getLong("time") } else Zone.ROWS; "groups" -> zone = Zone.GROUPS; "recent" -> { zone = Zone.RECENT; ri = 0 } }
+                when (j.optString("zone")) { "rows" -> zone = if (j.has("time")) Zone.CELLS.also { cellT = j.getLong("time") } else Zone.ROWS; "groups" -> zone = Zone.GROUPS }
                 clamp(); follow()
             }
             if (ready) remember()
@@ -196,7 +195,6 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun visRows() = max(1, ((re.bottom - re.top - headH()) / rowH()).toInt())
     private fun headH() = if (zone == Zone.CELLS) 3.6f * rem() else 3.3f * rem()
     private fun rem() = 13.5f * look.fs * d
-    private fun recents(): List<Ch> { val a = recent.mapNotNull { byId[it] }; return if (recentOpen) a.take(10) else a.take(3) }
     private fun clamp() { row = row.coerceIn(0, max(0, list().size - 1)); follow() }
     private fun follow() { arrange(); val v = visRows(); if (row < top) top = row; if (row >= top + v) top = row - v + 1; top = top.coerceIn(0, max(0, list().size - v)) }
 
@@ -205,7 +203,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private val sayRow = Runnable { tell(ev(if (zone == Zone.GROUPS) "group" else "row")) }
     private fun tellRow(ms: Long = 140) { ui.removeCallbacks(sayRow); ui.postDelayed(sayRow, ms); remember() }
     /** Miejsce na liście do pokazania przy następnym włączeniu; zapis dopiero po chwili bez ruchu. */
-    private val saveSpot = Runnable { val g = groups.getOrNull(gi); if (g != null) { val j = JSONObject().put("group", g.id).put("sel", chan()?.id ?: "").put("zone", "rows").put("play", playing).put("recent", JSONArray(recent)).toString(); try { work.execute { keep("stan", j) } } catch (e: Exception) { /* zamykanie */ } } }
+    private val saveSpot = Runnable { val g = groups.getOrNull(gi); if (g != null) { val j = JSONObject().put("group", g.id).put("sel", chan()?.id ?: "").put("zone", "rows").put("play", playing).toString(); try { work.execute { keep("stan", j) } } catch (e: Exception) { /* zamykanie */ } } }
     private fun remember() { ui.removeCallbacks(saveSpot); ui.postDelayed(saveSpot, 1500) }
     private var movedAt = -9999L
     private fun act(o: JSONObject) { movedAt = -9999L; ui.removeCallbacks(sayRow); tell(o) }
@@ -238,8 +236,6 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun ok() {
         if (!ready) touched = true
         when (zone) {
-            Zone.RECENT -> recents().getOrNull(ri)?.let { act(JSONObject().put("do", "recent").put("c", it.id)) }
-            Zone.MORE -> { recentOpen = !recentOpen; if (!recentOpen) ri = 0 }
             Zone.GROUPS -> into()
             Zone.ROWS -> if (chan() != null) act(ev("ok"))
             Zone.CELLS -> if (chan() != null) act(ev("cell").put("s", cellT))
@@ -252,16 +248,10 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun middle() { arrange(); top = row - visRows() / 2; follow() } // sąsiednie kanały widać z obu stron
     private fun stepGroup(v: Int) {
         var i = gi + v; while (i in groups.indices && groups[i].head) i += v
-        if (i < 0) { if (recents().isNotEmpty()) { zone = if (recent.size > 3) Zone.MORE else Zone.RECENT; ri = recents().size - 1 }; return }
-        if (i >= groups.size) return; gi = i; row = first(); top = 0; tStart = half(System.currentTimeMillis()); if (!groups[i].guarded) tellRow(220)
+        if (i !in groups.indices) return; gi = i; row = first(); top = 0; tStart = half(System.currentTimeMillis()); if (!groups[i].guarded) tellRow(220)
     }
     private fun move(k: Char) {
         when (zone) {
-            Zone.RECENT, Zone.MORE -> when (k) {
-                'u' -> if (zone == Zone.MORE) { zone = Zone.RECENT; ri = recents().size - 1 } else ri = max(0, ri - 1)
-                'd' -> if (zone == Zone.RECENT && ri < recents().size - 1) ri++ else if (zone == Zone.RECENT && recent.size > 3) zone = Zone.MORE else { zone = Zone.GROUPS; gi = groups.indexOfFirst { !it.head }.coerceAtLeast(0); row = 0; top = 0; tellRow() }
-                'l' -> rail(); 'r' -> if (list().isNotEmpty()) { zone = Zone.ROWS; tellRow() }
-            }
             Zone.GROUPS -> when (k) { 'u' -> stepGroup(-1); 'd' -> stepGroup(1); 'U' -> repeat(6) { stepGroup(-1) }; 'D' -> repeat(6) { stepGroup(1) }; 'l' -> rail(); 'r' -> into() }
             Zone.ROWS, Zone.CELLS -> when (k) {
                 'u', 'd', 'U', 'D' -> { val was = row; row += when (k) { 'u' -> -1; 'd' -> 1; 'U' -> -8; else -> 8 }; clamp(); if (row != was) tellRow() }
@@ -310,7 +300,7 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
 
     override fun onDraw(c: Canvas) {
         if (area.isEmpty) return; arrange()
-        try { when (seen) { Zone.RECENT, Zone.MORE, Zone.GROUPS -> drawGroups(c); Zone.ROWS -> { drawList(c); drawOnAir(c); drawInfo(c) }; Zone.CELLS -> { drawInfo(c); drawGuide(c) } } } catch (e: Exception) { Log.w("PakerIPTV", "rysowanie", e) }
+        try { when (seen) { Zone.GROUPS -> drawGroups(c); Zone.ROWS -> { drawList(c); drawOnAir(c); drawInfo(c) }; Zone.CELLS -> { drawInfo(c); drawGuide(c) } } } catch (e: Exception) { Log.w("PakerIPTV", "rysowanie", e) }
         ui.removeCallbacks(minute); ui.postDelayed(minute, 30000)
     }
     private val minute = Runnable { if (active && !covered) invalidate() }
@@ -319,14 +309,8 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private var gTop = 0f; private var gScroll = 0f
     private fun groupAt(y: Int): Int { val i = ((y - gTop + gScroll) / itemH()).toInt(); return if (y >= gTop && i in groups.indices && !groups[i].head) i else -1 }
     private fun drawGroups(c: Canvas) {
-        block(c, rg, look.glass); c.save(); c.clipRect(rg); val p = 6 * d; val l = rg.left + p; val r = rg.right - p; var y = rg.top + p; val rec = recents()
+        block(c, rg, look.glass); c.save(); c.clipRect(rg); val p = 6 * d; val l = rg.left + p; val r = rg.right - p; var y = rg.top + p
         text(c, look.s("live"), l + 8 * d, y + 12 * d, r - l - 16 * d, rem() * 1.12f, look.acc, true); y += 28 * d // nazwa zakładki
-        if (rec.isNotEmpty()) {
-            text(c, look.s("recent").uppercase(look.lang), l + 8 * d, y + 10 * d, r - l, rem() * .78f, look.mut, true); y += 21 * d; val h = 29 * look.fs * d
-            rec.forEachIndexed { i, ch -> val on = focusHere && zone == Zone.RECENT && i == ri; if (on) round(c, l, y, r, y + h, 8 * d, look.acc); logo(c, ch, l + 8 * d, y + h / 2 - 10 * d, 28 * d, 20 * d); text(c, ch.name, l + 44 * d, y + h / 2, r - l - 50 * d, rem(), if (on) dark else look.txt); y += h }
-            if (recent.size > 3) { val on = focusHere && zone == Zone.MORE; val s = look.s(if (recentOpen) "less" else "more"); tp.textSize = rem() * .88f; tp.typeface = normal; val w = tp.measureText(s); val x = (l + r - w) / 2; if (on) round(c, x - 10 * d, y, x + w + 10 * d, y + 24 * d, 8 * d, look.acc); text(c, s, x, y + 12 * d, r - l, rem() * .88f, if (on) dark else look.acc); y += 26 * d }
-            y += 4 * d; fill.color = look.line; c.drawRect(rg.left.toFloat(), y, rg.right.toFloat(), y + max(1f, d), fill); y += 6 * d
-        }
         gTop = y; val h = itemH(); val room = rg.bottom - y; val all = groups.size * h; val sel = gi * h
         if (sel - gScroll < h * .5f) gScroll = sel - h * .5f; if (sel + h - gScroll > room - h * .5f) gScroll = sel + h * 1.5f - room; gScroll = gScroll.coerceIn(0f, max(0f, all - room))
         c.clipRect(rg.left.toFloat(), y, rg.right.toFloat(), rg.bottom.toFloat())

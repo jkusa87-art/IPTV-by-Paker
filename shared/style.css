@@ -31,15 +31,7 @@ header h1{font-size:1.05rem;margin:0;font-weight:600;white-space:nowrap;overflow
 .ri:focus-visible{outline:none}
 .ri.sel{background:var(--acc);color:#04101f;opacity:1}
 #gcol{width:17rem;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--bg);min-height:0}
-#recentBox{flex:none;border-bottom:1px solid var(--line);padding:6px 6px 4px}
-#recentBox h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:4px 8px 4px;font-weight:600}
-#recent{list-style:none;margin:0;padding:0}
-.rc{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden}
-.rc span{overflow:hidden;text-overflow:ellipsis}
-.rc:hover{background:var(--sel)}.rc.sel{background:var(--acc);color:#04101f}
 .rl{width:28px;height:20px;object-fit:contain;flex:none}
-.more{display:block;margin:2px auto 0;border:0;background:transparent;color:var(--acc);cursor:pointer;padding:4px 10px;border-radius:8px;font-size:.88rem}
-.more.sel,.more:focus-visible{outline:2px solid var(--acc)}
 #glist{list-style:none;margin:0;padding:6px;overflow:auto;flex:1;min-height:0}
 .gh{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:10px 10px 4px;font-weight:600}
 .gi{display:flex;align-items:center;gap:8px;padding:.55rem .75rem;border-radius:10px;cursor:pointer;font-weight:600}
@@ -315,7 +307,6 @@ header h1{display:block;min-width:0}
 }
 @media (max-height:330px) and (orientation:landscape){
  .empty-content .anim{display:none}
- #recentBox{max-height:34%;overflow:auto}
  #tl{height:3rem}#ticks{top:1.4rem}
 }
 @media (max-width:560px) and (orientation:portrait){
@@ -328,8 +319,6 @@ header h1{display:block;min-width:0}
  #gcol{flex:0 0 auto;width:100%;max-height:25%;border-right:0;border-bottom:1px solid var(--line);overflow:auto}
  #glist{display:flex;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;flex:none;min-height:45px;padding:4px}
  #glist li{flex:none;max-width:180px;white-space:nowrap}#glist .gh{padding:4px}
- #recentBox{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:3px}#recentBox h3{white-space:nowrap}
- #recent{display:flex;flex:0 0 auto}#recent .rc{max-width:120px}#recentMore{flex:none;white-space:nowrap}
  #top{height:30%;min-height:75px}#pv{max-width:100%}#info{display:none}
  #vod{flex-direction:column}#vclist{display:flex;width:100%;max-height:50px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line)}
  #vclist li{flex:none;max-width:180px}
@@ -437,3 +426,5 @@ html.tv #rail .ri.cur:not(.sel){background:none;box-shadow:none;font-weight:inhe
 html.tv #vclist{width:17rem}html.tv.vwide #vclist{display:none}
 html.tv #vtitle{display:flex;flex-direction:column;line-height:1.2}#vtitle small{font-size:.8rem;font-weight:500;color:var(--mut)}
 html.tv .vhd{position:sticky;top:-6px;z-index:1;margin:-6px -6px 4px;padding:10px 16px 8px;background:var(--bg);font-weight:700;font-size:1.05rem;color:var(--acc)}html.tv:not(.vwide) #vtitle span{display:none}html.tv:not(.vwide) #vtitle small{font-size:1rem;color:var(--txt)}
+/* telewizor: ustawienia są tylko w menu po lewej */
+html.tv #paker-settings{display:none!important}

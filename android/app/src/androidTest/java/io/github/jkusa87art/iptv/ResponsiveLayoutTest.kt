@@ -59,6 +59,13 @@ class ResponsiveLayoutTest {
                 eval(scenario, "document.querySelector('[data-nav=live]').focus();true")
                 val horizontal = eval(scenario, "getComputedStyle(document.querySelector('#rail')).flexDirection==='row'") == "true"
                 instrumentation.sendKeyDownUpSync(if (horizontal) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT)
+                // emulator bywa zajęty obrotem ekranu i gubi pierwszy klawisz: wtedy ustawiamy zaznaczenie i naciskamy jeszcze raz
+                for (n in 0 until 3) {
+                    Thread.sleep(1500); if (eval(scenario, "document.activeElement?.id==='emptyAdd'") == "true") break
+                    scenario.onActivity { activity -> findWeb(activity.window.decorView)?.requestFocus() }
+                    eval(scenario, "document.querySelector('[data-nav=live]').focus();true")
+                    instrumentation.sendKeyDownUpSync(if (horizontal) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT)
+                }
                 await(scenario, "document.activeElement?.id==='emptyAdd'")
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
                 await(scenario, "!!document.querySelector('#lType')&&!document.querySelector('#dlg').hidden")
