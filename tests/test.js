@@ -109,3 +109,9 @@ assert.deepStrictEqual(C.freeEpg('PL'), ['https://epg.ovh/pl.gz', 'https://iptv-
 { const M = 60000, x = (a, b, t) => [a * M, b * M, t, '']; // przewodnik: pozycje nie nachodzą na siebie, drugie źródło tylko uzupełnia
   assert.deepStrictEqual(C.mergeProgs([x(0, 30, 'A'), x(60, 90, 'C')], [x(0, 31, 'a'), x(10, 20, 'zz'), x(30, 60, 'B'), x(90, 100, 'D')]).map((p) => p[2]).join(''), 'ABCD');
   assert.deepStrictEqual(C.mergeProgs(null, [x(0, 40, 'A'), x(30, 60, 'B'), x(30, 45, 'b')]).map((p) => p[0] / M + '-' + p[1] / M + p[2]), ['0-30A', '30-60B']); console.log('OK przewodnik bez nakładania'); }
+
+/* treści dla dorosłych: nazwy grup, kanałów i filmów */
+{ const yes = ['|PL| EROTYCZNE', 'XXX', 'PL| DLA DOROSŁYCH', 'For Adults', 'FR| ADULTES', 'DE| Erotik', 'RU| Для взрослых', '18+', 'TR| YETİŞKİN', 'CZ| PRO DOSPĚLÉ'], no = ['PL| FILMOWE', 'Adult Swim', 'FILMY 2018+', 'Essex', 'BAJKI', 'PL| KRYMINALNE', 'MARVEL/DC'];
+  for (const x of yes) assert.ok(C.adultGroup(x), x); for (const x of no) assert.ok(!C.adultGroup(x), x);
+  for (const x of ['PL| PLAYBOY TV', 'Hustler TV', 'DORCEL TV HD', 'Русская ночь']) assert.ok(C.adultItem({ name: x, group: 'PL' }), x); for (const x of ['PL| TVN Style', 'Adult Swim HD', 'MTV 80s', 'Pink TV']) assert.ok(!C.adultItem({ name: x, group: 'PL' }), x);
+  for (const x of ['xXx: Reaktywacja (2017)', 'Seks w wielkim mieście', 'Dorośli (2023)', 'Sex Education']) assert.ok(!C.adultItem({ name: x, group: 'PL| KOMEDIE' }, true), x); console.log('OK treści dla dorosłych'); }

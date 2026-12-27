@@ -194,6 +194,7 @@
       const url = srv + '/live/' + encodeURIComponent(l.user) + '/' + encodeURIComponent(l.pass) + '/' + s.stream_id + '.' + ext;
       const ch = { id: l.id + ':' + s.stream_id, list: l.id, n, name: String(s.name || '').trim() || ('#' + n), url, group: cmap[s.category_id] || '', logo: s.stream_icon || '',
         tvg: s.epg_channel_id || '', tvgName: s.name || '', chno: +s.num || 0, sid: s.stream_id };
+      if (+s.is_adult === 1) ch.xx = 1;
       if (+s.tv_archive) { ch.cu = 'xc'; ch.cud = +s.tv_archive_duration || 1; }
       out.channels.push(ch);
     }
@@ -209,7 +210,7 @@
     for (const s of streams || []) {
       const y = /(19|20)\d\d/.exec(s.year || s.releasedate || '') || /[(\[]((19|20)\d\d)[)\]]/.exec(s.name || '');
       out.push({ id: l.id + ':m' + s.stream_id, list: l.id, name: String(s.name || '').trim() || ('#' + s.stream_id), logo: s.stream_icon || '', group: cm[s.category_id] || '', y: y ? +(y[1] && y[1].length === 4 ? y[1] : y[0]) : 0,
-        r: +s.rating_5based ? Math.round(+s.rating_5based * 20) / 10 : (+s.rating || 0), t: +s.added || 0, sid: s.stream_id, ext: s.container_extension || 'mp4' });
+        r: +s.rating_5based ? Math.round(+s.rating_5based * 20) / 10 : (+s.rating || 0), t: +s.added || 0, sid: s.stream_id, ext: s.container_extension || 'mp4' }); if (+s.is_adult === 1) out[out.length - 1].xx = 1;
     }
     return out;
   }
@@ -441,5 +442,15 @@
     t = t || c.replace('@', '').toUpperCase(); return t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
   }
 
-  return { epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  /* ---------- treści dla dorosłych ----------
+     Dostawcy podpisują je różnie („XXX”, „18+”, „EROTYCZNE”, „For Adults”, „Для взрослых”), dlatego sprawdzamy nazwę grupy i nazwę kanału.
+     W tytułach filmów szukamy tylko jednoznacznych słów: „xXx”, „Dorośli” albo „Seks w wielkim mieście” to zwykłe filmy. */
+  const ADULT = /(^|[^\p{L}])(adult(e|es|s|os|i|os)?(?![\p{L}]| ?swim)|eroti|erotyk|erotycz|erotik|erotis|érot|erót|porn(o|os|os?tars?|hub|ografi\p{L}*)?(?!\p{L})|hentai|nsfw|x-?rated|эроти|порно|взросл|дорослих|еротик)|成人|色情|للكبار/iu;
+  const ADULT_GROUP = /(^|[^\p{L}\p{N}])(xxx|xxl? ?adult|18 ?\+|\+ ?18|sex|sexy|sexe|sexo|seks|sekso\p{L}*|doro[sś][lł](i|ych|e|ym)|dosp[eě]l(e|é|í|ých|ych)|dospel(í|i|ých|ych)|erwachsene\p{L}*|volwassen\p{L}*|yet[iİı][sş]k[iİı]n\p{L}*|feln[oő]tt\p{L}*|vuxen|playboy|brazzers|hustler|dorcel|redlight|milf)(?![\p{L}\p{N}])/iu;
+  const ADULT_CHAN = /(^|[^\p{L}\p{N}])(xxx|18 ?\+|\+ ?18|doros[lł]ych|sex(y|tv)?|sextreme|playboy|brazzers|(blue )?hustler|dorcel|red ?light|penthouse|vivid (tv|red|touch)|babes tv|reality ?kings|bang ?bros|bang ?u|blacked|vixen|tushy|evil ?angel|digital playground|naughty america|private (tv|hd|gold)|spice tv|exotica|extasy|sct|cento ?x ?cento|super ?one|dusk!|passion ?xxx|pink ?[o0'] ?tv|leo tv|men tv|x-?mo|french lover|television ?x|girls ?4 ?u|но[чк]н\p{L}* клуб|русская ночь|russ(ia|kaya) no(ch|ght)|о-ля-ля|o-la-la)(?![\p{L}\p{N}])/iu;
+  const ADULT_FILM = /(^|[^\p{L}])(brazzers|blacked raw|bang ?bros|reality ?kings|naughty america|evil ?angel|digital playground|marc dorcel|jacquie et michel|onlyfans)(?!\p{L})/iu;
+  const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
+  const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
+
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

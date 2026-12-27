@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    override fun onStop() { super.onStop(); hidden = true; markFilm(false); player?.pause() }
+    override fun onStop() { super.onStop(); hidden = true; speech.stop(); markFilm(false); player?.pause() }
     override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick() } } } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { pictures.pause(); tv?.trim() } }
     override fun onDestroy() { markFilm(false); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
@@ -438,7 +438,15 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Speech.WINDOW) speech.result(resultCode == RESULT_OK, data)
         if (requestCode == REQ_FILE) { fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data)); fileCb = null }
+    }
+
+    /* ---------- szukanie głosem ---------- */
+    private val speech by lazy { Speech(this) { o -> js("window.pakerSpeech&&window.pakerSpeech(" + o.toString().replace("\u2028", " ").replace("\u2029", " ") + ")") } }
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, granted: IntArray) {
+        super.onRequestPermissionsResult(code, names, granted)
+        if (code == Speech.PERMISSION) speech.permission(granted.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
 
     /* ---------- pilot: klawisze, których WebView nie przekazuje stronie ---------- */
@@ -452,6 +460,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_TV_CONTENTS_MENU, KeyEvent.KEYCODE_TV_MEDIA_CONTEXT_MENU -> "menu"
             KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> if (full) "menu" else null
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> "info"
+            KeyEvent.KEYCODE_SEARCH -> "search"
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
             else -> null
         } ?: return super.dispatchKeyEvent(event)
@@ -488,6 +497,8 @@ class MainActivity : Activity() {
                 try { start(url, ua) } catch (e: Exception) { emit("error", e.javaClass.simpleName) } // np. nieobsługiwany rodzaj adresu
             }
         }
+        /** Szukanie głosem: tekst wraca przez window.pakerSpeech. Na czas mówienia ściszamy kanał. */
+        @JavascriptInterface fun voice(go: String, tag: String) { runOnUiThread { if (!isDestroyed) { if (go == "start") { player?.volume = .08f; speech.start(tag) } else { player?.volume = 1f; speech.stop() } } } }
         @JavascriptInterface fun lastExit(): String = this@MainActivity.lastExit
         @JavascriptInterface fun setOpts(optsJson: String) { runOnUiThread { opts = try { JSONObject(optsJson) } catch (e: Exception) { opts }; aspect() } }
         @JavascriptInterface fun stop() { runOnUiThread { stopPlayer() } }
@@ -498,7 +509,9 @@ class MainActivity : Activity() {
                 placeVideo(x, y, w, h); p.volume = 1f
             }
         }
-        @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.seekTo(ms.coerceAtLeast(0)) } }
+        @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.let { val to = ms.coerceAtLeast(0)
+            // daleki skok: od najbliższej pełnej klatki, więc film rusza od razu; bliski – dokładnie
+            it.setSeekParameters(if (kotlin.math.abs(to - it.currentPosition) > 45000) androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC else androidx.media3.exoplayer.SeekParameters.DEFAULT); it.seekTo(to) } } }
         /** type: "audio" albo "text"; i = -1 wyłącza napisy */
         @JavascriptInterface fun selectTrack(type: String, g: Int, i: Int) {
             runOnUiThread {
@@ -514,7 +527,7 @@ class MainActivity : Activity() {
                 p.trackSelectionParameters = b.build()
             }
         }
-        @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
+        @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT); it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
         @JavascriptInterface fun togglePause() { runOnUiThread { player?.let { if (it.isPlaying) it.pause() else it.play() } } }
         @JavascriptInterface fun exit() { runOnUiThread { stopPlayer(); finish() } }
         @JavascriptInterface fun setAutostart(on: Boolean) { getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("autostart", on).apply() }

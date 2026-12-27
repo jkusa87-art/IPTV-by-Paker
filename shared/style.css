@@ -246,7 +246,7 @@ html.paker-ad-on #panel{bottom:var(--paker-ad-h,48px)}
 .vep .mi small{margin-left:auto}
 .dbox:has(.vep){width:44rem}
 /* 2.1: przewijanie filmów, przyciski na pełnym ekranie, dźwięk i napisy, „Kontynuuj oglądanie” */
-.otime.seekrow{font-variant-numeric:tabular-nums;margin-top:6px}
+.otime.seekrow{font-variant-numeric:tabular-nums;margin-top:6px}.otime.seekrow b{font-weight:inherit}.otime.seekrow.scr b{color:#fff;font-weight:700;font-size:1.35em}.otime.seekrow.scr .bar.seek{height:10px}.otime.seekrow.scr .bar.seek i::after{width:20px;height:20px;top:-5px}
 .otime .bar.seek{flex:1;width:auto;max-width:none;height:6px;border-radius:3px;cursor:pointer;position:relative;overflow:visible;background:rgba(255,255,255,.22)}
 .otime .bar.seek::before{content:"";position:absolute;left:0;right:0;top:-12px;bottom:-12px}
 .otime .bar.seek i{border-radius:3px;position:relative}
@@ -423,3 +423,11 @@ html.tv *{transition:none!important}
 /* szybki ekran telewizora: te części rysuje program pod przezroczystą stroną */
 html.nat #gcol,html.nat #top,html.nat #epg{visibility:hidden;background:none;border-color:transparent}
 html.nat.natlive #rail{background:var(--bg2o,var(--bg2))}html.nat.natin #rail{visibility:hidden}
+/* szukanie: pole na samej górze, a przy otwartej klawiaturze ekranowej wyniki obok niej */
+.sbar{display:flex;gap:8px;align-items:center}.sbar input{flex:1;min-width:0}.btn.mic{flex:none;padding:0 14px;min-height:44px;display:inline-flex;align-items:center}.btn.mic.on{background:var(--bad);border-color:var(--bad);color:#fff;animation:micp 1.2s infinite}@keyframes micp{50%{opacity:.55}}
+.srp{width:34px;height:48px;flex:none;border-radius:5px;overflow:hidden;position:relative;background:var(--panel2)}.srp img{width:100%;height:100%;object-fit:cover}
+#dlg.dtop{align-items:flex-start}
+#dlg.srch{align-items:flex-start}#dlg.srch .dbox{display:flex;flex-direction:column}#dlg.srch .sres{max-height:none;flex:1;min-height:0}
+html.tv #dlg.srch .dbox{width:100%;padding:12px 16px}html.tv #dlg.srch .sres:not(:empty){display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;align-content:start}
+html.tv.klon #dlg.srch .sres:not(:empty){margin-left:59%;grid-template-columns:1fr}
+.sres h3,.sres h4{grid-column:1/-1;margin:10px 4px 2px}.sres .shl{color:var(--txt);border-bottom:1px solid var(--line);padding-bottom:4px}.sres .sh{color:var(--acc);font-size:.95rem}.sres .sh small{color:var(--mut);font-weight:400}

@@ -3,6 +3,9 @@
 - po cofnięciu do grup i ponownym wejściu zaznaczony jest kanał, który właśnie oglądasz, a nie początek listy
 - węższe panele kanałów i grup, bliżej lewej strony: widać więcej obrazu
 - dźwięk i napisy: przytrzymaj OK, naciśnij przycisk opcji na pilocie albo strzałkę w prawo i OK
+- film: od razu zaznaczone „Odtwórz”, przewijanie najpierw na pasku (przytrzymanie strzałki przyspiesza), a przyciski na dole wybiera się pilotem: strzałka w dół, potem w bok i OK
+- kanały, filmy i seriale dla dorosłych są domyślnie ukryte; włączysz je w Ustawieniach, także z PIN-em
+- szukanie obejmuje filmy, seriale i TV na żywo, osobno dla każdej listy; pole jest na samej górze, wyniki obok klawiatury, a szukać można też głosem (ikona mikrofonu albo lupa na pilocie)
 - czytelniejsze logo: białe na zaznaczonym wierszu i czarne na ciemnym tle
 
 Z wersji 2.7.0
@@ -21,4 +24,4 @@ Poprawki
 
 Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-English: the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
+English: adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
