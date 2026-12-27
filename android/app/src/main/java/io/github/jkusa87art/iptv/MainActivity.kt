@@ -449,7 +449,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
             KeyEvent.KEYCODE_CHANNEL_UP -> "chup"
             KeyEvent.KEYCODE_CHANNEL_DOWN -> "chdown"
-            KeyEvent.KEYCODE_MENU -> "menu"
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_TV_CONTENTS_MENU, KeyEvent.KEYCODE_TV_MEDIA_CONTEXT_MENU -> "menu"
+            KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> if (full) "menu" else null
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> "info"
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
             else -> null

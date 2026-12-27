@@ -60,6 +60,8 @@ class TvScreenTest {
             press(KeyEvent.KEYCODE_DPAD_CENTER); wait(sc, "znów pełny ekran") { eval(sc, "document.documentElement.classList.contains('fsmode')") == "true" }; video(sc, "znów pełny ekran")
             press(KeyEvent.KEYCODE_BACK); Thread.sleep(400); if (eval(sc, "document.documentElement.classList.contains('fsmode')") == "true") press(KeyEvent.KEYCODE_BACK)
             wait(sc, "powrót na listę") { raw(sc).endsWith("true|true|true") && raw(sc).startsWith("ROWS") }
+            // wyjście do grup i powrót: zaznaczony jest kanał, który gra, a nie początek listy
+            press(KeyEvent.KEYCODE_DPAD_DOWN, 6); press(KeyEvent.KEYCODE_DPAD_LEFT); assertTrue(raw(sc), raw(sc).startsWith("GROUPS")); press(KeyEvent.KEYCODE_DPAD_RIGHT); var gra = ""; sc.onActivity { a -> val t = field<TvScreen>(a, "tv")!!; gra = t.onAir() }; assertTrue("${raw(sc)} a gra $gra", gra.isNotEmpty() && raw(sc).contains(gra)); shot("5a-powrot")
             // grupy, menu strony po lewej, ustawienia nad listą
             press(KeyEvent.KEYCODE_DPAD_LEFT); assertTrue(raw(sc), raw(sc).startsWith("GROUPS")); val g = probe(sc); press(KeyEvent.KEYCODE_DPAD_DOWN); assertNotEquals(g, probe(sc)); Thread.sleep(500); shot("5-grupy")
             wait(sc, "strona zna grupę") { eval(sc, "JSON.parse(localStorage.getItem('paker-iptv-group'))").contains("PL|") }

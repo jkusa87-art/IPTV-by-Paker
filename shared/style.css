@@ -253,7 +253,7 @@ html.paker-ad-on #panel{bottom:var(--paker-ad-h,48px)}
 .otime .bar.seek i::after{content:"";position:absolute;right:-6px;top:-4px;width:14px;height:14px;border-radius:50%;background:#fff}
 .octl{display:flex;align-items:center;gap:10px;margin-top:10px}
 .obtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 10px;border-radius:22px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;cursor:pointer;font:inherit}
-.obtn:hover{background:rgba(255,255,255,.22)}
+.obtn:hover{background:rgba(255,255,255,.22)}.obtn.sel{background:var(--acc);border-color:var(--acc);color:#04101f;font-weight:700}
 .obtn.wide span{font-size:.95rem}
 .ohint{color:#aab6cc;font-size:.9rem}
 .trh{margin:.9rem 0 .3rem;font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}

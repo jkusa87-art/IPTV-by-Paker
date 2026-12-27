@@ -383,7 +383,7 @@
     const now = new Date();
     $('#clock').textContent = fmtD.format(now) + ', ' + fmtT.format(now);
   }
-  tick(); setInterval(() => { tick(); if (!fs) { renderTicks(); renderRows(); showInfo(); } else osdUpdate(); }, 30000);
+  tick(); (function minute() { setTimeout(() => { tick(); minute(); }, 60050 - Date.now() % 60000); })(); setInterval(() => { tick(); if (!fs) { renderTicks(); renderRows(); showInfo(); } else osdUpdate(); }, 30000);
 
   /* ---------- powiadomienia ---------- */
   let toastT = 0;
@@ -839,7 +839,7 @@
   }
 
   /* ---------- pełny ekran ---------- */
-  let osdT = 0;
+  let osdT = 0, osdSel = false; // osdSel: strzałka w prawo zaznaczyła na pasku przycisk „Dźwięk i napisy”
   const pad2 = (x) => String(x).padStart(2, '0');
   const fmtDur = (x) => { x = Math.max(0, Math.floor(x || 0)); const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), s2 = x % 60; return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2); };
 
@@ -857,7 +857,7 @@
   function tracksDialog() {
     if (!P.cur) return;
     const ts = P.tracks(), au = ts.filter((t) => t.type === 'audio'), tx = ts.filter((t) => t.type === 'text');
-    if (au.length < 2 && !tx.length) { toast(T('Brak innych ścieżek dźwięku i napisów.')); return; }
+    if (au.length < 2 && !tx.length) { dialog(`<h2>${T('Dźwięk i napisy')}</h2><p>${T('Brak innych ścieżek dźwięku i napisów.')}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); return; }
     const acts = { close: () => closeDialog() };
     const btn = (id, on, label) => `<button class="mi${on ? ' cur' : ''}" data-a="${id}"><span class="mk">${on ? IC.check : ''}</span><span>${esc(label)}</span></button>`;
     let h = `<h2>${T('Dźwięk i napisy')}</h2>`;
@@ -909,7 +909,7 @@
     if (P.cur) { if (NAT && !groupChans.includes(P.cur.ch)) homeOf(P.cur.ch); const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
   }
-  function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; }, ms || 4500); }
+  function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; osdSel = false; }, ms || 4500); }
   function osdUpdate() {
     if (!fs || !P.cur) return;
     if (P.cur.vod) {
@@ -931,8 +931,8 @@
       ${nx && !P.cur.arch ? `<div class="onext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>` : ''}${osdCtl(!!P.cur.arch, P.pos().paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div></div>`;
   }
   function osdCtl(seekable, paused) {
-    const tv = isTv ? `<span class="ohint">${T('Przytrzymaj OK: dźwięk i napisy')}</span>` : '';
-    return `<div class="octl">${seekable ? `<button class="obtn" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}<button class="obtn wide" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
+    const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? 'OK' : '▶ OK'}</span>` : '';
+    return `<div class="octl">${seekable ? `<button class="obtn" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}<button class="obtn wide${osdSel ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
   }
   $('#osd').onclick = (e) => {
     const b = e.target.closest('[data-o]');
@@ -1914,7 +1914,7 @@
       if (k === 'back' || k === 'left' || k === 'right') { L.hidden = true; return true; }
       return true;
     }
-    if (k === 'back') { if (!$('#osd').hidden) { $('#osd').hidden = true; return true; } exitFull(); return true; }
+    if (k === 'back') { osdSel = false; if (!$('#osd').hidden) { $('#osd').hidden = true; return true; } exitFull(); return true; }
     if (P.cur && P.cur.vod) {
       if (k === 'left' || k === 'right') { P.seek(k === 'left' ? -10 : 10); osdShow(); return true; }
       if (k === 'pgup' || k === 'chup') { P.seek(-60); osdShow(); return true; }
@@ -1924,9 +1924,11 @@
       if (k === 'up' || k === 'down' || k === 'info') { osdShow(8000); return true; }
       return true;
     }
-    if (k === 'up' || k === 'down') { if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
+    if (k === 'up' || k === 'down') { osdSel = false; if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
     if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
-    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else osdShow(); return true; }
+    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else { osdSel = k === 'right'; osdShow(8000); } return true; }
+    if (k === 'ok' && osdSel && !$('#osd').hidden) { osdSel = false; osdUpdate(); tracksDialog(); return true; }
+    osdSel = false;
     if (k === 'ok') { if (S.rcList && groupChans.length) { if (NAT) exitFull(); else fsListShow(); } else osdShow(); return true; }
     if (k === 'menu' || k === 'long') { tracksDialog(); return true; }
     if (k === 'info') { osdShow(8000); return true; }
@@ -1951,7 +1953,7 @@
     }, 1500);
   }
   const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', BrowserBack: 'back', Backspace: 'back', PageUp: 'pgup', PageDown: 'pgdn', ContextMenu: 'menu', MediaPlayPause: 'pause', ChannelUp: 'chup', ChannelDown: 'chdown', F11: 'f11', Info: 'info' };
-  let okDown = 0;
+  let okDown = 0, holdT = 0;
   document.addEventListener('keydown', (e) => {
     const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (t.tagName === 'SELECT' && !isTv));
     let k = KEYS[e.key];
@@ -1961,11 +1963,12 @@
     if (/^[0-9]$/.test(e.key) && !typing && $('#dlg').hidden) { digit(e.key); e.preventDefault(); return; }
     if (k === 'f11') { if (fs) exitFull(); else goFull(); e.preventDefault(); return; }
     if (!k) return;
-    if (k === 'ok') { if (e.repeat) { if (!longOk) { longOk = true; key('long', e); } e.preventDefault(); return; } okDown = Date.now(); longOk = false; e.preventDefault(); return; }
+    if (k === 'ok') { if (e.repeat) { if (!longOk) { longOk = true; key('long', e); } e.preventDefault(); return; } okDown = Date.now(); longOk = false; e.preventDefault(); clearTimeout(holdT); if (isTv) holdT = setTimeout(() => { if (okDown && !longOk) { longOk = true; key('long', e); } }, 550); return; } // nie każdy pilot powtarza przytrzymany klawisz
     if (key(k, e)) e.preventDefault();
   });
   document.addEventListener('keyup', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && okDown) {
+      clearTimeout(holdT);
       const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
       const wasLong = longOk; okDown = 0; longOk = false;
       if (typing || wasLong) return;

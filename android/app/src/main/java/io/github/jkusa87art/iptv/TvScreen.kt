@@ -97,8 +97,8 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         val a = area; if (a.isEmpty) return; val w = a.width()
         rg.setEmpty(); re.setEmpty(); ri2.setEmpty()
         when (zone) {
-            Zone.RECENT, Zone.MORE, Zone.GROUPS -> rg.set(a.left, a.top, a.left + (w * .34f).toInt(), a.bottom)
-            Zone.ROWS -> { re.set(a.left, a.top, a.left + (w * .46f).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
+            Zone.RECENT, Zone.MORE, Zone.GROUPS -> rg.set(a.left, a.top, a.left + min(w * .45f, w * .29f * look.fs).toInt(), a.bottom)
+            Zone.ROWS -> { re.set(a.left, a.top, a.left + min(w * .46f, w * .33f * look.fs).toInt(), a.bottom); val m = (14 * d).toInt(); ri2.set(re.right + m, max(a.top + m, a.bottom - m - (150 * look.fs * d).toInt()), a.right - m, a.bottom - m) }
             Zone.CELLS -> { val h = min((128 * look.fs * d).toInt(), (a.height() * .4f).toInt()); ri2.set(a.left, a.top, a.right, a.top + h); re.set(a.left, a.top + h, a.right, a.bottom) }
         }
     }
@@ -210,13 +210,14 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private fun act(o: JSONObject) { movedAt = -9999L; ui.removeCallbacks(sayRow); tell(o) }
 
     private var okAt = 0L; private var okLong = false
+    private val hold = Runnable { if (okAt > 0 && !okLong && active && focusHere) { okLong = true; menu(); invalidate() } } // liczymy czas sami: nie każdy pilot powtarza przytrzymany klawisz
     /** true = klawisz obsłużony tutaj, strona go nie dostaje. */
     fun key(e: KeyEvent): Boolean {
         if (!active || covered || railOn || !focusHere) return false
         val c = e.keyCode; val down = e.action == KeyEvent.ACTION_DOWN
         if (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER || c == KeyEvent.KEYCODE_NUMPAD_ENTER) {
-            if (down) { if (e.repeatCount == 0) { okAt = SystemClock.uptimeMillis(); okLong = false } else if (okAt > 0 && !okLong && SystemClock.uptimeMillis() - okAt > 450) { okLong = true; menu() } }
-            else if (okAt > 0) { val was = okLong; okAt = 0; if (!was) ok() }
+            if (down) { if (e.repeatCount == 0) { okAt = SystemClock.uptimeMillis(); okLong = false; ui.postDelayed(hold, 500) } }
+            else if (okAt > 0) { val was = okLong; okAt = 0; ui.removeCallbacks(hold); if (!was) ok() }
             return true
         }
         val k = when (c) {
@@ -244,8 +245,10 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         }
         follow(); invalidate()
     }
-    private fun into() { val g = groups.getOrNull(gi) ?: return; if (g.guarded) { act(ev("lock")); return }; if (g.list.isEmpty()) { tellRow(0); return }; zone = Zone.ROWS; row = first(); top = 0; tellRow() }
-    private fun first() = list().indexOfFirst { !it.head }.coerceAtLeast(0) // nagłówek „##### SPORT #####” nie jest kanałem
+    private fun into() { val g = groups.getOrNull(gi) ?: return; if (g.guarded) { act(ev("lock")); return }; if (g.list.isEmpty()) { tellRow(0); return }; zone = Zone.ROWS; row = first(); middle(); tellRow() }
+    /** Po wejściu do grupy zaznaczony jest kanał, który gra, a gdy gra coś z innej grupy – pierwszy (nagłówek „##### SPORT #####” nie jest kanałem). */
+    private fun first(): Int { val on = if (playing.isEmpty()) -1 else list().indexOfFirst { it.id == playing }; return if (on >= 0) on else list().indexOfFirst { !it.head }.coerceAtLeast(0) }
+    private fun middle() { arrange(); top = row - visRows() / 2; follow() } // sąsiednie kanały widać z obu stron
     private fun stepGroup(v: Int) {
         var i = gi + v; while (i in groups.indices && groups[i].head) i += v
         if (i < 0) { if (recents().isNotEmpty()) { zone = if (recent.size > 3) Zone.MORE else Zone.RECENT; ri = recents().size - 1 }; return }
@@ -372,21 +375,21 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     /* ---------- lista kanałów z tym, co teraz leci ---------- */
     private fun drawList(c: Canvas) {
         block(c, re, look.glass); val l = re.left + 8 * d; val r = re.right - 8 * d; val now = System.currentTimeMillis(); val hh = headH(); val h = rowH(); val items = list(); val g0 = groups.getOrNull(gi)
-        if (g0 != null) text(c, g0.name, l + 12 * d, re.top + hh / 2, r - l - 90 * d, rem() * 1.1f, look.acc, true)
-        val clk = f(hm, now); tp.textSize = rem(); tp.typeface = normal; val cw = tp.measureText(clk); text(c, clk, r - 10 * d - cw, re.top + hh / 2, cw + 4, rem(), look.mut)
+        if (g0 != null) text(c, g0.name, l + 12 * d, re.top + hh / 2, r - l - 16 * d, rem() * 1.1f, look.acc, true)
+        tp.textSize = rem(); tp.typeface = normal; val nw = if (look.num) tp.measureText("8".repeat(max(2, max(num(row), num(items.size - 1)).toString().length))) else 0f // tyle miejsca, ile trzeba na numery w tej grupie
         val y0 = re.top + hh; c.save(); c.clipRect(re.left.toFloat(), y0, re.right.toFloat(), re.bottom.toFloat())
         for (i in top until min(items.size, top + visRows() + 2)) {
             val ch = items[i]; val y = y0 + (i - top) * h; val m = y + h / 2; val on = i == row && focusHere; if (on || i == row) round(c, l, y, r, y + h - 2 * d, 10 * d, if (on) look.acc else look.panel2)
             if (ch.head) { text(c, ch.name, l + 12 * d, m, r - l - 20 * d, rem() * .85f, if (on) dark else look.mut, true); continue }
-            val air = ch.id == playing; val col = if (on) dark else if (air) look.acc else look.txt; val soft = if (on) dark else look.mut; var x = l + 8 * d
-            if (air) play(c, x, m, col); x += 12 * d
-            if (look.num) { val nw = 2.2f * rem(); val n = num(i); if (n > 0) { val s = n.toString(); tp.textSize = rem(); tp.typeface = normal; text(c, s, x + nw - tp.measureText(s), m, nw + 2, rem(), soft) }; x += nw + 8 * d }
-            logo(c, ch, x, m - 14 * d, 44 * d, 28 * d); x += 54 * d
-            var e = r - 10 * d; if (ch.arch) { e -= 12 * d; clock(c, e + 5 * d, m, soft); e -= 6 * d }; if (ch.fav) { e -= 16 * d; text(c, "★", e, m, 20 * d, rem(), if (on) dark else Color.parseColor("#f5b53d")) }
+            val air = ch.id == playing; val col = if (on) dark else if (air) look.acc else look.txt; val soft = if (on) dark else look.mut; var x = l + 3 * d
+            if (air) play(c, x, m, col); x += 11 * d
+            if (look.num) { val n = num(i); if (n > 0) { val s = n.toString(); tp.textSize = rem(); tp.typeface = normal; text(c, s, x + nw - tp.measureText(s), m, nw + 2, rem(), soft) }; x += nw + 7 * d }
+            logo(c, ch, x, m - 13 * d, 40 * d, 26 * d, on); x += 48 * d
+            var e = r - 6 * d; if (ch.arch) { e -= 12 * d; clock(c, e + 5 * d, m, soft); e -= 6 * d }; if (ch.fav) { e -= 16 * d; text(c, "★", e, m, 20 * d, rem(), if (on) dark else Color.parseColor("#f5b53d")) }
             val g = prog(ch); val k = g?.at(now) ?: -1
             if (g == null || k < 0) { text(c, ch.name, x, m, e - x - 4 * d, rem() * 1.05f, col, true); continue }
             text(c, ch.name, x, y + h * .29f, e - x - 4 * d, rem() * 1.05f, col, true); text(c, g.t[k], x, y + h * .63f, e - x - 4 * d, rem() * .9f, soft)
-            val bw = min(e - x - 4 * d, 150 * d); val by = y + h * .84f; round(c, x, by, x + bw, by + 2.5f * d, d, if (on) Color.argb(70, 4, 16, 31) else look.line); round(c, x, by, x + bw * (now - g.s[k]) / (g.e[k] - g.s[k]), by + 2.5f * d, d, if (on) dark else look.acc)
+            val bw = e - x - 4 * d; val by = y + h * .84f; round(c, x, by, x + bw, by + 2.5f * d, d, if (on) Color.argb(70, 4, 16, 31) else look.line); round(c, x, by, x + bw * (now - g.s[k]) / (g.e[k] - g.s[k]), by + 2.5f * d, d, if (on) dark else look.acc)
         }
         c.restore()
     }
@@ -438,22 +441,28 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
     private val logoBad = ConcurrentHashMap<String, Long>(); private val logoBusy = ConcurrentHashMap.newKeySet<String>(); private val loaders = Executors.newFixedThreadPool(3)
     private val dst = RectF()
     private val darkLogo = ConcurrentHashMap.newKeySet<String>() // czarne logo na ciemnym tle byłoby niewidoczne: dostaje jasny podkład
-    private fun isDark(b: Bitmap): Boolean { var n = 0; var sum = 0L; val sx = max(1, b.width / 24); val sy = max(1, b.height / 16); for (y in 0 until b.height step sy) for (x in 0 until b.width step sx) { val p = b.getPixel(x, y); if (Color.alpha(p) < 120) { continue }; n++; sum += (Color.red(p) * 299 + Color.green(p) * 587 + Color.blue(p) * 114) / 1000 }; val all = (b.width / sx) * (b.height / sy); return n in 1 until max(2, all * 9 / 10) && sum / n < 62 }
-    private fun logo(c: Canvas, ch: Ch, x: Float, y: Float, w: Float, h: Float) {
+    private val lightLogo = ConcurrentHashMap.newKeySet<String>() // białe znika na jasnym tle zaznaczonego wiersza: tam dostaje ciemny podkład
+    private fun shade(id: String, b: Bitmap) {
+        var n = 0; var lo = 0; var hi = 0; var all = 0; val sx = max(1, b.width / 24); val sy = max(1, b.height / 16)
+        for (y in 0 until b.height step sy) for (x in 0 until b.width step sx) { all++; val p = b.getPixel(x, y); if (Color.alpha(p) < 120) continue; n++; val v = (Color.red(p) * 299 + Color.green(p) * 587 + Color.blue(p) * 114) / 1000; if (v < 60) lo++ else if (v > 150) hi++ }
+        if (n == 0 || n > all * 9 / 10) return; if (lo * 10 > n * 4) darkLogo.add(id) else if (hi * 10 > n * 5) lightLogo.add(id)
+    }
+    private fun logo(c: Canvas, ch: Ch, x: Float, y: Float, w: Float, h: Float, on: Boolean = false) {
         val b = logos.get(ch.id)
-        if (b != null) { val k = min(w / b.width, h / b.height); val bw = b.width * k; val bh = b.height * k; if (darkLogo.contains(ch.id)) round(c, x - 2 * d, y - d, x + w + 2 * d, y + h + d, 5 * d, Color.argb(215, 232, 238, 249)); dst.set(x + (w - bw) / 2, y + (h - bh) / 2, x + (w + bw) / 2, y + (h + bh) / 2); c.drawBitmap(b, null, dst, pic); return }
+        if (b != null) { val k = min(w / b.width, h / b.height); val bw = b.width * k; val bh = b.height * k; if (on && lightLogo.contains(ch.id)) round(c, x - 2 * d, y - d, x + w + 2 * d, y + h + d, 5 * d, look.bg) else if (darkLogo.contains(ch.id)) round(c, x - 2 * d, y - d, x + w + 2 * d, y + h + d, 5 * d, Color.argb(215, 232, 238, 249)); dst.set(x + (w - bw) / 2, y + (h - bh) / 2, x + (w + bw) / 2, y + (h + bh) / 2); c.drawBitmap(b, null, dst, pic); return }
         round(c, x, y, x + w, y + h, 6 * d, look.panel2); tp.textSize = rem() * .75f; tp.typeface = medium; val tw = tp.measureText(ch.ini); text(c, ch.ini, x + (w - tw) / 2, y + h / 2, w, rem() * .75f, look.mut, true)
         if (!look.logo || ch.logos.isEmpty() || SystemClock.elapsedRealtime() - (logoBad[ch.id] ?: -600000L) < 180000 || !logoBusy.add(ch.id)) return
         loaders.execute {
             var got: Bitmap? = null
             for (u in ch.logos) { try { val raw = pics().open(u, 120, "", Uri.parse(u).path?.endsWith(".svg", true) == true).use { it.readBytes() }; if (raw.isNotEmpty()) got = BitmapFactory.decodeByteArray(raw, 0, raw.size) } catch (e: Exception) { /* następne źródło */ } catch (e: OutOfMemoryError) { break }; if (got != null) break }
-            val ok = got; if (ok != null) { if (isDark(ok)) darkLogo.add(ch.id); logos.put(ch.id, ok) } else logoBad[ch.id] = SystemClock.elapsedRealtime()
+            val ok = got; if (ok != null) { shade(ch.id, ok); logos.put(ch.id, ok) } else logoBad[ch.id] = SystemClock.elapsedRealtime()
             logoBusy.remove(ch.id); if (ok != null) postInvalidate()
         }
     }
     fun trim() { logos.trimToSize(4 * 1024 * 1024) }
     fun close() { work.shutdownNow(); loaders.shutdownNow(); ui.removeCallbacksAndMessages(null); askLater.removeCallbacksAndMessages(null); try { epFile?.close() } catch (e: Exception) { /* już zamknięty */ } }
 
-    /** Do testów: co jest wybrane. */
+    /** Do testów: co gra i co jest wybrane. */
+    fun onAir(): String = byId[playing]?.name ?: ""
     fun probe(): String = "$zone|${groups.getOrNull(gi)?.name}|${chan()?.name}|$row|${prog(chan())?.let { g -> val i = g.at(if (zone == Zone.CELLS) cellT else System.currentTimeMillis()); if (i >= 0) g.t[i] else "" }}|$active|$focusHere|${visibility == VISIBLE}"
 }

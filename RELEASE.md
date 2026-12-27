@@ -1,4 +1,11 @@
-## IPTV by Paker 2.7.0
+## IPTV by Paker 2.7.1
+
+- po cofnięciu do grup i ponownym wejściu zaznaczony jest kanał, który właśnie oglądasz, a nie początek listy
+- węższe panele kanałów i grup, bliżej lewej strony: widać więcej obrazu
+- dźwięk i napisy: przytrzymaj OK, naciśnij przycisk opcji na pilocie albo strzałkę w prawo i OK
+- czytelniejsze logo: białe na zaznaczonym wierszu i czarne na ciemnym tle
+
+Z wersji 2.7.0
 
 Nowy, szybki ekran kanałów na telewizorze
 - grupy, listę kanałów, przewodnik TV i opis programu rysuje teraz sam program, a nie strona w jego wnętrzu
@@ -14,4 +21,4 @@ Poprawki
 
 Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
 
-English: a new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
+English: the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.
