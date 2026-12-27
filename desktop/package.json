@@ -17,6 +17,11 @@
     "electron": "45.5.0",
     "electron-builder": "26.18.0"
   },
+  "overrides": {
+    "tar@<8.0.2": "8.0.5",
+    "minimatch@>=7.0.0 <=11.0.7": "11.0.8",
+    "semver@>=7.0.0 <7.8.6": "7.8.6"
+  },
   "build": {
     "appId": "io.github.jkusa87art.iptv",
     "productName": "IPTV by Paker",
