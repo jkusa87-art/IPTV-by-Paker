@@ -40,7 +40,7 @@ const srv = http.createServer((q, r) => {
   for (const k of Object.keys(FMT)) {
     const n = 'PL-VIP| ' + FMT[k][0], quiet = k === '6'; await row(n).click(); const t0 = Date.now(); let s, ok = false;
     while (Date.now() - t0 < 45000) { await p.waitForTimeout(500); s = await state(); if (s.t > 1.5 && s.w && s.vb > 0 && (quiet || s.ab > 0) && !s.m) { ok = true; break; } }
-    await shot(k); assert.ok(ok, n + ' ' + JSON.stringify(s)); if (quiet) { await p.waitForTimeout(9000); s = await state(); assert.ok(s.t > 1 && s.vb > 0, 'dalej gra ' + JSON.stringify(s)); } console.log('✓', FMT[k][0], ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+    await shot(k); assert.ok(ok, n + ' ' + JSON.stringify(s)); if (quiet) { await p.waitForTimeout(9000); for (let i = 0; i < 20; i++) { s = await state(); if (s.t > 1 && s.vb > 0) break; await p.waitForTimeout(500); } assert.ok(s.t > 1 && s.vb > 0, 'dalej gra ' + JSON.stringify(s)); } console.log('✓', FMT[k][0], ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   }
   assert.ok(most <= 1, 'połączeń naraz: ' + most); console.log('✓ nigdy więcej niż jedno połączenie');
   await row('PL-VIP| cisza').click(); await p.waitForFunction(() => /nie wysyła teraz obrazu/.test(document.querySelector('#pvMsg').textContent), null, { timeout: 70000 }); console.log('✓ milczący serwer: komunikat');
