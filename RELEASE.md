@@ -1,33 +1,48 @@
-## IPTV by Paker 2.6.4 — kandydat / candidate
+## IPTV by Paker 2.7.4 — kandydat / candidate
 
-- Zaktualizowano zależności desktopowe i poprawiono zarządzanie procesami odtwarzacza przy zmianie kanału.
+- Zaktualizowano zależności desktopowe i poprawiono cykl życia procesów odtwarzacza przy zmianie kanału.
 - Pakiety wszystkich platform muszą pochodzić z tej samej udanej kompilacji, bez zastępowania starszymi instalatorami.
+- Do pakietów desktopowych dołączono dokumentację licencyjną projektu; trwa weryfikacja praw i rzeczywistej zawartości pakietów.
 - Zachowano kontrolę certyfikatu Android i zwiększającego się versionCode.
 
-English: updated desktop dependencies, improved playback process lifecycle and required fresh artifacts from all platforms in one successful build, preserving Android signature and increasing versionCode checks.
+English: candidate with updated desktop dependencies, improved playback process lifecycle, project notices and a fresh-artifact gate for all platforms. Android certificate and increasing versionCode checks remain mandatory. Rights and package verification are still pending.
 
-## IPTV by Paker 2.6.3
+## IPTV by Paker 2.7.3
 
-Logo kanałów
-- wracają logo, których serwer nie chciał wydać programowi: wtedy wczytuje je samo okno, jak zwykła przeglądarka
-- gdy logo z listy nie działa albo go nie ma, program bierze je z tego samego kanału w innej jakości lub z przewodnika TV
-- nieudane logo jest sprawdzane ponownie, zamiast znikać do końca oglądania
+- filmy i seriale otwierają się od razu: kategorie i pierwsze plakaty są zapamiętane, a reszta wczytuje się już podczas wybierania w menu
+- nad listą jest nazwa zakładki: TV na żywo, Filmy albo Seriale
 
-Przewodnik TV
-- kanał, dla którego dostawca ma tylko część dnia, jest uzupełniany z darmowych przewodników
-- wpisy „Brak informacji” od dostawcy nie liczą się już jako program
-- duży przewodnik dostawcy nie zabiera miejsca na uzupełnianie braków
+Z wersji 2.7.2
 
-Szybkość na telewizorze
-- krótsze oczekiwanie na pierwszy obraz po zmianie kanału
-- szybsze otwieranie: program nie wczytuje już odtwarzaczy, których Android nie używa
+- pasy nad i pod obrazem są zawsze czarne
+- menu po lewej zwęża się do ikon, gdy przechodzisz dalej, a następna kolumna dosuwa się do lewej: w filmach, serialach i TV na żywo; w filmach mieści się więcej plakatów
+- na ekranie jest jedno zaznaczenie, a to, co otwarte, pokazuje tytuł
+- OK działa na przyciskach okien także podczas oglądania
 
-Uzupełnianie włącza się w Ustawienia → Przewodnik TV → „Uzupełniaj brakujący przewodnik”.
+Z wersji 2.7.1
 
-English: channel logos are back and have fallbacks, partly missing guides are completed from free sources, channels start faster and the app opens faster on Android TV.
+- po cofnięciu do grup i ponownym wejściu zaznaczony jest kanał, który właśnie oglądasz, a nie początek listy
+- węższe panele kanałów i grup, bliżej lewej strony: widać więcej obrazu
+- dźwięk i napisy: przytrzymaj OK, naciśnij przycisk opcji na pilocie albo strzałkę w prawo i OK
+- film: od razu zaznaczone „Odtwórz”, przewijanie najpierw na pasku (przytrzymanie strzałki przyspiesza), a przyciski na dole wybiera się pilotem: strzałka w dół, potem w bok i OK
+- kanały, filmy i seriale dla dorosłych są domyślnie ukryte; włączysz je w Ustawieniach, także z PIN-em
+- szukanie obejmuje filmy, seriale i TV na żywo, osobno dla każdej listy; pole jest na samej górze, wyniki obok klawiatury, a szukać można też głosem (ikona mikrofonu albo lupa na pilocie)
+- czytelniejsze logo: białe na zaznaczonym wierszu i czarne na ciemnym tle
 
-### Bramka przyszłego wydania / Next release gate
+Z wersji 2.7.0
 
-Wszystkie pakiety platformowe muszą pochodzić z jednej udanej kompilacji, w tym oba pakiety macOS. Weryfikacja ciągłości podpisu Androida i rosnącego versionCode pozostaje obowiązkowa.
+Nowy, szybki ekran kanałów na telewizorze
+- grupy, listę kanałów, przewodnik TV i opis programu rysuje teraz sam program, a nie strona w jego wnętrzu
+- ostatnio oglądany kanał włącza się od razu po uruchomieniu, zanim wczyta się reszta programu
+- lista i przewodnik są zapamiętane, więc widać je od razu przy następnym włączeniu
+- obraz jest zawsze na całym ekranie, a na nim jeden przezroczysty panel naraz: menu, grupy, kanały albo przewodnik; po wejściu dalej poprzedni znika
+- nad listą widać, który kanał naprawdę gra, a czarne logo dostają jasny podkład
+- filmy, seriale, ustawienia, PIN i ulubione działają jak dotąd
 
-English: all platform artifacts must come from the same successful run, with Android signature and increasing versionCode checks preserved.
+Poprawki
+- obraz nie zostaje już w małym okienku po przejściu na pełny ekran
+- przewodnik: kanał nie dostaje programu z innego kraju, gdy jest jego własny (np. HBO 3 HD)
+
+Gdyby coś wyglądało źle: Ustawienia → Wygląd → „Szybki ekran kanałów” przywraca poprzedni ekran.
+
+English: films and series open at once; the bars around the picture are always black; adult channels and films are now hidden by default (Settings → Adult content), the list now returns to the channel you are watching, the panels are narrower, and audio and subtitles also open with the options button or the right arrow and OK. A new, much lighter channel and guide screen on Android TV, drawn by the app itself; the last channel starts right away, before the rest of the app has loaded. It can be turned off in Settings → Appearance.

@@ -72,14 +72,16 @@ class MainActivity : Activity() {
             .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true).build()
     }
 
-    private companion object {
-        const val REQ_FILE = 12
-        const val HOST = "appassets.androidplatform.net"
-        val OK_SCHEME = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
+    companion object {
+        /** Test na emulatorze telefonu: zachowuj się jak telewizor. */
+        @JvmField var likeTv = false
+        private const val REQ_FILE = 12
+        private const val HOST = "appassets.androidplatform.net"
+        private val OK_SCHEME = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
     }
 
     private val isTv: Boolean by lazy {
-        (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        likeTv || (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature("android.software.leanback")
     }
 
@@ -96,22 +98,62 @@ class MainActivity : Activity() {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.BLACK) // pasy nad i pod filmem albo po bokach zawsze czarne, niezależnie od koloru programu
             setKeepContentOnPlayerReset(false)
             isFocusable = false
             visibility = View.INVISIBLE
         }
         root.addView(pv, FrameLayout.LayoutParams(1, 1))
-        buildWeb("")
-        setContentView(PakerEdge.wrap(this, root))
         checkLastExit()
+        if (isTv) tv = TvScreen(this, { pictures }) { o, back -> if (::web.isInitialized) web.evaluateJavascript("window.IPTV&&IPTV.nat?IPTV.nat($o):''") { x -> back?.invoke(try { JSONArray("[$x]").optString(0) } catch (e: Exception) { "" }) } }.also { root.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
+        setContentView(PakerEdge.wrap(this, root))
+        val playsNow = isTv && savedInstanceState == null && bootChannel()
+        tv?.restore(!playsNow)
+        // najpierw obraz i zapisana lista, dopiero potem ciężka strona
+        if (isTv) root.post { if (!isDestroyed) buildWeb("") } else buildWeb("")
         // klawiatura ekranowa nie może zasłaniać pola: strona dostaje tylko widoczną część ekranu
         val seen = android.graphics.Rect(); val at = IntArray(2)
         if (isTv) root.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!::web.isInitialized) return@addOnGlobalLayoutListener
             root.getWindowVisibleDisplayFrame(seen); root.getLocationOnScreen(at); val hidden = at[1] + root.height - seen.bottom
             val pad = if (hidden > root.height / 5) hidden else 0
             if ((web.layoutParams as FrameLayout.LayoutParams).bottomMargin != pad) { (web.layoutParams as FrameLayout.LayoutParams).bottomMargin = pad; web.requestLayout() }
         }
 
+    }
+
+    /* ---------- miejsce obrazu ---------- */
+    private val still = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun placeVideo(x: Int, y: Int, w: Int, h: Int) {
+        val all = full || (w >= root.width - 2 && h >= root.height - 2); val m = FrameLayout.LayoutParams.MATCH_PARENT
+        val lp = if (all) FrameLayout.LayoutParams(m, m) else FrameLayout.LayoutParams(w, h).also { it.leftMargin = x; it.topMargin = y }
+        val was = pv.layoutParams as FrameLayout.LayoutParams; pv.visibility = View.VISIBLE
+        val same = was.width == lp.width && was.height == lp.height && was.leftMargin == lp.leftMargin && was.topMargin == lp.topMargin
+        if (!same) pv.layoutParams = lp
+        still.removeCallbacksAndMessages(null); still.postDelayed({ checkVideo() }, 90); if (!same && isTv) still.postDelayed({ nudge() }, 280)
+    }
+    /** Na niektórych telewizorach obraz zostawał w okienku podglądu: gdy układ się nie przeliczył, wymuszamy go od góry. */
+    private fun checkVideo() {
+        if (isDestroyed) return; val lp = pv.layoutParams as FrameLayout.LayoutParams
+        val w = if (lp.width < 0) root.width else lp.width; val h = if (lp.height < 0) root.height else lp.height
+        if (pv.width == w && pv.height == h && pv.left == lp.leftMargin && pv.top == lp.topMargin) return
+        android.util.Log.w("PakerIPTV", "obraz ${pv.width}x${pv.height} zamiast ${w}x$h")
+        var v: View? = pv; while (v != null && v !== root.rootView) { v.forceLayout(); v = v.parent as? View }; root.rootView.requestLayout()
+    }
+    /** Warstwa sprzętowa filmu przesuwa się dopiero przy zmianie rozmiaru, a pierwszą potrafi zgubić: druga, o włos inna, ją poprawia. */
+    private fun nudge() { if (isDestroyed) return; pv.setPadding(0, 0, 0, 2); still.postDelayed({ if (!isDestroyed) pv.setPadding(0, 0, 0, 0) }, 70) }
+
+    /* ---------- ostatni kanał od razu po włączeniu ---------- */
+    private var tv: TvScreen? = null
+    private var boot = "" // kanał włączony, zanim otworzyła się strona
+    private var lastState = ""; private var lastInfo = ""; private var lastTracks = ""
+    private fun bootChannel(): Boolean {
+        val j = try { JSONObject(prefs.getString("last", "") ?: "") } catch (e: Exception) { return false }
+        val url = j.optString("url"); if (url.isBlank()) return false
+        return try {
+            opts = j.optJSONObject("opts") ?: JSONObject(); boot = j.optString("id"); aspect(); start(url, j.optString("ua"), true)
+            pv.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT); pv.visibility = View.VISIBLE; tv?.covered = true; true
+        } catch (e: Exception) { boot = ""; stopPlayer(); false }
     }
 
     private var goneAt = -60000L
@@ -123,6 +165,7 @@ class MainActivity : Activity() {
         val s = web.settings
         browserUa = s.userAgentString ?: browserUa
         s.javaScriptEnabled = true
+        if (isTv) s.setNeedInitialFocus(false)
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.mediaPlaybackRequiresUserGesture = false
@@ -142,7 +185,7 @@ class MainActivity : Activity() {
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - goneAt < 20000) return false // pada raz za razem: nie kręcimy się w kółko
                 goneAt = now
-                stopPlayer(); full = false; immersive()
+                stopPlayer(); full = false; tv?.covered = false; immersive()
                 root.removeView(view); view.destroy(); buildWeb("?safe")
                 return true
             }
@@ -180,7 +223,7 @@ class MainActivity : Activity() {
 
     /* ---------- pobieranie list i przewodnika w imieniu strony (bez CORS i z http) ---------- */
     private val pictures by lazy { Pictures(java.io.File(cacheDir, "obrazki"), http, browserUa) }
-    private var browserUa = "Mozilla/5.0"
+    private var browserUa = "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     /** Odpowiedź oddajemy oknu od razu, a z serwerem łączymy się przy pierwszym czytaniu. Okno pyta o adresy po kolei, więc czekanie tutaj na wolny serwer zatrzymywało wszystko inne. */
     private class Later(private val open: () -> java.io.InputStream) : java.io.InputStream() {
         private var s: java.io.InputStream? = null
@@ -219,19 +262,19 @@ class MainActivity : Activity() {
     } catch (e: Exception) { "502".byteInputStream() }
 
     /* ---------- odtwarzacz ---------- */
-    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+    private fun js(code: String) = runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(code, null) }
     /* pozycja i długość materiału dla paska przewijania i „Kontynuuj oglądanie” (co sekundę) */
     private val tick = object : Runnable {
         override fun run() {
             val p = player
             if (p != null && p.mediaItemCount > 0) {
                 val d = p.duration.let { if (it == C.TIME_UNSET) -1L else it }
-                web.evaluateJavascript("window.IPTV&&IPTV.onPos&&IPTV.onPos(${p.currentPosition},$d,${p.isPlaying})", null)
-                web.postDelayed(this, 1000)
+                js("window.IPTV&&IPTV.onPos&&IPTV.onPos(${p.currentPosition},$d,${p.isPlaying})")
+                root.postDelayed(this, 1000)
             }
         }
     }
-    private fun startTick() { web.removeCallbacks(tick); web.postDelayed(tick, 500) }
+    private fun startTick() { root.removeCallbacks(tick); root.postDelayed(tick, 500) }
 
     /* ścieżki dźwięku i napisy: lista dla menu w programie */
     private fun emitTracks(tracks: Tracks) {
@@ -245,10 +288,11 @@ class MainActivity : Activity() {
                     .put("ch", if (f.channelCount > 0) f.channelCount else 0).put("codec", f.sampleMimeType ?: "").put("sel", g.isTrackSelected(i)))
             }
         }
-        js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(a.toString())})")
+        lastTracks = a.toString(); js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(lastTracks)})")
     }
 
-    private fun emit(state: String, info: String = "") = js("window.IPTV&&IPTV.onPlayer(${JSONObject.quote(state)},${JSONObject.quote(info)})")
+    private fun emit(state: String, info: String = "") { lastState = state; lastInfo = info; say(state, info) }
+    private fun say(state: String, info: String) = js("window.IPTV&&IPTV.onPlayer(${JSONObject.quote(state)},${JSONObject.quote(info)})")
 
     /**
      * Ile filmu trzymać w pamięci. Film z serwera przychodzi szybciej, niż się ogląda, a domyślny bufor odtwarzacza rośnie wtedy do ponad 130 MB –
@@ -364,36 +408,65 @@ class MainActivity : Activity() {
 
     private fun stopPlayer() {
         markFilm(false)
-        web.removeCallbacks(tick)
+        root.removeCallbacks(tick); boot = ""
         player?.let { it.stop(); it.clearMediaItems() }
         pv.visibility = View.INVISIBLE
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 23) { val lp = window.attributes; if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp } }
     }
 
-    override fun onStop() { super.onStop(); hidden = true; markFilm(false); player?.pause() }
+    /** Włącza adres w odtwarzaczu. */
+    private fun start(url: String, ua: String, first: Boolean = false) {
+        if (!first) boot = ""
+        val p = buildPlayer(ua)
+        val b = MediaItem.Builder().setUri(url)
+        if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        val start = opts.optLong("start", 0L)
+        if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
+        p.prepare(); p.playWhenReady = true
+        startTick()
+        p.volume = 1f
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun onStop() { super.onStop(); hidden = true; speech.stop(); markFilm(false); player?.pause() }
     override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick() } } } }
-    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) pictures.pause() }
-    override fun onDestroy() { markFilm(false); player?.release(); player = null; web.removeJavascriptInterface("PakerAndroid"); web.destroy(); super.onDestroy() }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { pictures.pause(); tv?.trim() } }
+    override fun onDestroy() { markFilm(false); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Speech.WINDOW) speech.result(resultCode == RESULT_OK, data)
         if (requestCode == REQ_FILE) { fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data)); fileCb = null }
+    }
+
+    /* ---------- szukanie głosem ---------- */
+    private val speech by lazy { Speech(this) { o -> js("window.pakerSpeech&&window.pakerSpeech(" + o.toString().replace("\u2028", " ").replace("\u2029", " ") + ")") } }
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, granted: IntArray) {
+        super.onRequestPermissionsResult(code, names, granted)
+        if (code == Speech.PERMISSION) speech.permission(granted.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
 
     /* ---------- pilot: klawisze, których WebView nie przekazuje stronie ---------- */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tv?.key(event) == true) return true
+        if (isTv && ::web.isInitialized && root.findFocus() == null) web.requestFocus() // inaczej pierwszy klawisz przepada na szukanie fokusu
         val k = when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
             KeyEvent.KEYCODE_CHANNEL_UP -> "chup"
             KeyEvent.KEYCODE_CHANNEL_DOWN -> "chdown"
-            KeyEvent.KEYCODE_MENU -> "menu"
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_TV_CONTENTS_MENU, KeyEvent.KEYCODE_TV_MEDIA_CONTEXT_MENU -> "menu"
+            KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> if (full) "menu" else null
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> "info"
+            KeyEvent.KEYCODE_SEARCH -> "search"
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
             else -> null
         } ?: return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (!::web.isInitialized) { if (k == "back") finish(); return true }
             web.evaluateJavascript("window.IPTV&&IPTV.key?IPTV.key(${JSONObject.quote(k)}):'none'") { r -> if (k == "back" && (r == null || r == "\"none\"" || r == "null")) finish() }
         }
         return true
@@ -404,7 +477,13 @@ class MainActivity : Activity() {
 
     /** Most JS → Android (window.PakerAndroid). */
     inner class Bridge {
-        @JavascriptInterface fun fullScreen(on: Boolean) { runOnUiThread { full = on; immersive() } }
+        @JavascriptInterface fun fullScreen(on: Boolean) { runOnUiThread { full = on; tv?.covered = on; immersive() } }
+        /** Szybki ekran telewizora: dane i stan od strony (TvScreen). */
+        @JavascriptInterface fun natData(kind: String, json: String) { tv?.data(kind, json) }
+        /** Kanał włączony, zanim otworzyła się strona; pusty, gdy nic nie gra. */
+        @JavascriptInterface fun playing(): String = boot
+        @JavascriptInterface fun replay() { runOnUiThread { if (lastState.isNotEmpty()) say(lastState, lastInfo); if (lastTracks.isNotEmpty()) js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(lastTracks)})") } }
+        @JavascriptInterface fun remember(json: String) { prefs.edit().putString("last", json).apply() }
         @JavascriptInterface fun isTv(): Boolean = this@MainActivity.isTv
         @JavascriptInterface fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun deviceName(): String = try { Settings.Global.getString(contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}" } catch (e: Exception) { "${Build.MANUFACTURER} ${Build.MODEL}" }
@@ -419,19 +498,8 @@ class MainActivity : Activity() {
                 try { start(url, ua) } catch (e: Exception) { emit("error", e.javaClass.simpleName) } // np. nieobsługiwany rodzaj adresu
             }
         }
-        private fun start(url: String, ua: String) {
-            val p = buildPlayer(ua)
-            val b = MediaItem.Builder().setUri(url)
-            if (Regex("\\.m3u8?(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-            if (opts.optBoolean("live", true)) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(if (opts.optString("buffer") == "s") 4000 else 8000).build())
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-            val start = opts.optLong("start", 0L)
-            if (start > 0) p.setMediaItem(b.build(), start) else p.setMediaItem(b.build())
-            p.prepare(); p.playWhenReady = true
-            startTick()
-            p.volume = 1f
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+        /** Szukanie głosem: tekst wraca przez window.pakerSpeech. Na czas mówienia ściszamy kanał. */
+        @JavascriptInterface fun voice(go: String, tag: String) { runOnUiThread { if (!isDestroyed) { if (go == "start") { player?.volume = .08f; speech.start(tag) } else { player?.volume = 1f; speech.stop() } } } }
         @JavascriptInterface fun lastExit(): String = this@MainActivity.lastExit
         @JavascriptInterface fun setOpts(optsJson: String) { runOnUiThread { opts = try { JSONObject(optsJson) } catch (e: Exception) { opts }; aspect() } }
         @JavascriptInterface fun stop() { runOnUiThread { stopPlayer() } }
@@ -439,11 +507,12 @@ class MainActivity : Activity() {
             runOnUiThread {
                 val p = player
                 if (w <= 0 || h <= 0 || p == null || p.mediaItemCount == 0) { pv.visibility = View.INVISIBLE; p?.volume = 0f; return@runOnUiThread }
-                val lp = FrameLayout.LayoutParams(w, h); lp.leftMargin = x; lp.topMargin = y
-                pv.layoutParams = lp; pv.visibility = View.VISIBLE; p.volume = 1f
+                placeVideo(x, y, w, h); p.volume = 1f
             }
         }
-        @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.seekTo(ms.coerceAtLeast(0)) } }
+        @JavascriptInterface fun seekTo(ms: Long) { runOnUiThread { player?.let { val to = ms.coerceAtLeast(0)
+            // daleki skok: od najbliższej pełnej klatki, więc film rusza od razu; bliski – dokładnie
+            it.setSeekParameters(if (kotlin.math.abs(to - it.currentPosition) > 45000) androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC else androidx.media3.exoplayer.SeekParameters.DEFAULT); it.seekTo(to) } } }
         /** type: "audio" albo "text"; i = -1 wyłącza napisy */
         @JavascriptInterface fun selectTrack(type: String, g: Int, i: Int) {
             runOnUiThread {
@@ -459,7 +528,7 @@ class MainActivity : Activity() {
                 p.trackSelectionParameters = b.build()
             }
         }
-        @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
+        @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT); it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
         @JavascriptInterface fun togglePause() { runOnUiThread { player?.let { if (it.isPlaying) it.pause() else it.play() } } }
         @JavascriptInterface fun exit() { runOnUiThread { stopPlayer(); finish() } }
         @JavascriptInterface fun setAutostart(on: Boolean) { getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("autostart", on).apply() }

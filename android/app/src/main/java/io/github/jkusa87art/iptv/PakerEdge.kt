@@ -79,7 +79,7 @@ object PakerEdge {
             if (at[1] != look.y0) { look.y0 = at[1]; look.invalidateSelf() }
             true
         }
-        webIn(content)?.addJavascriptInterface(object {
+        val bridge = object {
             /** Kolory jako liczby RGB, wysokości w pikselach ekranu liczone od góry strony. */
             @JavascriptInterface fun look(top: Int, head: Double, page: Int, foot: Double, bottom: Int) {
                 a.runOnUiThread {
@@ -93,7 +93,14 @@ object PakerEdge {
                     icons(a, look.top, nav)
                 }
             }
-        }, "PakerEdge")
+        }
+        fun join(w: WebView) = w.addJavascriptInterface(bridge, "PakerEdge")
+        val ready = webIn(content)
+        if (ready != null) join(ready)
+        else (content as? ViewGroup)?.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener { // strona dochodzi później niż okno
+            override fun onChildViewAdded(parent: View?, child: View?) { child?.let { webIn(it) }?.let { join(it) } }
+            override fun onChildViewRemoved(parent: View?, child: View?) {}
+        })
         return frame
     }
 }
