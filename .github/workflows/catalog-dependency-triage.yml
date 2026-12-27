@@ -1,0 +1,42 @@
+name: Catalogue dependency triage (read only)
+on:
+  push:
+    branches: [audit-catalog-deps-2026-12-27]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve dependency tree without lifecycle scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Full and production-only advisory reports
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > audit-all.json
+          full=$?
+          npm audit --omit=dev --json > audit-prod.json
+          prod=$?
+          set -e
+          node -e 'for(const p of ["audit-all.json","audit-prod.json"]){const a=require("./"+p);if(a.error||!a.metadata||!a.vulnerabilities) throw Error(p+" incomplete audit"); console.log(p,JSON.stringify(a.metadata.vulnerabilities));for(const [n,v] of Object.entries(a.vulnerabilities)) console.log(JSON.stringify({name:n,severity:v.severity,via:v.via,nodes:v.nodes,range:v.range,fixAvailable:v.fixAvailable}));}'
+          if [ "$full" -gt 1 ] || [ "$prod" -gt 1 ]; then exit 1; fi
+      - name: Record resolved dependency lock and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-triage
+          path: |
+            desktop/package-lock.json
+            desktop/audit-all.json
+            desktop/audit-prod.json
+          retention-days: 2
