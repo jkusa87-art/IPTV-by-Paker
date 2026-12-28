@@ -1,5 +1,9 @@
-## IPTV by Paker 2.7.9
+## IPTV by Paker 2.8.0
 
-Na komputerze prawy przycisk myszy w polach tekstowych otwiera menu „Wytnij, Kopiuj, Wklej, Zaznacz wszystko”, więc adres listy można wkleić myszą. Na Macu program ma też menu „Edycja” ze skrótami Cmd+C i Cmd+V.
+- Duże listy M3U (z filmami i serialami) wczytują się do 1 GB. Wcześniej program odrzucał listy większe niż 64 MB z komunikatem „Przekroczono limit rozmiaru danych”.
+- Gdy serwer dostawcy jest chwilowo zajęty (np. błąd HTTP 503), program sam próbuje jeszcze dwa razy, a potem pokazuje zrozumiały komunikat.
+- Jeśli nowej listy z adresem get.php nie da się pobrać, program spróbuje wczytać ją przez Xtream Codes.
 
-On computers, right-clicking a text field opens a “Cut, Copy, Paste, Select all” menu, so a playlist address can be pasted with the mouse. On a Mac, the program also has an Edit menu with the Cmd+C and Cmd+V shortcuts.
+- Large M3U playlists (with films and series) now load up to 1 GB. Previously, playlists over 64 MB were rejected with “Data size limit exceeded”.
+- When the provider's server is temporarily busy (for example HTTP 503), the program tries two more times and then shows a clear message.
+- If a new playlist with a get.php address cannot be downloaded, the program tries to load it through Xtream Codes.
