@@ -25,6 +25,7 @@ Always the latest version. Free, no account needed.
 | System | File |
 |---|---|
 | **Windows 10 and 11** | [`IPTV-Windows.exe`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Windows.exe) |
+| **Windows 7, 8.1 and 32-bit computers** (test version) | [`IPTV-Windows7.exe`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Windows7.exe) – not checked on a real Windows 7 |
 | **Android** | [`IPTV-Android.apk`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Android.apk) |
 | **Linux** | [`IPTV-Linux.AppImage`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Linux.AppImage) |
 | **macOS** | [`IPTV-macOS-AppleSilicon.dmg`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-macOS-AppleSilicon.dmg) |
