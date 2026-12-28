@@ -221,11 +221,11 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         }
         val k = when (c) {
             KeyEvent.KEYCODE_DPAD_UP -> 'u'; KeyEvent.KEYCODE_DPAD_DOWN -> 'd'; KeyEvent.KEYCODE_DPAD_LEFT -> 'l'; KeyEvent.KEYCODE_DPAD_RIGHT -> 'r'
-            KeyEvent.KEYCODE_PAGE_UP -> 'U'; KeyEvent.KEYCODE_PAGE_DOWN -> 'D'; KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> 'b'; KeyEvent.KEYCODE_MENU -> 'm'; else -> return false
+            KeyEvent.KEYCODE_PAGE_UP -> 'U'; KeyEvent.KEYCODE_PAGE_DOWN -> 'D'; KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> 'b'; KeyEvent.KEYCODE_MENU -> 'm'; KeyEvent.KEYCODE_MEDIA_RECORD, KeyEvent.KEYCODE_DVR, KeyEvent.KEYCODE_PROG_RED -> 'n'; else -> return false
         }
-        if (!down) return true; if ((k == 'b' || k == 'm') && e.repeatCount > 0) return true
+        if (!down) return true; if ((k == 'b' || k == 'm' || k == 'n') && e.repeatCount > 0) return true
         if (!ready) touched = true
-        when (k) { 'm' -> menu(); 'b' -> { movedAt = SystemClock.uptimeMillis(); back() }; else -> { movedAt = SystemClock.uptimeMillis(); move(k) } }
+        when (k) { 'm' -> menu(); 'n' -> if (zone != Zone.GROUPS && chan() != null) act(ev("rec")); 'b' -> { movedAt = SystemClock.uptimeMillis(); back() }; else -> { movedAt = SystemClock.uptimeMillis(); move(k) } }
         follow()
         invalidate(); return true
     }

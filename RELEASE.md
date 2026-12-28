@@ -1,5 +1,9 @@
-## IPTV by Paker 2.11.2
+## IPTV by Paker 2.11.3
 
+- **Nagrywanie z pilota:** strzałka w bok od razu zaznacza „Nagraj”, a OK otwiera wybór czasu. Działa też czerwony guzik ● (nagraj) i ■ (zatrzymaj), jeśli telewizor przekazuje je programowi.
+- **Guzik Opcje** na pełnym ekranie pokazuje teraz „Nagraj” oraz „Dźwięk i napisy”.
+- **Recording with the remote:** a side arrow now selects “Record” first, and OK opens the choice of time. The red ● (record) and ■ (stop) buttons work too, if the TV passes them to the program.
+- **The Options button** in full screen now shows “Record” and “Audio and subtitles”.
 - **Pusta zakładka „Nagrania”:** ikona i opis na środku ekranu.
 - **Empty “Recordings” tab:** the icon and text are now in the middle of the screen.
 - **Pasek na pełnym ekranie:** logo kanału, filmu i serialu stoi teraz równo z napisami, a nie poniżej.

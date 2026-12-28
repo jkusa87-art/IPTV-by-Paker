@@ -975,7 +975,7 @@
       ${nx && !P.cur.arch ? `<div class="onext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>` : ''}</div></div><div class="ofoot">${osdCtl(!!P.cur.arch, P.pos().paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div>`;
   }
   function osdCtl(seekable, paused) {
-    const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? 'OK' : '▶ OK'}</span>` : '';
+    const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? '' : '◀ ▶'}</span>` : '';
     return `<div class="octl">${seekable ? `<button class="obtn${osdSel === 'rw' ? ' sel' : ''}" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn${osdSel === 'pause' ? ' sel' : ''}" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn${osdSel === 'ff' ? ' sel' : ''}" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}${!seekable && recOK && P.cur && !P.cur.vod ? `<button class="obtn wide recb${osdSel === 'rec' ? ' sel' : ''}" data-o="rec"><i></i><span>${recOf(P.cur.ch) ? T('Zatrzymaj nagrywanie') : T('Nagraj')}</span></button>` : ''}<button class="obtn wide${osdSel === 'tracks' ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
   }
   /* Przewijanie pilotem: najpierw wybieramy miejsce na pasku (przytrzymanie przyspiesza), a film skacze dopiero po chwili bez naciskania albo po OK. */
@@ -1737,7 +1737,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     if (o.do === 'gmenu') { zone = 'groups'; zoneIdx = groups.indexOf(g); groupMenu(g); return ''; }
     if (g && g.id !== curGroup) selectGroup(g.id); natSel = false; if (g && zone !== 'groups' && o.do === 'group') { zone = 'groups'; zoneIdx = groups.indexOf(g); }
     if (o.do === 'group') return ''; const i = c ? (groupChans[o.i] === c ? o.i : groupChans.indexOf(c)) : -1; if (i < 0) return ''; selRow = i; zone = 'rows';
-    if (o.do === 'row') askShort(); else if (o.do === 'menu') chanMenu(c);
+    if (o.do === 'row') askShort(); else if (o.do === 'menu') chanMenu(c); else if (o.do === 'rec') key('rec');
     else if (o.do === 'ok') { if (P.cur && P.cur.ch.id === c.id && !P.cur.arch) goFull(); else play(c); }
     else if (o.do === 'cell') { const p = progAt(c, o.s + 60000).p; zone = 'cells'; cellT = o.s; if (p) cellAction(c, p); else play(c); }
     return '';
@@ -2098,6 +2098,12 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       }
       return false;
     }
+    if (k === 'rec' || k === 'recstop') { // czerwony ● i ■ na pilocie
+      const c = P.cur && !P.cur.vod && !P.cur.arch && (fs || view !== 'live') ? P.cur.ch : view === 'live' ? groupChans[selRow] : null; if (!recOK || !$('#panel').hidden) return true;
+      if (k === 'recstop') { const x = recOf(P.cur && P.cur.ch) || recOf(c); if (x) recCmd('stop', { id: x.id }); return true; }
+      if (c && recOf(c)) menu(T('Nagrywanie') + ': ' + c.name, [[T('Zatrzymaj nagrywanie'), () => recDialog(c)], [T('Zamknij'), () => {}]]); else if (c && !isHead(c)) recDialog(c); return true;
+    }
+    if (k === 'tracks') { if (fs) tracksDialog(); return true; }
     if (fs) return fsKey(k);
     if ((zone === 'vcats' || zone === 'vgrid' || zone === 'vbar') && isVodView() && !$('#vod').hidden && $('#panel').hidden) { if (vodKey(k)) return true; }
     if (zone === 'sites' && view === 'sites' && $('#panel').hidden) return sitesKey(k);
@@ -2201,9 +2207,10 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     }
     if (k === 'up' || k === 'down') { osdSel = ''; if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
     if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
-    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek && P.pos().d > 0 && isTv) scrub(k === 'left' ? -1 : 1); else if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else { osdSel = k === 'right' ? (osdSel === 'rec' ? '' : 'tracks') : osdSel === 'tracks' || !recOK || (P.cur && P.cur.arch) ? '' : 'rec'; osdShow(8000); } return true; }
+    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek && P.pos().d > 0 && isTv) scrub(k === 'left' ? -1 : 1); else if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else { const l = recOK && P.cur && !P.cur.arch ? ['rec', 'tracks'] : ['tracks'], i = $('#osd').hidden ? -1 : l.indexOf(osdSel); osdSel = i < 0 ? l[0] : l[Math.max(0, Math.min(l.length - 1, i + (k === 'right' ? 1 : -1)))]; osdShow(8000); } return true; }
     if (k === 'ok' && osdSel && !$('#osd').hidden) { const r = osdSel === 'rec'; osdSel = ''; osdUpdate(); if (r) recDialog(P.cur.ch); else tracksDialog(); return true; }
     osdSel = '';
+    if ((k === 'menu' || k === 'long') && recOK && P.cur && !P.cur.arch) { const c = P.cur.ch; menu(c.name, [[recOf(c) ? T('Zatrzymaj nagrywanie') : '● ' + T('Nagraj'), () => recDialog(c)], [T('Dźwięk i napisy'), tracksDialog]]); return true; }
     if (k === 'ok') { if (S.rcList && groupChans.length) { if (NAT) exitFull(); else fsListShow(); } else osdShow(); return true; }
     if (k === 'menu' || k === 'long') { tracksDialog(); return true; }
     if (k === 'info') { osdShow(8000); return true; }
