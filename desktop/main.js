@@ -1,27 +1,28 @@
 /* IPTV by Paker — komputer (Electron).
    Okno pokazuje wspólny interfejs (app/). Proces główny: nagłówki CORS dla list, przewodnika i strumieni
    (serwery IPTV ich nie wysyłają), własny User-Agent, pełny ekran, zapis kopii danych i autostart. */
-const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog, protocol, net } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 const saveDir = require('./paker-folder')('IPTV', 'IPTV', null, trustedSender); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
 const openApp = require('./site.js');
 
 let win = null, ua = '';
 const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
-const APP_URL = pathToFileURL(path.join(__dirname, 'app', 'index.html')).href;
+const APP_URL = 'app://iptv/index.html';
 function appDocument(url) {
   try { const u = new URL(url); u.hash = ''; u.search = ''; return u.href === APP_URL; } catch { return false; }
 }
 function trustedSender(e) {
-  try { return !!win && !win.isDestroyed() && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && appDocument(e.senderFrame.url); } catch { return false; }
+  try { return !!win && !win.isDestroyed() && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.origin === 'app://iptv' && appDocument(e.senderFrame.url); } catch { return false; }
 }
 function trustedRequest(d) {
   try {
     return !!win && !win.isDestroyed() && d.webContentsId === win.webContents.id &&
       appDocument(win.webContents.mainFrame.url) &&
-      (d.frame ? d.frame === win.webContents.mainFrame && appDocument(d.frame.url) : d.initiatorOrigin === 'null') &&
+      (d.frame ? d.frame === win.webContents.mainFrame && appDocument(d.frame.url) : d.initiatorOrigin === 'app://iptv') &&
       ['GET', 'HEAD'].includes(d.method) && ['xhr', 'media'].includes(d.resourceType);
   } catch { return false; }
 }
@@ -41,7 +42,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.once('ready-to-show', () => win.show());
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.loadURL(APP_URL);
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!appDocument(url)) { e.preventDefault(); openExternal(url); } });
   win.webContents.on('will-redirect', (e, url, inPlace, isMainFrame) => { if (isMainFrame && !appDocument(url)) e.preventDefault(); });
@@ -98,6 +99,18 @@ else {
 
   app.whenReady().then(() => {
     const ses = session.defaultSession;
+    const root = path.join(__dirname, 'app');
+    protocol.handle('app', (req) => {
+      let f;
+      try {
+        const u=new URL(req.url);
+        if(u.protocol!=='app:' || u.hostname!=='iptv' || u.username || u.password || u.port) return new Response('',{status:403});
+        const rel=decodeURIComponent(u.pathname).replace(/^[/]+/,'');
+        f=path.resolve(root,rel);const boundary=path.relative(root,f);
+        if(!boundary || boundary==='..' || boundary.startsWith('..'+path.sep) || path.isAbsolute(boundary)) return new Response('',{status:403});
+      } catch { return new Response('',{status:400}); }
+      return net.fetch(pathToFileURL(f).href);
+    });
     ses.setPermissionRequestHandler((wc, permission, cb) => cb(wc === win?.webContents && permission === 'fullscreen'));
     ses.setPermissionCheckHandler((wc, permission) => wc === win?.webContents && permission === 'fullscreen');
     // Compatibility only for requests from the installed IPTV top-level interface.
@@ -110,7 +123,7 @@ else {
     ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
       const h = { ...(d.responseHeaders || {}) };
       if (trustedRequest(d) && !Object.keys(h).some(k => /^access-control-allow-origin$/i.test(k))) {
-        h['Access-Control-Allow-Origin'] = ['null'];
+        h['Access-Control-Allow-Origin'] = ['app://iptv'];
         h['Access-Control-Expose-Headers'] = ['Content-Length, Content-Range, Accept-Ranges'];
       }
       cb({ responseHeaders: h });
