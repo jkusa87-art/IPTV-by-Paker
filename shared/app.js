@@ -962,7 +962,7 @@
       $('#osd').innerHTML = `<div class="ob">${logoTag(P.cur.ch, 'ol')}<div class="oc"><div class="on"><b></b>${esc(P.cur.ch.name)}<span class="sp"></span><span class="oclk">${hm(Date.now())}</span></div>
         ${P.cur.ch.vodSub ? `<div class="ot">${esc(P.cur.ch.vodSub)}</div>` : ''}
         ${known ? `<div class="otime seekrow${scr ? ' scr' : ''}"><b>${f(t)}</b><span class="bar seek" id="oseek"><i style="width:${Math.min(100, t / d * 100)}%"></i></span>${f(d)}</div>` : ''}
-        ${osdCtl(true, ps.paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div></div>`;
+        </div></div><div class="ofoot">${osdCtl(true, ps.paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div>`;
       return;
     }
     const c = P.cur.ch, now = Date.now();
@@ -972,7 +972,7 @@
     const pr = p ? Math.min(1, Math.max(0, (now - p[0]) / (p[1] - p[0]))) : 0;
     $('#osd').innerHTML = `<div class="ob">${logoTag(c, 'ol')}<div class="oc"><div class="on"><b>${S.showNum ? chNum(c, idx) + '</b> ' : '</b>'}${esc(c.name)}${P.cur.arch ? ` <span class="chip">${T('Archiwum')}</span>` : ''}<span class="sp"></span><span class="oclk">${hm(now)}</span></div>
       ${p ? `<div class="ot">${esc(p[2])}</div><div class="otime">${hm(p[0])} – ${hm(p[1])}${P.cur.arch ? '' : `<span class="bar"><i style="width:${pr * 100}%"></i></span>`}</div>` : `<div class="ot muted">${T('Brak informacji o programie')}</div>`}
-      ${nx && !P.cur.arch ? `<div class="onext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>` : ''}${osdCtl(!!P.cur.arch, P.pos().paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div></div>`;
+      ${nx && !P.cur.arch ? `<div class="onext">${T('Następnie')}: ${hm(nx[0])} ${esc(nx[2])}</div>` : ''}</div></div><div class="ofoot">${osdCtl(!!P.cur.arch, P.pos().paused)}<div class="omsg" id="osdMsg">${esc($('#pvMsg').textContent)}</div></div>`;
   }
   function osdCtl(seekable, paused) {
     const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? 'OK' : '▶ OK'}</span>` : '';

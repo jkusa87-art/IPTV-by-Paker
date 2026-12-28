@@ -113,7 +113,7 @@ html.fsmode body{padding-bottom:0!important}
 #osd{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:24px 4%;background:linear-gradient(0deg,rgba(0,0,0,.92),rgba(0,0,0,.6) 70%,transparent);color:#fff}
 .ob{display:flex;gap:18px;align-items:center}
 .ol{width:96px;height:64px;object-fit:contain;flex:none}
-.oc{flex:1;min-width:0}
+.oc{flex:1;min-width:0}.ofoot{padding-left:114px}
 .on{display:flex;align-items:center;gap:8px;font-size:1.25rem}
 .on b{color:var(--acc)}
 .oclk{font-variant-numeric:tabular-nums;color:#cfd8ea}
@@ -255,7 +255,7 @@ html.paker-ad-on #panel{bottom:var(--paker-ad-h,48px)}
 .vprog i{display:block;height:100%;background:var(--acc)}
 .epres{color:var(--acc);font-weight:600;margin-left:auto}
 .mi:focus-visible .epres,.mi:hover .epres{color:inherit}
-@media (max-width:640px),(max-height:480px){.obtn.wide span{display:none}.ohint{display:none}#osd{padding:14px 4%}.ot{font-size:1.2rem}}
+@media (max-width:640px),(max-height:480px){.ofoot{padding-left:0}.obtn.wide span{display:none}.ohint{display:none}#osd{padding:14px 4%}.ot{font-size:1.2rem}}
 
 /* PS-006: labeled navigation, focus distinct from current section, compact
    layout with independently scrollable regions. No overlay on the ad. */
@@ -446,3 +446,4 @@ html.tv .lbox>[data-for="st"]:not([hidden]){display:contents}
 .rcrow .on{color:var(--bad);font-weight:700}.rcrow .bad{color:var(--bad)}.rcno{text-align:center;padding:4vh 0}.rcno p{margin:6px auto}
 .rcrow .on i,.recb i,#rail .ison svg+span::after{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--bad)}.rcrow .on i{margin-right:6px}#rail .ison span::after{content:"";margin-left:8px}
 @media (max-width:640px){.recb span{display:none}.rcrow{flex-wrap:wrap;gap:6px 10px}.rcs{flex:1 0 100%;max-width:none;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 10px;text-align:left}}
+.on b:empty{display:none}html.fsmode #toast{top:8%;bottom:auto}

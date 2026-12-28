@@ -1,4 +1,9 @@
-## IPTV by Paker 2.11.0
+## IPTV by Paker 2.11.1
+
+- **Pasek na pełnym ekranie:** logo kanału, filmu i serialu stoi teraz równo z napisami, a nie poniżej.
+- **On-screen bar:** the channel, film or series logo now lines up with the text instead of sitting below it.
+
+Z wersji 2.11.0 / From version 2.11.0:
 
 - **Nagrywanie:** przytrzymaj OK na kanale (albo kliknij prawym przyciskiem) i wybierz „Nagraj”: do końca programu, na wybrany czas albo aż zatrzymasz. Przycisk „Nagraj” jest też na pełnym ekranie.
 - **Nagrania z planu:** wybierz przyszły program w przewodniku i naciśnij „Nagraj”. Zaczyna się minutę wcześniej i kończy pięć minut później. Urządzenie musi być wtedy włączone, a na komputerze także program (okno można schować).
