@@ -115,3 +115,11 @@ assert.deepStrictEqual(C.freeEpg('PL'), ['https://epg.ovh/pl.gz', 'https://iptv-
   for (const x of yes) assert.ok(C.adultGroup(x), x); for (const x of no) assert.ok(!C.adultGroup(x), x);
   for (const x of ['PL| PLAYBOY TV', 'Hustler TV', 'DORCEL TV HD', 'Русская ночь']) assert.ok(C.adultItem({ name: x, group: 'PL' }), x); for (const x of ['PL| TVN Style', 'Adult Swim HD', 'MTV 80s', 'Pink TV']) assert.ok(!C.adultItem({ name: x, group: 'PL' }), x);
   for (const x of ['xXx: Reaktywacja (2017)', 'Seks w wielkim mieście', 'Dorośli (2023)', 'Sex Education']) assert.ok(!C.adultItem({ name: x, group: 'PL| KOMEDIE' }, true), x); console.log('OK treści dla dorosłych'); }
+
+{ // portal Stalker
+  assert.equal(C.normMac('00-1a-79-12-34-56'), '00:1A:79:12:34:56'); assert.equal(C.normMac('001A79123456'), '00:1A:79:12:34:56'); assert.equal(C.normMac('00:1A:79:12:34'), ''); assert.equal(C.normMac('00:1A:79:12:34:5Z'), '');
+  assert.deepEqual(C.stApis('http://a.pl:80/c/'), ['http://a.pl/portal.php', 'http://a.pl/server/load.php', 'http://a.pl/stalker_portal/server/load.php']); assert.equal(C.stApis('http://a.pl/stalker_portal/c/index.html')[0], 'http://a.pl/stalker_portal/server/load.php'); assert.equal(C.stApis('http://a.pl/x/portal.php')[0], 'http://a.pl/x/portal.php');
+  assert.equal(C.stLink('ffmpeg http://a.pl/live/1.ts?t=1'), 'http://a.pl/live/1.ts?t=1'); assert.equal(C.stLink('ffrt http://a.pl/play/live.php?mac=1&stream=&extension=ts', 'ffmpeg http://localhost/ch/77_'), 'http://a.pl/play/live.php?mac=1&stream=77&extension=ts'); assert.equal(C.stLink('javascript:alert(1)'), ''); assert.equal(C.stLink(null), '');
+  const b = C.stBuild({ id: 'S' }, [{ id: 1, title: 'PL' }], [{ id: 5, name: 'A', cmd: 'ffmpeg http://localhost/ch/5_', tv_genre_id: 1, logo: 'a.png', censored: 1 }, { id: 5, name: 'dubel', cmd: 'x' }, { id: 6, name: 'bez adresu' }], 'http://a.pl/portal.php');
+  assert.equal(b.channels.length, 1); assert.equal(b.channels[0].group, 'PL'); assert.equal(b.channels[0].xx, 1); assert.equal(b.channels[0].logo, 'http://a.pl/misc/logos/320/a.png');
+  assert.equal(C.stExp({ phone: '0' }, { end_date: '2031-03-05 00:00:00' }), Date.parse('2031-03-05T00:00:00')); assert.equal(C.stExp({ phone: '+48 600 100 200' }), 0); console.log('OK portal Stalker'); }

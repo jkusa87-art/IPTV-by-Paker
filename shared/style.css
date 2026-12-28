@@ -436,3 +436,4 @@ html.tv #paker-settings{display:none!important}
 .sfil{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;flex:none}.sfil[hidden]{display:none}.sfil button{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:999px;padding:.35rem .8rem;cursor:pointer}.sfil b{font-weight:600;color:var(--mut);margin-left:3px}.sfil .on{background:var(--acc);border-color:var(--acc);color:#04101f}.sfil .on b{color:inherit}.sfil button:focus-visible{outline:2px solid var(--txt);outline-offset:1px}
 .phone{display:flex;gap:20px;align-items:center}.phone .qr{width:min(230px,44vh);flex:none;border-radius:10px}.paddr{overflow-wrap:anywhere;font-size:.85rem;color:var(--mut)}@media (max-width:560px){.phone{flex-direction:column}}
 .seg button.on,.sfil button.on{font-size:inherit;display:inline-block}
+html.tv .lbox>[data-for="st"]:not([hidden]){display:contents}

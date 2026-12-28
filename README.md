@@ -16,7 +16,7 @@
 
 **Telewizja internetowa z przewodnikiem TV.**
 
-Dodaj listę od swojego dostawcy (adres lub plik M3U albo Xtream Codes) i przełączaj kanały jak w telewizorze: grupy, przewodnik TV z podglądem, pełny ekran z paskiem informacji, cyfry i Kanał+/−. Działa na Android TV, telefonach, Windows, Linux i macOS. Filmy i seriale są już dostępne, nagrywanie pojawi się w kolejnej wersji.
+Dodaj listę od swojego dostawcy (adres lub plik M3U, Xtream Codes albo portal Stalker z adresem MAC) i przełączaj kanały jak w telewizorze: grupy, przewodnik TV z podglądem, pełny ekran z paskiem informacji, cyfry i Kanał+/−. Działa na Android TV, telefonach, Windows, Linux i macOS. Filmy i seriale są już dostępne, nagrywanie pojawi się w kolejnej wersji.
 
 ## 📥 Pobierz
 
@@ -83,7 +83,7 @@ Program nie hostuje ani nie retransmituje kanałów. Odtwarza listy M3U/Xtream, 
 
 ## Co potrafi
 
-- **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
+- **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS), **Stalker** (adres portalu i MAC; kanały na żywo i przewodnik, w programie na Windows, Linux, Mac i Android). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
 - **TV na żywo** jak w telewizorze: menu po lewej, grupy kanałów, **podgląd wideo** z opisem programu, **przewodnik TV (EPG)** z osią czasu i linią „teraz”.
 - **Przewodnik TV z XMLTV** (także `.xml.gz`) – adres z listy (`url-tvg`) albo własny; dopasowanie po `tvg-id` i nazwie kanału.
 - **Archiwum (catch-up)**: wybierz miniony program w przewodniku (Xtream Codes, `catchup`/`catchup-source` z list M3U).

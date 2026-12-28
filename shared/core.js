@@ -436,6 +436,38 @@
     return mergeProgs(null, ((d && d.epg_listings) || []).map((x) => [+x.start_timestamp * 1000, +x.stop_timestamp * 1000, un(x.title), un(x.description).slice(0, 600)]).filter((x) => x[0] > 0 && x[1] > x[0] && x[2]));
   }
 
+  /* ---------- portal Stalker / Ministra (adres MAC) ----------
+     Adres od dostawcy to zwykle http://serwer/c/, a zapytania idą do portal.php albo server/load.php. Adresy kanałów są jednorazowe, więc pobieramy je dopiero przy włączaniu. */
+  const MAG_UA = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+  function normMac(m) { const h = String(m || '').replace(/[^0-9a-f]/gi, '').toUpperCase(); return h.length === 12 && !/[^0-9a-f:\-.\s]/i.test(String(m)) ? h.match(/../g).join(':') : ''; }
+  function stApis(url) {
+    const u = httpUrl(url); if (!u) return []; let b = u.pathname.replace(/\/[^/]*\.(php|html?)$/i, '/');
+    const own = /\.php$/i.test(u.pathname) ? [u.origin + u.pathname] : [];
+    b = b.replace(/\/+$/, '').replace(/\/server$/i, '').replace(/\/c$/i, ''); const r = u.origin + b;
+    const l = /stalker_portal/i.test(b) ? [r + '/server/load.php', r + '/portal.php'] : [r + '/portal.php', r + '/server/load.php', r + '/stalker_portal/server/load.php'];
+    return [...new Set(own.concat(l))];
+  }
+  function stHeaders(l, token) { return Object.assign({ 'User-Agent': MAG_UA, 'X-User-Agent': 'Model: MAG250; Link: WiFi', Cookie: 'mac=' + encodeURIComponent(l.mac) + '; stb_lang=en; timezone=Europe%2FWarsaw' + (l.sn ? '; sn=' + encodeURIComponent(l.sn) : ''), Referer: httpUrl(l.server) ? httpUrl(l.server).href : '' }, token ? { Authorization: 'Bearer ' + token } : {}); }
+  function stBuild(l, genres, data, api) {
+    const gm = Object.create(null), groups = [], out = { channels: [], vod: 0, epg: [], groups, movies: [], series: [] }; for (const g of genres || []) if (g && String(g.id) !== '*') { const t = String(g.title || g.alias || '').trim(); gm[g.id] = t; if (t && groups.indexOf(t) < 0) groups.push(t); }
+    const seen = new Set(), base = String(api || '').replace(/\/(portal\.php|server\/load\.php)$/, '');
+    for (const c of data || []) {
+      if (!c || c.id == null || seen.has(String(c.id))) continue; seen.add(String(c.id)); const cmd = String(c.cmd || (c.cmds && c.cmds[0] && (c.cmds[0].url || c.cmds[0].cmd)) || ''); if (!cmd) continue;
+      const lg = String(c.logo || ''), ch = { id: l.id + ':' + c.id, list: l.id, n: out.channels.length + 1, name: String(c.name || '').trim() || '#' + c.id, url: 'stalker:' + cmd, group: gm[c.tv_genre_id] || '', logo: /^https?:/i.test(lg) ? lg : lg && base ? base + '/misc/logos/320/' + encodeURIComponent(lg) : '',
+        tvg: 'st:' + l.id + ':' + c.id, tvgName: String(c.name || ''), chno: +c.number || 0, sid: String(c.id), pt: 1, ua: MAG_UA };
+      if (+c.censored === 1) ch.xx = 1; out.channels.push(ch);
+    }
+    return out;
+  }
+  /* „ffmpeg http://…” -> adres; część portali zwraca pusty numer strumienia, który jest w poleceniu kanału */
+  function stLink(cmd, from) {
+    let u = String(cmd || '').trim().replace(/^\S+\s+(?=[a-z]+:\/\/)/i, ''); if (!/^(https?|rtsp|rtmp|udp|rtp):\/\//i.test(u) || /^https?:\/\/(localhost|127\.0\.0\.1)\//i.test(u) && !/^\S+\s+/.test(from || '')) return '';
+    if (/[?&]stream=(&|$)/.test(u)) { const m = /\/ch\/(\d+)|[?&]stream=(\d+)/.exec(from || ''); if (m) u = u.replace(/([?&]stream=)(?=&|$)/, '$1' + (m[1] || m[2])); }
+    return u.split(/\s/)[0];
+  }
+  const stProgs = (a) => mergeProgs(null, (Array.isArray(a) ? a : []).map((x) => [+x.start_timestamp * 1000, +x.stop_timestamp * 1000, String(x.name || '').trim(), String(x.descr || '').trim().slice(0, 600)]).filter((x) => x[0] > 0 && x[1] > x[0] && x[2]));
+  function stExp(...o) { for (const x of o) for (const k of ['end_date', 'expire_billing_date', 'expires', 'exp_date', 'phone']) { const v = x && x[k]; if (!v || /^0/.test(v)) continue; const t = /^\d{10}$/.test(v) ? +v * 1000 : Date.parse(String(v).replace(/^(\d{4}-\d\d-\d\d) /, '$1T')); if (t > 1e12 && t < 4e12) return t; } return 0; }
+
   /* darmowe przewodniki dla kraju, w kolejności prób */
   const freeEpg = (cc) => { const c = { '@en': 'GB' }[cc] || cc; if (!/^[A-Z]{2}$/.test(c)) return []; const l = c.toLowerCase(); return [...(c === 'PL' ? ['https://epg.ovh/pl.gz'] : []), `https://iptv-epg.org/files/epg-${l}.xml.gz`, ...(c === 'PL' ? ['https://epgshare01.online/epgshare01/epg_ripper_PL1.xml.gz'] : [])]; };
 
@@ -481,5 +513,5 @@
   const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
   const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
 
-  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, MAG_UA, normMac, stApis, stHeaders, stBuild, stLink, stProgs, stExp, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

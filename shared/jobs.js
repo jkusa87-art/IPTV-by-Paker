@@ -38,7 +38,8 @@
   async function net(url, o, ms) {
     if (!C.httpUrl(url)) throw fail('URL');
     const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms || 120000) : undefined;
-    const r = o.android ? await unwrap(await fetch('/proxy?s=1&u=' + encodeURIComponent(url) + '&ua=' + encodeURIComponent(o.ua || ''), { cache: 'no-store', signal })) : await fetch(url, { cache: 'no-store', credentials: 'omit', signal });
+    const h = o.head ? { headers: { 'X-Paker-Portal': btoa(JSON.stringify(o.head)) } } : {}; // przeglądarka nie pozwala stronie ustawić tych nagłówków, więc dokłada je program
+    const r = o.android ? await unwrap(await fetch('/proxy?s=1&u=' + encodeURIComponent(url) + '&ua=' + encodeURIComponent(o.ua || '') + (o.head ? '&h=' + encodeURIComponent(JSON.stringify(o.head)) : ''), { cache: 'no-store', signal })) : await fetch(url, Object.assign({ cache: 'no-store', credentials: 'omit', signal }, h));
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r;
   }
@@ -48,6 +49,44 @@
   }
   async function getText(url, o, ms) { const a = []; await C.textStream((await net(url, o, ms)).body, (t) => { a.push(t); }); return a.join(''); }
   async function getJson(url, o, ms) { const t = await getText(url, o, ms); try { return JSON.parse(t); } catch (e) { throw fail('BAD'); } }
+
+  /* ---------- portal Stalker ---------- */
+  const stSes = new Map(); // lista -> { api, token, at, info }
+  async function stAsk(l, o, api, token, q, ms) {
+    const t = await getText(api + '?' + q + '&JsHttpRequest=1-xml', Object.assign({}, o, { head: C.stHeaders(l, token) }), ms || 30000);
+    let d; try { d = JSON.parse(t.replace(/^[^{[]*/, '')); } catch (e) { throw fail(/authoriz/i.test(t) ? 'MAC' : 'BAD'); } return d && d.js;
+  }
+  async function stLogin(l, o) {
+    if (!o.android && !o.desktop) throw fail('WEB'); let err = null;
+    for (const api of [...new Set([l.api, ...C.stApis(l.server)].filter(Boolean))]) {
+      try {
+        const h = await patient(() => stAsk(l, o, api, '', 'type=stb&action=handshake&prehash=0&token=')); if (!h || !h.token) { err = fail('MAC'); continue; }
+        const e = encodeURIComponent, info = await stAsk(l, o, api, h.token, 'type=stb&action=get_profile&hd=1&num_banks=2&stb_type=MAG250&image_version=218&video_out=hdmi&auth_second_step=1&hw_version=1.7-BD-00&not_valid_token=0&sn=' + e(l.sn || '') + '&device_id=' + e(l.dev || '') + '&device_id2=' + e(l.dev || '') + '&signature=').catch(() => null);
+        if (!info || (info.id == null && !info.login && !info.name) && (info.msg || info.block_msg || info.error)) { err = fail('MAC'); continue; }
+        const s = { api, token: h.token, at: Date.now(), info }; stSes.set(l.id, s); return s;
+      } catch (e) { if (!err || err.code !== 'MAC') err = e; }
+    }
+    throw err || fail('URL');
+  }
+  /* Portal unieważnia starą sesję, gdy ktoś zaloguje się tym samym adresem MAC: wtedy logujemy się jeszcze raz. */
+  async function stGet(l, o, q, ms) {
+    let s = stSes.get(l.id), fresh = false; if (!s || s.mac !== l.mac + l.server || Date.now() - s.at > 1800000) { s = await stLogin(l, o); s.mac = l.mac + l.server; fresh = true; }
+    try { const r = await stAsk(l, o, s.api, s.token, q, ms); if (r != null && r !== false || fresh) return r; } catch (e) { if (fresh || !['MAC', 'BAD'].includes(e.code) && !/^HTTP (401|403)$/.test(e.message)) throw e; }
+    s = await stLogin(l, o); s.mac = l.mac + l.server; return stAsk(l, o, s.api, s.token, q, ms);
+  }
+  async function stChannels(l, o, out) {
+    const genres = await stGet(l, o, 'type=itv&action=get_genres'), s = stSes.get(l.id); let all = await stGet(l, o, 'type=itv&action=get_all_channels', 600000).catch(() => null); all = (all && all.data) || [];
+    if (!Array.isArray(all) || !all.length) { // stary portal: strona po stronie
+      all = []; for (let p = 1, n = 1; p <= n && p <= 800; p++) { const r = await stGet(l, o, 'type=itv&action=get_ordered_list&genre=*&force_ch_link_check=&fav=0&sortby=number&hd=0&p=' + p, 60000); const d = (r && r.data) || []; if (!d.length) break; all.push(...d); n = Math.ceil((+r.total_items || 0) / (+r.max_page_items || d.length)); }
+    }
+    const main = await stGet(l, o, 'type=account_info&action=get_main_info').catch(() => null); out.exp = C.stExp(main, s.info); out.api = s.api; return C.stBuild(l, Array.isArray(genres) ? genres : [], all, s.api);
+  }
+  /* świeży adres kanału; gdy portal go nie tworzy, a kanał ma stały adres – ten stały */
+  async function stPlay(l, o, cmd) {
+    let r = null, err = null; try { r = await stGet(l, o, 'type=itv&action=create_link&cmd=' + encodeURIComponent(cmd) + '&series=&forced_storage=undefined&disable_ad=0&download=0'); } catch (e) { err = e; }
+    const u = C.stLink(r && r.cmd, cmd) || (/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(cmd.replace(/^\S+\s+/, '')) ? '' : C.stLink(cmd, '')); if (!u) throw err || fail('MAC'); return u;
+  }
+  const stShort = async (l, o, id) => C.stProgs(await stGet(l, o, 'type=itv&action=get_short_epg&ch_id=' + encodeURIComponent(id) + '&size=12'));
 
   /* ---------- filmy i seriale: części po 2000 pozycji, żeby okno wczytywało je po kawałku ----------
      'vod:<lista>' = { v: 2, gen, mp, sp, groups: { movies: [[grupa, ile]], series: [...] } }; części: 'vod:<lista>:<gen>:m0'… */
@@ -105,6 +144,7 @@
       const cats = await getJson(C.xtApi(l, 'get_live_categories'), o); d = C.xtBuild(l, info, cats, await getJson(C.xtApi(l, 'get_live_streams'), o, 600000));
       out.vodErr = await fetchVod(l, o, 'get_vod_categories', 'get_vod_streams', C.xtMovies, m); if (!m.n && out.vodErr) await copyOld(l.id, old, 'm', m);
       out.serErr = await fetchVod(l, o, 'get_series_categories', 'get_series', C.xtSeriesList, s); if (!s.n && out.serErr) await copyOld(l.id, old, 's', s);
+    } else if (l.type === 'st') { d = await stChannels(l, o, out);
     } else {
       let wait = null; const px = C.M3uParser(l.id, (x) => { m.add(x); if (m.full() && !wait) { wait = m.flush().catch((e) => { bad = e; }).finally(() => { wait = null; }); } }); let bad = null;
       if (l.type === 'file') {
@@ -130,7 +170,7 @@
 
   /* ---------- przewodnik ----------
      'epg' = { v: 2, gen, parts, n, ic: icons }; części 'epg:<gen>:<i>' = [[klucz, program], …]. Klucze darmowych: „F:PL:id”; nazwy: „PL|tvp2” (darmowe), „~PL|tvp2” (dostawca). */
-  async function epg({ src, free, chans, o, from, to, desc, home, max }) {
+  async function epg({ src, portals, free, chans, o, from, to, desc, home, max }) {
     const p = Object.create(null), n = Object.create(null), icons = Object.create(null), errs = []; let got = 0; const now = Date.now(), best = (ids, get) => { let k = '', top = 0; for (const x of ids) { const v = C.epgScore(get(x), now) || (C.freshIn(get(x), now) ? 0.01 : 0); if (v > top) { top = v; k = x; } } return k; };
     const list = chans.map((x) => ({ name: x[0], tvgName: x[1], tvg: x[2], group: x[3] })), want0 = new Set(), names = new Set(), by = new Map();
     for (const c of list) {
@@ -147,6 +187,12 @@
       flat(); if (desc && desc < 600) for (const k in sp) for (const x of sp[k]) if (x[3].length > desc) x[3] = x[3].slice(0, desc) + '…';
       return { sp, count, err }; // urwany plik: zostaje to, co przyszło
     };
+    for (const l of portals || []) { // cały przewodnik portalu jednym zapytaniem; kanały bez niego dopytujemy pojedynczo, gdy są na ekranie
+      try {
+        const r = await stGet(l, o, 'type=itv&action=get_epg_info&period=' + Math.max(6, Math.min(120, Math.ceil((to - now) / 3600000))), 300000), d = (r && r.data) || {};
+        for (const id in d) { const k = 'st:' + l.id + ':' + id; if (!want0.has(k) || got >= max) continue; const a = C.stProgs(d[id]).filter((x) => x[1] > from && x[0] < to && !C.epgDummy(x[2])); if (!a.length) continue; for (const x of a) x[3] = desc ? x[3].slice(0, desc) : ''; p[k] = a; got += a.length; }
+      } catch (e) { errs.push(C.safeSource(l.server) + ': ' + (e && e.code && !['LIMIT'].includes(e.code) ? e.code : C.networkError(e))); }
+    }
     for (const u of src) {
       const want = new Set(want0), sn = Object.create(null), ms = [...by].map(([cc, left]) => [cc, C.epgMatcher(left, cc || '-')]);
       const q = await reader(u, want, (ch) => {
@@ -185,5 +231,5 @@
     out.all = all; return out;
   }
 
-  root.PakerJobs = { DB, net, getJson, run: (op, arg) => ({ list, migrate, epg })[op](arg) };
+  root.PakerJobs = { DB, net, getJson, stPlay, stShort, run: (op, arg) => ({ list, migrate, epg })[op](arg) };
 })(typeof self !== 'undefined' ? self : this);

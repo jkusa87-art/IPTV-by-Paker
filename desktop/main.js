@@ -94,6 +94,8 @@ else {
       const h = d.requestHeaders;
       if (!/^https:\/\/jkusa87-art\.github\.io\//.test(d.url)) { delete h.Origin; delete h.Referer; }
       if (ua) h['User-Agent'] = ua;
+      const pk = Object.keys(h).find((k) => k.toLowerCase() === 'x-paker-portal'); // portal Stalker: nagłówki, których strona sama nie może ustawić
+      if (pk) { try { const x = JSON.parse(Buffer.from(h[pk], 'base64').toString('latin1')); for (const k of ['User-Agent', 'X-User-Agent', 'Cookie', 'Authorization', 'Referer']) if (typeof x[k] === 'string' && x[k] && !/[\r\n]/.test(x[k])) h[k] = x[k]; } catch { /* zły nagłówek */ } delete h[pk]; }
       cb({ requestHeaders: h });
     });
     ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {

@@ -16,6 +16,10 @@ class PhoneTest {
         if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(body.toByteArray()) } }
         val n = c.responseCode; return n to ((if (n < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "")
     }
+    @Test fun portalGetsOnlyKnownHeaders() {
+        val rb = okhttp3.Request.Builder().url("http://127.0.0.1/portal.php").header("User-Agent", "stary"); portalHeaders(rb, """{"User-Agent":"MAG200","Cookie":"mac=00%3A1A","Authorization":"Bearer T","Host":"zly"}"""); val r = rb.build()
+        assertEquals("MAG200", r.header("User-Agent")); assertEquals("mac=00%3A1A", r.header("Cookie")); assertEquals("Bearer T", r.header("Authorization")); assertNull(r.header("Host")); portalHeaders(rb, "nie json")
+    }
     @Test fun phoneSendsThePlaylist() {
         var got = ""; val p = PhoneSetup("<p>Zażółć</p>") { got = it }; val u = p.start(InetAddress.getByName("127.0.0.1"))
         try {

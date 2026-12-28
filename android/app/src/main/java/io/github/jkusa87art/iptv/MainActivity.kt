@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private val httpFilm: OkHttpClient by lazy { http.newBuilder().readTimeout(40, TimeUnit.SECONDS).build() }
     private var nowUrl = ""; private var nowUa = ""
     private val guard by lazy { LiveGuard(root, { player }, { pv.isShown && !hidden && !opts.optBoolean("tunnel") }, { s, i -> emit(s, i) }, { n ->
+        if (opts.optBoolean("fresh")) { emit("expired"); return@LiveGuard } // adres na jedno połączenie: strona poprosi portal o nowy
         if (n % 3 == 0) playerKey = "" // kolejne próby nie pomogły: zupełnie nowy odtwarzacz
         pv.setKeepContentOnPlayerReset(true); try { open(nowUrl, nowUa, true) } catch (e: Exception) { emit("error", e.javaClass.simpleName) }
     }) }
@@ -255,11 +256,12 @@ class MainActivity : Activity() {
             val svg = Uri.parse(target).path?.endsWith(".svg", true) == true
             return answer(if (svg) "image/svg+xml" else "image/png", Later { pictures.open(target, w, ua, svg) })
         }
-        return answer("application/octet-stream", Later { download(target, ua) }) // pierwsze trzy znaki to kod odpowiedzi serwera
+        return answer("application/octet-stream", Later { download(target, ua, u.getQueryParameter("h")) }) // pierwsze trzy znaki to kod odpowiedzi serwera
     }
-    private fun download(target: String, ua: String): java.io.InputStream = try {
+    private fun download(target: String, ua: String, more: String? = null): java.io.InputStream = try {
         val rb = Request.Builder().url(target)
         if (ua.isNotBlank()) rb.header("User-Agent", ua)
+        if (more != null) portalHeaders(rb, more)
         val r = http.newCall(rb.build()).execute()
         val code = if (r.code in 200..599 && r.code !in 300..399) r.code else 502
         val raw = r.body?.byteStream() ?: "".byteInputStream()
@@ -594,3 +596,8 @@ class MainActivity : Activity() {
     }
 }
 
+/** Portal Stalker rozpoznaje dekoder po nagłówkach, których strona sama nie może ustawić; przepuszczamy tylko te pięć. */
+internal fun portalHeaders(rb: Request.Builder, json: String) {
+    val j = try { JSONObject(json) } catch (e: org.json.JSONException) { return }
+    for (k in listOf("User-Agent", "X-User-Agent", "Cookie", "Authorization", "Referer")) j.optString(k).let { if (it.isNotBlank()) rb.header(k, it) }
+}

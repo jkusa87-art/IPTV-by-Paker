@@ -48,11 +48,11 @@
   const NAT = isTv && S.fastTv !== false && !!A.natData; if (NAT) document.documentElement.classList.add('nat');
   let lists = store.get('lists', []);
   const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
-  const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.url) || unsafeHttp(l.epgUser);
+  const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.type === 'st' ? l.server : l.url) || unsafeHttp(l.epgUser);
   const httpWarning = T('HTTP nie szyfruje danych logowania. Użyj HTTPS, jeśli dostawca go obsługuje.');
   const errorText = (e) => {
     if (e && e.safeMessage) return e.safeMessage;
-    const own = { AUTH: T('Serwer odrzucił nazwę użytkownika lub hasło.'), BAD: T('Serwer zwrócił nieprawidłowe dane.'), NOFILE: T('Brak zapisanego pliku listy.'), EMPTY: T('Lista jest pusta albo ma nieznany format.'), URL: T('Podaj adres zaczynający się od http:// lub https://.') }[e && e.code]; if (own) return own;
+    const own = { MAC: T('Portal nie przyjął tego adresu MAC. Sprawdź adres portalu i MAC u dostawcy.'), WEB: T('Listy Stalker działają w programie na Windows, Linux, Mac i Android, a nie w przeglądarce.'), AUTH: T('Serwer odrzucił nazwę użytkownika lub hasło.'), BAD: T('Serwer zwrócił nieprawidłowe dane.'), NOFILE: T('Brak zapisanego pliku listy.'), EMPTY: T('Lista jest pusta albo ma nieznany format.'), URL: T('Podaj adres zaczynający się od http:// lub https://.') }[e && e.code]; if (own) return own;
     const k = C.networkError(e);
     return k === 'NETWORK' ? T('Błąd połączenia lub danych.') : k === 'LIMIT' ? T('Przekroczono limit rozmiaru danych.') : /^HTTP (429|5\d\d)$/.test(k) ? T('Serwer dostawcy chwilowo nie odpowiada ({k}). Spróbuj ponownie za kilka minut.', { k }) : k;
   };
@@ -78,7 +78,7 @@
 
   /* ====================== praca w tle ====================== */
   const uaFor = (ch) => (ch && ch.ua) || S.ua || '';
-  const jopt = () => ({ android, ua: S.ua || '' });
+  const jopt = () => ({ android, desktop, ua: S.ua || '' });
   const getJson = (url) => J.getJson(url, jopt());
   /* Pobieranie i rozpakowywanie list oraz przewodnika w osobnym wątku. Gdy okno go nie obsługuje, robi to wątek główny. */
   let wk = null, wkBad = false, wkId = 0, wkIdle = 0; const wkJobs = new Map();
@@ -160,7 +160,7 @@
   }
   async function fetchList(l) {
     const before = allGroups(l), d = await job('list', { l: Object.assign({}, l), o: jopt() }); if (d.xt) Object.assign(l, d.xt, { url: '' }); // serwer nie wydał pliku M3U, więc lista działa przez Xtream Codes
-    l.exp = d.exp; l.conns = d.conns; l.vodErr = errorCode(d.vodErr); l.serErr = errorCode(d.serErr); if (l.type === 'xt') l.vodv = 2;
+    l.exp = d.exp; l.conns = d.conns; l.vodErr = errorCode(d.vodErr); l.serErr = errorCode(d.serErr); if (l.type === 'xt') l.vodv = 2; if (d.api) l.api = d.api;
     l.count = d.count; l.vod = d.movies; l.series = d.series; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg; l.vod2 = true;
     vodMeta.set(l.id, d.meta); vodDrop(); const c = await DB.get('ch:' + l.id); if (c) setListData(l, c);
     await noteGroups(l, before);
@@ -191,13 +191,15 @@
   async function updateEpg(quiet) {
     if (epgBusy) return;
     const src = epgSources().filter((u) => S.epgOff.indexOf(u) < 0);
-    if (!src.length && !S.epgFree) { if (!quiet) toast(T('Brak źródeł przewodnika TV.'), 3000); askFreeEpg(); return; }
+    const portals = enabledLists().filter((l) => l.type === 'st' && listCh.has(l.id));
+    if (!chans.size && enabledLists().some((l) => l.err)) return; // najpierw musi wczytać się lista; jej błąd widać na ekranie
+    if (!src.length && !portals.length && !S.epgFree) { if (!quiet) toast(T('Brak źródeł przewodnika TV.'), 3000); askFreeEpg(); return; }
     epgBusy = true; epgStale = false; renderPanel();
     if (!quiet) toast(T('Pobieram przewodnik TV…'), 0);
     /* tylko kanały, które widać (i ulubione): przewodnik całego świata nie mieści się w pamięci telewizora */
     const want = wanted(), day = 86400000, now = Date.now(), past = android && !want.some((c) => c.cu) ? day / 4 : S.epgPast * day;
-    let q; try { q = await job('epg', { src, free: S.epgFree, chans: want.map((c) => [c.name, c.tvgName || '', c.tvg || '', c.group || '']), o: jopt(), from: now - past, to: now + (android ? 3 : 5) * day, desc: S.epgDesc ? (android ? 300 : 600) : 0, home: HOME, max: android ? 200000 : 500000 }); } catch (e) { q = { got: 0, chans: 0, errs: [errorText(e)] }; }
-    const errs = q.errs.map((x) => x.replace(/: (NETWORK|LIMIT|HTTP \d+|URL)$/, (m, k) => ': ' + errorCode(k))), got = q.got; if (q.all) errs.push(T('Za mało miejsca na przewodnik.'));
+    let q; try { q = await job('epg', { src, portals, free: S.epgFree, chans: want.map((c) => [c.name, c.tvgName || '', c.tvg || '', c.group || '']), o: jopt(), from: now - past, to: now + (android ? 3 : 5) * day, desc: S.epgDesc ? (android ? 300 : 600) : 0, home: HOME, max: android ? 200000 : 500000 }); } catch (e) { q = { got: 0, chans: 0, errs: [errorText(e)] }; }
+    const errs = q.errs.map((x) => x.replace(/: (NETWORK|LIMIT|HTTP \d+|URL|MAC|BAD|WEB)$/, (m, k) => ': ' + errorCode(k))), got = q.got; if (q.all) errs.push(T('Za mało miejsca na przewodnik.'));
     if (q.saved || q.all) { try { await loadEpg(q.all); } catch (e) { errs.push(errorText(e)); } }
     epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: q.chans || epgMeta.chans || 0, v: 4 };
     store.set('epgMeta', epgMeta);
@@ -213,9 +215,9 @@
   function askShort() { clearTimeout(shortT); if (!shortBusy) shortT = setTimeout(runShort, 900); }
   async function runShort() {
     if (shortBusy || epgBusy || document.hidden) return; const now = Date.now(), box = $('#rows'), a = NAT ? Math.max(0, selRow - 6) : Math.floor(box.scrollTop / ROW()), b = NAT ? selRow + 8 : a + Math.ceil(box.clientHeight / ROW());
-    const todo = (fs ? (P.cur && !P.cur.vod ? [P.cur.ch] : []) : view === 'live' ? groupChans.slice(a, b) : []).filter((c) => { const l = listById(c.list); return l && l.type === 'xt' && c.sid && !isHead(c) && !(now - shortAt.get(c.id) < 3600000) && !C.epgScore(progs(c), now); }); if (!todo.length) return;
+    const todo = (fs ? (P.cur && !P.cur.vod ? [P.cur.ch] : []) : view === 'live' ? groupChans.slice(a, b) : []).filter((c) => { const l = listById(c.list); return l && (l.type === 'xt' || l.type === 'st') && c.sid && !isHead(c) && !(now - shortAt.get(c.id) < 3600000) && !C.epgScore(progs(c), now); }); if (!todo.length) return;
     shortBusy = true; let any = false;
-    for (const c of todo) { shortAt.set(c.id, now); try { const p = C.xtShort(await getJson(C.xtApi(listById(c.list), 'get_short_epg', '&stream_id=' + encodeURIComponent(c.sid) + '&limit=12'))); if (p.length) { short.set(c.id, p); any = true; } } catch (e) { break; } } // serwer nie odpowiada: spróbujemy przy następnym ruchu
+    for (const c of todo) { shortAt.set(c.id, now); try { const p = c.pt ? await J.stShort(listById(c.list), jopt(), c.sid) : C.xtShort(await getJson(C.xtApi(listById(c.list), 'get_short_epg', '&stream_id=' + encodeURIComponent(c.sid) + '&limit=12'))); if (p.length) { short.set(c.id, p); any = true; } } catch (e) { break; } } // serwer nie odpowiada: spróbujemy przy następnym ruchu
     shortBusy = false; if (short.size > 2000) short.clear(); if (any) { shiftCache.clear(); if (NAT) natEpg(); renderRows(); showInfo(); if (fs) osdUpdate(); } if (!fs) askShort();
   }
   function noEpg() { // ile widocznych kanałów bez programu mogłoby go dostać z darmowych przewodników
@@ -658,7 +660,7 @@
     } else if (booting) {
       msg = '<i class="spin big"></i>'; // lista jeszcze się wczytuje: nie straszymy brakiem kanałów
     } else if (!chans.size) {
-      msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>`;
+      msg = `<h2>${T('Brak kanałów')}</h2><p>${T('Włącz albo zaktualizuj listę w Ustawienia → Listy kanałów.')}</p>` + enabledLists().filter((l) => l.err).slice(0, 3).map((l) => `<p class="lerr"><b>${esc(l.name)}</b>: ${esc(l.err)}</p>`).join('');
       btn = `<button class="btn pri big" id="emptyUpd">${T('Aktualizuj wszystkie listy')}</button>`;
     } else if (view === 'live' && activeNav !== 'fav' && !groups.some((g) => !g.head && g.id !== '@fav' && g.chans.length)) {
       msg = `<h2>${T('Wszystkie grupy są ukryte')}</h2><p>${T('Wybierz kraje i grupy, które mają być widoczne.')}</p>`;
@@ -695,10 +697,21 @@
       this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod, key: opt.key || '', meta: opt.meta || null, start: opt.start || 0 };
       this.retries = 0; this.ast = null; this.atr = null; this.rev = 0; clearTimeout(this.rt); this.rt = 0;
       msg('');
+      if (this.cur.pt = !!ch.pt && !opt.url) { this.again(this.cur, opt); return; }
+      if (desktop && this.mag) { this.mag = false; D.setUA(S.ua); }
       if (android && S.external) { A.openExternal(url); return; }
       if (android) { A.play(url, uaFor(ch), JSON.stringify(Object.assign(nativeOpts(), { start: Math.round((opt.start || 0) * 1000) }))); this.place(); return; }
       this.load(url);
       this.place();
+    },
+    /* Portal Stalker daje adres na jedno połączenie, więc przed każdym włączeniem i wznowieniem prosimy o nowy. */
+    async again(cur) {
+      const l = listById(cur.ch.list); if (!this.retries && !cur.ran) msg(T('Łączę…')); let u = '';
+      try { if (!l) throw new Error('NOLIST'); u = await J.stPlay(l, jopt(), cur.ch.url.slice(8)); } catch (e) { if (this.cur !== cur) return; if (cur.ran || (S.retry && this.retries < 3)) { this.retries = Math.min(3, this.retries + 1); clearTimeout(this.rt); this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) this.again(cur); }, cur.ran ? 8000 : 2000); if (cur.ran) return; } msg(errorText(e)); return; }
+      if (this.cur !== cur) return; cur.url = playUrl(u); msg('');
+      if (android && S.external) { A.openExternal(cur.url); return; }
+      if (android) { A.play(cur.url, uaFor(cur.ch), JSON.stringify(Object.assign(nativeOpts(), { start: 0, fresh: true }))); this.place(); return; }
+      if (desktop) { this.mag = true; D.setUA(uaFor(cur.ch)); } cur.ffTried = false; this.load(cur.url); this.place();
     },
     /* program włączył ostatni kanał sam, zanim otworzyła się strona: przejmujemy go bez przerywania */
     adopt(ch) { const url = playUrl(ch.url); this.cur = { ch, url, arch: null, vod: false, key: '', meta: null, start: 0 }; this.retries = 0; this.ast = null; this.atr = null; msg(''); if (A.replay) A.replay(); this.place(); },
@@ -765,7 +778,7 @@
     revive() {
       const cur = this.cur; if (android || !cur || !cur.ran || cur.vod || cur.arch || !S.retry) return false; if (this.rt) return true;
       clearInterval(this.wt); if (this.rev > 0) msg(T('Wznawiam kanał…'));
-      this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
+      this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { if (cur.pt) { this.again(cur); return; } cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
     },
     sorry(e) {
       clearInterval(this.wt); if (!this.cur || this.revive()) return; this.destroy(); e = String(e || '');
@@ -776,7 +789,7 @@
       if (!this.cur || this.revive()) return;
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen && /codec|format|mse|demux|parsing|append/i.test(String(why || 'mse'))) { this.viaFF(why); return; }
       if (code) why = 'HTTP ' + code;
-      if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
+      if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (this.cur.pt) this.again(this.cur); else if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen) { this.viaFF(why); return; }
       if (android) { const detail = typeof why === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(why) ? why : ''; msg(T('Nie można odtworzyć kanału.') + (detail ? ' (' + detail + ')' : '')); } else this.sorry(why);
     },
@@ -850,6 +863,7 @@
     if (state === 'playing') { P.retries = 0; msg(''); }
     else if (state === 'buffering') { /* nic */ }
     else if (state === 'reviving') msg(T('Wznawiam kanał…'));
+    else if (state === 'expired') { if (P.cur && P.cur.pt) { P.cur.ran = true; P.again(P.cur); } }
     else if (state === 'error') P.fail(info);
     else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
   };
@@ -859,7 +873,7 @@
   function play(ch, opt) {
     if (!ch) return;
     P.play(ch, opt);
-    store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
+    store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !ch.pt && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
     renderRows(); osdUpdate();
   }
 
@@ -1036,7 +1050,7 @@
     if (here) items.push([T('Usuń z tej kategorii'), () => setCat(here, [c], false)]);
     items.push([T('Dodaj do własnej kategorii'), () => menu(T('Dodaj do własnej kategorii'), cats.filter((k) => !inCat(k, c)).map((k) => [k.name, () => { setCat(k, [c], true); toast(k.name + ' ✓'); }]).concat([['+ ' + T('Nowa kategoria'), async () => { const k = await newCat(); if (k) { setCat(k, [c], true); toast(k.name + ' ✓'); } }]]))]);
     items.push([T('Odtwórz na pełnym ekranie'), () => { play(c); goFull(); }]);
-    if (android) items.push([T('Otwórz w zewnętrznym odtwarzaczu'), () => A.openExternal(playUrl(c.url))]);
+    if (android) items.push([T('Otwórz w zewnętrznym odtwarzaczu'), async () => { try { A.openExternal(playUrl(c.pt ? await J.stPlay(listById(c.list), jopt(), c.url.slice(8)) : c.url)); } catch (e) { toast(errorText(e), 5000); } }]);
     menu(c.name, items);
   }
 
@@ -1129,18 +1143,18 @@
     return `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(NAME)}</title><style>
 body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#0d1526;color:#eef3fb;padding:20px;max-width:520px;margin:auto}h1{font-size:1.25rem}label{display:block;margin:14px 0;color:#a9b8d0;font-size:.9rem}input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:13px;font-size:16px;border-radius:10px;border:1px solid #33456b;background:#16213a;color:#fff}
 .s{display:flex;gap:8px}.s button{flex:1}button{padding:13px;border-radius:10px;border:1px solid #33456b;background:#16213a;color:#fff;font:inherit}button.on,.go{background:#4aa3ff;color:#04101f;border-color:#4aa3ff;font-weight:600}.go{width:100%;margin-top:10px}[hidden]{display:none}#m{margin-top:16px;font-weight:600}p{color:#a9b8d0;font-size:.85rem}</style></head><body>
-<h1>${esc(T('Dodaj listę'))}</h1><div class="s"><button type="button" id="a" class="on">${esc(T('Adres M3U'))}</button><button type="button" id="b">Xtream Codes</button></div>
-<div id="m3u">${f('url', T('Adres listy (URL)'), 'http://…/playlist.m3u', 'inputmode="url"')}</div><div id="xt" hidden>${f('server', T('Adres serwera'), 'http://serwer:8080', 'inputmode="url"')}${f('user', T('Nazwa użytkownika'))}${f('pass', T('Hasło'))}</div>
+<h1>${esc(T('Dodaj listę'))}</h1><div class="s"><button type="button" id="a" class="on">${esc(T('Adres M3U'))}</button><button type="button" id="b">Xtream Codes</button><button type="button" id="c">Stalker</button></div>
+<div id="m3u">${f('url', T('Adres listy (URL)'), 'http://…/playlist.m3u', 'inputmode="url"')}</div><div id="xt" hidden>${f('server', T('Adres serwera'), 'http://serwer:8080', 'inputmode="url"')}${f('user', T('Nazwa użytkownika'))}${f('pass', T('Hasło'))}</div><div id="st" hidden>${f('port', T('Adres portalu'), 'http://serwer:8080/c/', 'inputmode="url"')}${f('mac', T('Adres MAC'), '00:1A:79:12:34:56')}</div>
 ${f('name', T('Nazwa'), T('np. Moja telewizja'))}<button type="button" class="go" id="go">${esc(T('Wyślij do telewizora'))}</button><div id="m" role="status"></div><p>${esc(httpWarning)}</p>
-<script>var t='m3u',g=function(i){return document.getElementById(i)};function s(k){t=k;g('m3u').hidden=k!='m3u';g('xt').hidden=k!='xt';g('a').className=k=='m3u'?'on':'';g('b').className=k=='xt'?'on':''}g('a').onclick=function(){s('m3u')};g('b').onclick=function(){s('xt')};
-g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].forEach(function(k){o[k]=g(k).value.trim()});if(t=='m3u'?!o.url:!o.server||!o.user){g(t=='m3u'?'url':'server').focus();return}g('go').disabled=true;fetch(location.pathname,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw 0;g('m').textContent=${JSON.stringify(T('Wysłano. Dokończ na telewizorze.')).replace(/</g, '\\u003c')}}).catch(function(){g('m').textContent=${JSON.stringify(T('Nie udało się wysłać. Sprawdź, czy kod na telewizorze jest nadal widoczny.')).replace(/</g, '\\u003c')};g('go').disabled=false})}</script></body></html>`;
+<script>var t='m3u',g=function(i){return document.getElementById(i)};function s(k){t=k;[['m3u','a'],['xt','b'],['st','c']].forEach(function(x){g(x[0]).hidden=k!=x[0];g(x[1]).className=k==x[0]?'on':'';g(x[1]).onclick=function(){s(x[0])}})}s('m3u');
+g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','mac','name'].forEach(function(k){o[k]=g(k).value.trim()});if(t=='m3u'?!o.url:t=='st'?!o.port||!o.mac:!o.server||!o.user){g(t=='m3u'?'url':t=='st'?(o.port?'mac':'port'):'server').focus();return}g('go').disabled=true;fetch(location.pathname,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw 0;g('m').textContent=${JSON.stringify(T('Wysłano. Dokończ na telewizorze.')).replace(/</g, '\\u003c')}}).catch(function(){g('m').textContent=${JSON.stringify(T('Nie udało się wysłać. Sprawdź, czy kod na telewizorze jest nadal widoczny.')).replace(/</g, '\\u003c')};g('go').disabled=false})}</script></body></html>`;
   }
   async function phoneDialog() {
     let url = ''; try { if (!window.qrcode) await lib('lib/qrcode.js'); url = A.phoneStart(phonePage()); } catch (e) { /* bez kodu */ }
     if (!url) { toast(T('Telewizor nie jest połączony z siecią domową.'), 5000); return; }
     window.pakerPhone = (json) => {
-      let o; try { o = JSON.parse(json); } catch (e) { return; } if (!o || !['m3u', 'xt'].includes(o.type)) return;
-      const x = { type: o.type }; for (const k of ['url', 'server', 'user', 'pass', 'name']) x[k] = String(o[k] || '').slice(0, 4000);
+      let o; try { o = JSON.parse(json); } catch (e) { return; } if (!o || !['m3u', 'xt', 'st'].includes(o.type)) return;
+      const x = { type: o.type }; for (const k of ['url', 'server', 'user', 'pass', 'port', 'mac', 'name']) x[k] = String(o[k] || '').slice(0, 4000);
       closeDialog(); addListDialog(null, x);
     };
     dialog(`<h2>${T('Dodaj telefonem (kod QR)')}</h2><div class="phone">${qrSvg(url)}<div><p>${T('Zeskanuj kod aparatem telefonu i wklej adres listy na telefonie. Dane trafią prosto do telewizora przez Twoją sieć domową.')}</p><p class="muted">${T('Telefon musi być w tej samej sieci Wi-Fi co telewizor.')}</p><p class="paddr">${esc(url)}</p></div></div><div class="dbtns"><button class="btn" data-a="no" autofocus>${T('Anuluj')}</button></div>`,
@@ -1151,7 +1165,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
     let type = l.type;
     const d = dialog(`<h2 class="lform">${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
       ${canPhone && !edit && !given ? `<button type="button" class="btn pri" id="lPhone" autofocus>${T('Dodaj telefonem (kod QR)')}</button>` : ''}
-      <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes']].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
+      <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes'], ...(android || desktop || (edit && edit.type === 'st') ? [['st', 'Stalker (MAC)']] : [])].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
       <label class="fl half">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
       <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="https://…/playlist.m3u" inputmode="url"></label></div>
       <div data-for="file"><label class="fl">${T('Plik .m3u / .m3u8')}<input id="lFile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label>${edit && l.type === 'file' ? `<small class="muted">${T('Zostaw puste, aby zachować obecny plik.')}</small>` : ''}</div>
@@ -1159,6 +1173,10 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
         <label class="fl">${T('Nazwa użytkownika')}<input id="lUser" value="${esc(l.user)}" autocomplete="off"></label>
         <label class="fl">${T('Hasło')}<input id="lPass" type="text" value="${esc(l.pass)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
+      <div data-for="st"><label class="fl">${T('Adres portalu')}<input id="lPort" value="${esc(l.type === 'st' ? l.server : '')}" placeholder="http://serwer:8080/c/" inputmode="url"></label>
+        <label class="fl">${T('Adres MAC')}<input id="lMac" value="${esc(l.mac || '')}" placeholder="00:1A:79:12:34:56" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <label class="fl">${T('Numer seryjny (opcjonalnie)')}<input id="lSn" value="${esc(l.sn || '')}" autocomplete="off" spellcheck="false"></label>
+        <label class="fl">${T('Device ID (opcjonalnie)')}<input id="lDev" value="${esc(l.dev || '')}" autocomplete="off" spellcheck="false"></label></div>
       <label class="fl half">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
       <label class="fl" id="lHttpRow"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(T('Zezwalam na HTTP.'))}</span></label>
       <p class="muted small">${esc(T('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.'))}</p>
@@ -1171,10 +1189,11 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
     $('#lType', d).onclick = (e) => { const b = e.target.closest('button'); if (b) setType(b.dataset.t); };
     setType(type);
     if ($('#lPhone', d)) $('#lPhone', d).onclick = () => { closeDialog(); phoneDialog(); };
-    if (given) { for (const [k, at] of [['name', '#lName'], ['url', '#lUrl'], ['server', '#lSrv'], ['user', '#lUser'], ['pass', '#lPass']]) $(at, d).value = given[k] || ''; setType(given.type); $('#lAllowHttp', d).checked = true; submit(); } // ostrzeżenie o HTTP było na telefonie
+    if (given) { for (const [k, at] of [['name', '#lName'], ['url', '#lUrl'], ['server', '#lSrv'], ['user', '#lUser'], ['pass', '#lPass'], ['mac', '#lMac'], ['port', '#lPort']]) $(at, d).value = given[k] || ''; setType(given.type); $('#lAllowHttp', d).checked = true; submit(); } // ostrzeżenie o HTTP było na telefonie
     async function submit() {
       const n = { id: l.id || ('l' + Date.now().toString(36)), on: l.on !== false, type, name: $('#lName', d).value.trim(), url: $('#lUrl', d).value.trim(), server: $('#lSrv', d).value.trim(), user: $('#lUser', d).value.trim(), pass: $('#lPass', d).value, fmt: $('#lFmt', d).value, epgUser: $('#lEpg', d).value.trim() };
       let fileText = null;
+      if (type === 'st') { n.server = C.fixUrl($('#lPort', d).value); $('#lPort', d).value = n.server; n.mac = C.normMac($('#lMac', d).value); n.sn = $('#lSn', d).value.trim(); n.dev = $('#lDev', d).value.trim(); n.api = ''; if (!C.httpUrl(n.server) || !n.mac) { toast(T('Podaj adres portalu i adres MAC, np. 00:1A:79:12:34:56.'), 4000); return; } }
       /* adres wklejony z odstępami albo bez http:// */
       for (const [k, at, t] of [['url', '#lUrl', 'm3u'], ['server', '#lSrv', 'xt']]) if (type === t) { n[k] = C.fixUrl(n[k]); $(at, d).value = n[k]; }
       if (type === 'm3u' && !C.httpUrl(n.url)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
@@ -1193,7 +1212,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
         if (f && f.size > C.MAX_FILE) { toast(errorText({code:'LIMIT'}), 5000); return; }
         if (f) fileText = await f.text(); else if (!(edit && l.type === 'file')) { toast(T('Wybierz plik listy.'), 3000); return; }
       }
-      if (!n.name) n.name = type === 'xt' ? C.safeSource(n.server) : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : C.safeSource(n.url);
+      if (!n.name) n.name = type === 'xt' || type === 'st' ? C.safeSource(n.server) : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : C.safeSource(n.url);
       closeDialog();
       if (fileText != null) await DB.put('file:' + n.id, fileText);
       const old = listById(n.id);
@@ -1411,7 +1430,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
   /* Android zapisuje powód nagłego zamknięcia; pokazany w „O aplikacji” pozwala znaleźć przyczynę. */
   function lastExit() { let x = null; try { x = A && A.lastExit ? JSON.parse(A.lastExit()) : null; } catch (e) { /* brak */ } return x && x.at ? { type: 'info', label: T('Ostatnie nagłe zamknięcie'), sub: fmtDT.format(new Date(x.at)) + ' · ' + x.why } : null; }
   function listInfo(l) {
-    const p = [l.type === 'xt' ? 'Xtream Codes' : l.type === 'file' ? T('Plik M3U') : 'M3U'];
+    const p = [l.type === 'st' ? 'Stalker' : l.type === 'xt' ? 'Xtream Codes' : l.type === 'file' ? T('Plik M3U') : 'M3U'];
     if (insecureList(l)) p.push('HTTP ⚠');
     if (l.count != null) p.push(T('Kanałów: {n}', { n: l.count }));
     if (l.vod) p.push(T('filmy: {n}', { n: l.vod })); if (l.vodErr) p.push(T('Nie pobrano wszystkich filmów ({e})', { e: l.vodErr }));
@@ -1422,7 +1441,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].
   /* karta listy: rodzaj, ważność, liczby i daty na jeden rzut oka */
   function listCard(l) {
     const left = l.exp ? Math.ceil((l.exp - Date.now()) / 86400000) : null, tag = (t, c) => `<em class="${c || ''}">${esc(t)}</em>`, nf = new Intl.NumberFormat(LANG), dt = (t) => fmtDT.format(new Date(t));
-    const tags = [tag(l.type === 'xt' ? 'Xtream' : 'M3U')]; if (insecureList(l)) tags.push(tag('HTTP')); if (left != null) tags.push(left <= 0 ? tag(T('Wygasła'), 'bad') : tag(T('Zostało dni: {n}', { n: left }), left <= 7 ? 'bad' : 'ok'));
+    const tags = [tag(l.type === 'xt' ? 'Xtream' : l.type === 'st' ? 'Stalker' : 'M3U')]; if (insecureList(l)) tags.push(tag('HTTP')); if (left != null) tags.push(left <= 0 ? tag(T('Wygasła'), 'bad') : tag(T('Zostało dni: {n}', { n: left }), left <= 7 ? 'bad' : 'ok'));
     const n = []; if (l.count != null) n.push(T('Kanałów: {n}', { n: nf.format(l.count) })); if (l.vod) n.push(T('filmy: {n}', { n: nf.format(l.vod) })); if (l.series) n.push(T('seriale: {n}', { n: nf.format(l.series) })); if (+l.conns) n.push(T('Połączenia: {n}', { n: l.conns }));
     const d = []; if (l.at) d.push(T('Zaktualizowano: {d}', { d: dt(l.at) })); if (l.at && S.listsOnStart && l.on !== false) d.push(T('Następna przy uruchomieniu po: {d}', { d: dt(l.at + 86400000) }));
     const er = [l.err && T('Błąd: {e}', { e: l.err }), l.vodErr && T('Nie pobrano wszystkich filmów ({e})', { e: l.vodErr }), l.serErr && T('Nie pobrano wszystkich seriali ({e})', { e: l.serErr })].filter(Boolean);
