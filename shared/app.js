@@ -2109,7 +2109,7 @@
      Raz na uruchomienie pytamy GitHuba o najnowsze wydanie. „Pomiń” dotyczy tylko tej jednej wersji. Okna nie pokazujemy na filmie ani na innym oknie. */
   const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   async function checkUpdate() {
-    if (!android && !desktop) return; let v = '';
+    if ((!android && !desktop) || (D && D.storePackage && D.storePackage())) return; let v = '';
     try { const r = await fetch('https://api.github.com/repos/jkusa87-art/IPTV-by-Paker/releases/latest', { cache: 'no-store', credentials: 'omit' }); if (r.ok) v = String((await r.json()).tag_name || '').replace(/^v/, ''); } catch (e) { /* bez internetu */ }
     if (!/^\d+\.\d+\.\d+$/.test(v) || !newer(v, VERSION) || store.get('skipV', '') === v) return;
     const t = setInterval(() => {
@@ -2119,6 +2119,7 @@
     }, 1000);
   }
   function getUpdate() { // Android: Menedżer aplikacji Paker, a gdy go nie ma – plik z wydania
+    if (D && D.storePackage && D.storePackage()) return; // Microsoft Store owns updates for MSIX
     if (A && A.openManager && A.openManager()) return;
     const os = D && D.platform ? D.platform() : '', file = android ? 'IPTV-Android.apk' : os === 'linux' ? 'IPTV-Linux.AppImage' : os === 'darwin' ? 'IPTV-macOS-AppleSilicon.dmg' : 'IPTV-Windows.exe';
     openUrl('https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/' + file);
