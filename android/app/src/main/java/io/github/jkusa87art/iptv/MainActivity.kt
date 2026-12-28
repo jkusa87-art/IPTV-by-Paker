@@ -114,6 +114,7 @@ class MainActivity : Activity() {
         }
         root.addView(pv, FrameLayout.LayoutParams(1, 1))
         checkLastExit()
+        Recorder.listener = { s -> js("window.IPTV&&IPTV.onRec&&IPTV.onRec(${JSONObject.quote(s)})") }
         if (isTv) tv = TvScreen(this, { pictures }) { o, back -> if (::web.isInitialized) web.evaluateJavascript("window.IPTV&&IPTV.nat?IPTV.nat($o):''") { x -> back?.invoke(try { JSONArray("[$x]").optString(0) } catch (e: Exception) { "" }) } }.also { root.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
         setContentView(PakerEdge.wrap(this, root))
         val playsNow = isTv && savedInstanceState == null && bootChannel()
@@ -375,7 +376,7 @@ class MainActivity : Activity() {
         ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(tunnel))
         val ds = OkHttpDataSource.Factory(if (opts.optBoolean("live", true)) httpLive else httpFilm).also { if (ua.isNotBlank()) it.setUserAgent(ua) }
         val p = ExoPlayer.Builder(this, rf).setTrackSelector(ts).setLoadControl(lc)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(ds, androidx.media3.extractor.DefaultExtractorsFactory().setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES))).build()
+            .setMediaSourceFactory(DefaultMediaSourceFactory(RecSource.Factory(this, androidx.media3.datasource.DefaultDataSource.Factory(this, ds)), androidx.media3.extractor.DefaultExtractorsFactory().setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES))).build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
@@ -455,7 +456,7 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick(); guard.begin(opts.optBoolean("live", true) && opts.optBoolean("retry", true)) } } } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { pictures.pause(); tv?.trim() } }
     @Volatile private var phone: PhoneSetup? = null
-    override fun onDestroy() { phone?.close(); markFilm(false); if (::root.isInitialized) guard.end(); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
+    override fun onDestroy() { Recorder.listener = null; phone?.close(); markFilm(false); if (::root.isInitialized) guard.end(); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -557,6 +558,8 @@ class MainActivity : Activity() {
             val at = PhoneSetup.home() ?: return ""
             try { val p = PhoneSetup(html) { js("window.pakerPhone&&pakerPhone(${JSONObject.quote(it)})") }; phone = p; p.start(at) } catch (e: Exception) { phone?.close(); phone = null; "" }
         }
+        /** Nagrywanie (Recorder): polecenie i odpowiedź ze stanem wszystkich nagrań. */
+        @JavascriptInterface fun rec(op: String, json: String): String = try { Recorder.cmd(applicationContext, op, JSONObject(json)).toString() } catch (e: org.json.JSONException) { "{}" }
         @JavascriptInterface fun phoneStop() { synchronized(this) { phone?.close(); phone = null } }
         @JavascriptInterface fun exit() { runOnUiThread { stopPlayer(); finish() } }
         @JavascriptInterface fun setAutostart(on: Boolean) { getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("autostart", on).apply() }

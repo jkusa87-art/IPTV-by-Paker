@@ -1,9 +1,11 @@
-## IPTV by Paker 2.10.0
+## IPTV by Paker 2.11.0
 
-- **Listy Stalker (adres MAC):** masz od dostawcy adres portalu i MAC zamiast listy M3U? Wybierz „Dodaj listę” → „Stalker (MAC)” i wpisz oba. Działają kanały na żywo, grupy i przewodnik TV. Filmy, seriale i archiwum z takich portali jeszcze nie.
-- Portal i MAC możesz też wpisać na telefonie, przez kod QR.
-- **Jasny powód, gdy lista się nie wczyta:** zostaje na ekranie, zamiast znikać po kilku sekundach.
+- **Nagrywanie:** przytrzymaj OK na kanale (albo kliknij prawym przyciskiem) i wybierz „Nagraj”: do końca programu, na wybrany czas albo aż zatrzymasz. Przycisk „Nagraj” jest też na pełnym ekranie.
+- **Nagrania z planu:** wybierz przyszły program w przewodniku i naciśnij „Nagraj”. Zaczyna się minutę wcześniej i kończy pięć minut później. Urządzenie musi być wtedy włączone, a na komputerze także program (okno można schować).
+- **Jedno połączenie:** kanał, który się nagrywa, możesz oglądać bez drugiego połączenia z dostawcą. Zanim włączysz inny, program ostrzeże, jeśli mogłoby to przerwać nagranie.
+- **Zakładka „Nagrania”:** odtwarzanie od miejsca przerwania, usuwanie i wolne miejsce. Pliki .ts w oryginalnej jakości trafiają do folderu zapisu.
 
-- **Stalker playlists (MAC address):** did your provider give you a portal address and a MAC instead of an M3U playlist? Choose “Add playlist” → “Stalker (MAC)” and enter both. Live channels, groups and the TV guide work. Films, series and catch-up from these portals do not work yet.
-- You can also enter the portal and MAC on your phone, using the QR code.
-- **A clear reason when a playlist does not load:** it stays on the screen instead of disappearing after a few seconds.
+- **Recording:** hold OK on a channel (or right-click it) and choose “Record”: until the end of the programme, for a chosen time or until you stop it. There is also a “Record” button in full screen.
+- **Scheduled recordings:** select a future programme in the guide and press “Record”. It starts a minute early and ends five minutes late. The device must be on at that time, and on a computer the program must be running (the window can be hidden).
+- **One connection:** you can watch the channel being recorded without a second connection to your provider. The program warns you before switching to another channel if that could break the recording.
+- **“Recordings” tab:** resume playback, delete, and see free space. The .ts files keep the original quality and go to your save folder.

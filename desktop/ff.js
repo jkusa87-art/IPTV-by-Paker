@@ -72,6 +72,6 @@ module.exports = function ff(opt) {
     const key = crypto.randomBytes(18).toString('hex'); job = { child: null, key, p, o };
     return { url: `http://127.0.0.1:${port}/${key}`, video: p.video, audio: p.audio, dur: p.dur };
   }
-  return { open, stop, has: () => !!get(), close() { stop(); if (srv) srv.close(); } };
+  return { open, stop, binary: get, has: () => !!get(), close() { stop(); if (srv) srv.close(); } };
 };
 module.exports.parse = parse; module.exports.why = why;

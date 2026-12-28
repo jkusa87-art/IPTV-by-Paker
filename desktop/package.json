@@ -1,6 +1,6 @@
 {
   "name": "iptv-by-paker",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "IPTV by Paker — odtwarzacz telewizji internetowej z przewodnikiem TV",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -21,7 +21,7 @@
     "appId": "io.github.jkusa87art.iptv",
     "productName": "IPTV by Paker",
     "executableName": "IPTV by Paker",
-    "files": ["main.js", "ff.js", "site.js", "paker-folder.js", "preload.js", "app/**/*", "icon.png"],
+    "files": ["main.js", "ff.js", "rec.js", "site.js", "paker-folder.js", "preload.js", "app/**/*", "icon.png"],
     "win": { "extraResources": [{ "from": "ff/win32-${arch}", "to": "ff" }], "target": "dir", "icon": "build/icon.ico" },
     "linux": { "extraResources": [{ "from": "ff/linux-${arch}", "to": "ff" }], "target": ["AppImage"], "icon": "icon.png", "category": "AudioVideo", "artifactName": "IPTV-Linux.${ext}" },
     "mac": { "extraResources": [{ "from": "ff/darwin-${arch}", "to": "ff" }], "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.entertainment", "artifactName": "IPTV-macOS-${arch}.${ext}" }
