@@ -3,6 +3,7 @@ const sync = (k) => ipcRenderer.sendSync('sync', k);
 contextBridge.exposeInMainWorld('paker', {
   version: () => sync('version'),
   platform: () => sync('platform'),
+  storePackage: () => sync('storePackage') === true,
   setLang: (l) => ipcRenderer.send('setLang', String(l)),
   setUA: (s) => ipcRenderer.send('setUA', String(s || '')),
   setFullScreen: (on) => ipcRenderer.send('fullscreen', !!on),
