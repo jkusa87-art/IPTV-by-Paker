@@ -42,6 +42,10 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r;
   }
+  /* Serwer dostawcy bywa chwilowo zajęty: odczekujemy i pytamy jeszcze dwa razy, zanim pokażemy błąd. */
+  async function patient(fn) {
+    for (let k = 0; ; k++) { try { return await fn(); } catch (e) { if (k > 1 || !/^HTTP (429|502|503|504)$/.test(String(e && e.message))) throw e; await new Promise((ok) => setTimeout(ok, k ? 6000 : 2500)); } }
+  }
   async function getText(url, o, ms) { const a = []; await C.textStream((await net(url, o, ms)).body, (t) => { a.push(t); }); return a.join(''); }
   async function getJson(url, o, ms) { const t = await getText(url, o, ms); try { return JSON.parse(t); } catch (e) { throw fail('BAD'); } }
 
@@ -84,23 +88,37 @@
 
   /* ---------- lista kanałów ---------- */
   async function list({ l, o }) {
+    try { return await listOne(l, o); } catch (e) {
+      /* tylko nowa lista: przy już używanej zmieniłyby się identyfikatory kanałów, a z nimi ulubione */
+      const x = l.type === 'm3u' && !l.at && /^(LIMIT|NETWORK|HTTP \d+)$/.test(C.networkError(e)) && !['EMPTY', 'URL'].includes(e && e.code) ? C.xtFromUrl(l.url) : null; if (!x) throw e;
+      try { const r = await listOne(Object.assign({}, l, x), o); r.xt = x; return r; } catch (y) { throw e; }
+    }
+  }
+  async function listOne(l, o) {
     const gen = newGen(), out = { exp: l.exp || 0, conns: l.conns || '', vodErr: '', serErr: '' }; let old = null, d;
     try { old = await DB.get('vod:' + l.id); } catch (e) { /* brak */ }
     const m = vodWriter(l.id, gen, 'm'), s = vodWriter(l.id, gen, 's');
+    try {
     if (l.type === 'xt') {
-      const info = await getJson(C.xtApi(l), o); if (!info || !info.user_info || String(info.user_info.auth) === '0') throw fail('AUTH');
+      const info = await patient(() => getJson(C.xtApi(l), o)); if (!info || !info.user_info || String(info.user_info.auth) === '0') throw fail('AUTH');
       out.exp = info.user_info.exp_date ? +info.user_info.exp_date * 1000 : 0; out.conns = info.user_info.max_connections || '';
       const cats = await getJson(C.xtApi(l, 'get_live_categories'), o); d = C.xtBuild(l, info, cats, await getJson(C.xtApi(l, 'get_live_streams'), o, 600000));
       out.vodErr = await fetchVod(l, o, 'get_vod_categories', 'get_vod_streams', C.xtMovies, m); if (!m.n && out.vodErr) await copyOld(l.id, old, 'm', m);
       out.serErr = await fetchVod(l, o, 'get_series_categories', 'get_series', C.xtSeriesList, s); if (!s.n && out.serErr) await copyOld(l.id, old, 's', s);
     } else {
-      let t; if (l.type === 'file') { t = await DB.get('file:' + l.id); if (t == null) throw fail('NOFILE'); } else t = await getText(l.url, o, 900000);
-      d = C.parseM3U(t, l.id); t = null;
-      for (const x of d.movies) { m.add(x); if (m.full()) await m.flush(); } for (const x of d.series) { s.add(x); if (s.full()) await s.flush(); }
+      let wait = null; const px = C.M3uParser(l.id, (x) => { m.add(x); if (m.full() && !wait) { wait = m.flush().catch((e) => { bad = e; }).finally(() => { wait = null; }); } }); let bad = null;
+      if (l.type === 'file') {
+        const t = await DB.get('file:' + l.id); if (t == null) throw fail('NOFILE');
+        for (let i = 0; i < t.length; i += 1048576) { px.push(t.slice(i, i + 1048576)); if (wait) await wait; }
+      } else { const r = await patient(() => net(l.url, o, 1200000)); await C.textStream(r.body, (t) => px.push(t), C.MAX_M3U); }
+      if (wait) await wait; if (bad) throw bad;
+      d = px.end(); if (wait) await wait; if (bad) throw bad;
+      for (const x of d.series) { s.add(x); if (s.full()) await s.flush(); }
     }
     if (!d.channels.length && !m.n && !s.n) throw fail('EMPTY');
     await DB.put('ch:' + l.id, { channels: d.channels, groups: d.groups });
     out.meta = await saveMeta(l.id, gen, m, s); out.count = d.channels.length; out.movies = m.n; out.series = s.n; out.epg = d.epg; return out;
+    } catch (e) { await DB.delAll('vod:' + l.id + ':' + gen + ':').catch(() => {}); throw e; }
   }
   /* zapis z wersji 2.6.1 i starszych: wszystko w jednym wpisie */
   async function migrate({ id }) {

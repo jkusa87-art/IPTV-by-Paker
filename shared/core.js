@@ -27,7 +27,7 @@
     }
     return [line, ''];
   }
-  const MAX_LIST = 64 * 1024 * 1024, MAX_EPG = 1536 * 1024 * 1024, MAX_XML_RECORD = 2 * 1024 * 1024;
+  const MAX_LIST = 64 * 1024 * 1024, MAX_M3U = 1024 * 1024 * 1024, MAX_FILE = 128 * 1024 * 1024, MAX_LINE = 2 * 1024 * 1024, MAX_EPG = 1536 * 1024 * 1024, MAX_XML_RECORD = 2 * 1024 * 1024;
   function normUrl(u) {
     u = String(u || '').trim();
     if (u && !/^[a-z][\w+.-]*:\/\//i.test(u)) u = 'https://' + u;
@@ -112,21 +112,22 @@
   }
 
   /* ---------- M3U ---------- */
-  function parseM3U(text, listId) {
-    if (String(text).length > MAX_LIST) throw limitError();
-    const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
+  /* Lista M3U czytana na bieżąco, wiersz po wierszu: z filmami i serialami miewa kilkaset MB, więc nie trzymamy jej całej w pamięci.
+     onMovie odbiera filmy od razu; bez niego trafiają do out.movies. */
+  const own = (x) => JSON.parse(JSON.stringify(x)); // wycięty tekst trzymałby w pamięci cały pobrany kawałek
+  function M3uParser(listId, onMovie) {
     const out = { channels: [], vod: 0, epg: [], groups: [], movies: [], series: [] };
     const sermap = new Map();
     const gset = new Set();
     let cur = null, grp = '', opts = {}, n = 0;
-    for (let raw of lines) {
+    function take(raw) {
       const line = raw.trim();
-      if (!line) continue;
+      if (!line) return;
       if (/^#EXTM3U/i.test(line)) {
         const a = attrs(line);
         for (const k of ['url-tvg', 'x-tvg-url', 'tvg-url']) if (a[k]) a[k].split(',').forEach((u) => { u = u.trim(); if (u && out.epg.indexOf(u) < 0) out.epg.push(u); });
         if (a.catchup) out.catchup = a.catchup;
-        continue;
+        return;
       }
       if (/^#EXTINF/i.test(line)) {
         const [a, name] = splitExtinf(line.replace(/^#EXTINF:\s*/i, ''));
@@ -135,11 +136,11 @@
           group: at['group-title'] || '', chno: at['tvg-chno'] || at['channel-number'] || '', catchup: at.catchup || at['catchup-type'] || '',
           catchupDays: +(at['catchup-days'] || at.timeshift || 0) || 0, catchupSrc: at['catchup-source'] || '', shift: +(at['tvg-shift'] || 0) || 0 };
         if (/^(1|true)$/i.test(at['tvg-rec'] || '') && !cur.catchup) { cur.catchup = 'default'; cur.catchupDays = cur.catchupDays || +at['tvg-rec'] || 1; }
-        continue;
+        return;
       }
-      if (/^#EXTGRP:/i.test(line)) { grp = line.slice(8).trim(); continue; }
-      if (/^#EXTVLCOPT:/i.test(line)) { const m = /http-user-agent=(.*)$/i.exec(line); if (m) opts.ua = m[1].trim(); const r = /http-referrer=(.*)$/i.exec(line); if (r) opts.ref = r[1].trim(); continue; }
-      if (line[0] === '#') continue;
+      if (/^#EXTGRP:/i.test(line)) { grp = line.slice(8).trim(); return; }
+      if (/^#EXTVLCOPT:/i.test(line)) { const m = /http-user-agent=(.*)$/i.exec(line); if (m) opts.ua = m[1].trim(); const r = /http-referrer=(.*)$/i.exec(line); if (r) opts.ref = r[1].trim(); return; }
+      if (line[0] === '#') return;
       // adres strumienia
       const c = cur || { name: line, tvgId: '', tvgName: '', logo: '', group: '', chno: '', catchup: '', catchupDays: 0, catchupSrc: '', shift: 0 };
       if (!c.group) c.group = grp;
@@ -154,26 +155,49 @@
           const title = (m ? c.name.slice(0, m.index) : c.name).replace(/[\s\-–:_.|]+$/, '').trim() || c.name;
           const key = fold(title);
           let sr = sermap.get(key);
-          if (!sr) { sr = { id: listId + ':s' + hash(key), list: listId, name: title, logo: c.logo, group: g, eps: [] }; sermap.set(key, sr); out.series.push(sr); }
+          if (!sr) { sr = own({ id: listId + ':s' + hash(key), list: listId, name: title, logo: c.logo, group: g, eps: [] }); sermap.set(own(key), sr); out.series.push(sr); }
           if (!sr.logo && c.logo) sr.logo = c.logo;
-          sr.eps.push([mm ? +(m ? m[1] : mm[1]) : 1, mm ? +(m ? m[2] : mm[2]) : sr.eps.length + 1, c.name, url]);
+          sr.eps.push(own([mm ? +(m ? m[1] : mm[1]) : 1, mm ? +(m ? m[2] : mm[2]) : sr.eps.length + 1, c.name, url]));
         } else {
           const y = /[(\[](19|20)\d\d[)\]]/.exec(c.name);
-          out.movies.push({ id: listId + ':m' + hash(url), list: listId, name: c.name || url, url, logo: c.logo, group: g, y: y ? +y[0].slice(1, 5) : 0 });
+          const mv = { id: listId + ':m' + hash(url), list: listId, name: c.name || url, url, logo: c.logo, group: g, y: y ? +y[0].slice(1, 5) : 0 };
+          out.vod++; if (onMovie) onMovie(mv); else out.movies.push(mv);
         }
-        out.vod = out.movies.length; cur = null; grp = ''; opts = {}; continue;
+        cur = null; grp = ''; opts = {}; return;
       }
       n++;
       const ch = { id: listId + ':' + hash(url), list: listId, n, name: c.name || ('#' + n), url, group: c.group || '', logo: c.logo, tvg: c.tvgId || c.tvgName || '', tvgName: c.tvgName || c.name, chno: +c.chno || 0 };
       if (ua) ch.ua = ua;
       if (c.catchup || out.catchup) { ch.cu = c.catchup || out.catchup; ch.cud = c.catchupDays || 1; if (c.catchupSrc) ch.cus = c.catchupSrc; }
       if (c.shift) ch.shift = c.shift;
-      out.channels.push(ch);
-      if (ch.group && !gset.has(ch.group)) { gset.add(ch.group); out.groups.push(ch.group); }
+      out.channels.push(own(ch));
+      if (ch.group && !gset.has(ch.group)) { const g = own(ch.group); gset.add(g); out.groups.push(g); }
       cur = null; grp = ''; opts = {};
     }
-    return out;
+    let buf = '', first = true;
+    return {
+      push(t) {
+        if (first && t) { first = false; t = t.replace(/^\uFEFF/, ''); }
+        buf += t; let at = 0;
+        for (let i; (i = buf.indexOf('\n', at)) >= 0; at = i + 1) take(buf.slice(at, i));
+        if (at) buf = buf.slice(at);
+        if (buf.length > MAX_LINE) throw limitError();
+      },
+      end() { take(buf); buf = ''; return out; }
+    };
   }
+  function parseM3U(text, listId) {
+    const p = M3uParser(listId); text = String(text);
+    for (let i = 0; i < text.length; i += 1048576) p.push(text.slice(i, i + 1048576));
+    return p.end();
+  }
+  /* Adres get.php zawiera dane Xtream Codes: przez nie tę samą listę można pobrać w częściach, gdy serwer nie wydaje całego pliku. */
+  function xtFromUrl(u) {
+    const x = httpUrl(u), m = x && /^(.*)\/get\.php$/i.exec(x.pathname); if (!m || x.username || x.password) return null;
+    const user = x.searchParams.get('username'), pass = x.searchParams.get('password'); if (!user || !pass) return null;
+    return { type: 'xt', server: x.origin + m[1], user, pass, fmt: /^(hls|m3u8)$/i.test(x.searchParams.get('output') || '') ? 'hls' : 'ts' };
+  }
+
 
   /* ---------- Xtream Codes ---------- */
   function xtApi(l, action, extra) {
@@ -452,5 +476,5 @@
   const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
   const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
 
-  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

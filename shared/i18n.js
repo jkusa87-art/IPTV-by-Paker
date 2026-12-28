@@ -4822,6 +4822,21 @@
 "Выделить всё",
 "Tümünü seç",
 "全选"
+],
+"Serwer dostawcy chwilowo nie odpowiada ({k}). Spróbuj ponownie za kilka minut.": [
+"The provider's server is temporarily unavailable ({k}). Try again in a few minutes.",
+"Der Server des Anbieters ist vorübergehend nicht erreichbar ({k}). Versuche es in ein paar Minuten erneut.",
+"Le serveur du fournisseur est temporairement indisponible ({k}). Réessayez dans quelques minutes.",
+"El servidor del proveedor no está disponible temporalmente ({k}). Inténtalo de nuevo en unos minutos.",
+"Il server del fornitore è temporaneamente non disponibile ({k}). Riprova tra qualche minuto.",
+"O servidor do fornecedor está temporariamente indisponível ({k}). Tente novamente dentro de alguns minutos.",
+"De server van de aanbieder is tijdelijk niet beschikbaar ({k}). Probeer het over een paar minuten opnieuw.",
+"Server poskytovatele je dočasně nedostupný ({k}). Zkuste to znovu za několik minut.",
+"Server poskytovateľa je dočasne nedostupný ({k}). Skúste to znova o niekoľko minút.",
+"Сервер постачальника тимчасово недоступний ({k}). Спробуйте ще раз за кілька хвилин.",
+"Сервер провайдера временно недоступен ({k}). Повторите попытку через несколько минут.",
+"Sağlayıcının sunucusu geçici olarak kullanılamıyor ({k}). Birkaç dakika sonra yeniden deneyin.",
+"服务商的服务器暂时不可用（{k}）。请几分钟后重试。"
 ]
 };
   function pick(saved, system) {

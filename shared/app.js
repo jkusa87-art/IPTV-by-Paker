@@ -54,7 +54,7 @@
     if (e && e.safeMessage) return e.safeMessage;
     const own = { AUTH: T('Serwer odrzucił nazwę użytkownika lub hasło.'), BAD: T('Serwer zwrócił nieprawidłowe dane.'), NOFILE: T('Brak zapisanego pliku listy.'), EMPTY: T('Lista jest pusta albo ma nieznany format.'), URL: T('Podaj adres zaczynający się od http:// lub https://.') }[e && e.code]; if (own) return own;
     const k = C.networkError(e);
-    return k === 'NETWORK' ? T('Błąd połączenia lub danych.') : k === 'LIMIT' ? T('Przekroczono limit rozmiaru danych.') : k;
+    return k === 'NETWORK' ? T('Błąd połączenia lub danych.') : k === 'LIMIT' ? T('Przekroczono limit rozmiaru danych.') : /^HTTP (429|5\d\d)$/.test(k) ? T('Serwer dostawcy chwilowo nie odpowiada ({k}). Spróbuj ponownie za kilka minut.', { k }) : k;
   };
   const errorCode = (c) => (c ? errorText({ code: c, message: c }) : ''); // kod z pracy w tle -> tekst
   // Zachowaj schemat istniejących list bez schematu (wcześniej był to HTTP).
@@ -159,7 +159,7 @@
     for (const c of d.channels) chans.set(c.id, c);
   }
   async function fetchList(l) {
-    const before = allGroups(l), d = await job('list', { l: Object.assign({}, l), o: jopt() });
+    const before = allGroups(l), d = await job('list', { l: Object.assign({}, l), o: jopt() }); if (d.xt) Object.assign(l, d.xt, { url: '' }); // serwer nie wydał pliku M3U, więc lista działa przez Xtream Codes
     l.exp = d.exp; l.conns = d.conns; l.vodErr = errorCode(d.vodErr); l.serErr = errorCode(d.serErr); if (l.type === 'xt') l.vodv = 2;
     l.count = d.count; l.vod = d.movies; l.series = d.series; l.at = Date.now(); l.err = ''; l.epgAuto = d.epg; l.vod2 = true;
     vodMeta.set(l.id, d.meta); vodDrop(); const c = await DB.get('ch:' + l.id); if (c) setListData(l, c);
@@ -1126,7 +1126,7 @@
       if (insecureList(n) && !$('#lAllowHttp', d).checked) { toast(httpWarning, 5000); return; }
       if (type === 'file') {
         const f = $('#lFile', d).files[0];
-        if (f && f.size > C.MAX_LIST) { toast(errorText({code:'LIMIT'}), 5000); return; }
+        if (f && f.size > C.MAX_FILE) { toast(errorText({code:'LIMIT'}), 5000); return; }
         if (f) fileText = await f.text(); else if (!(edit && l.type === 'file')) { toast(T('Wybierz plik listy.'), 3000); return; }
       }
       if (!n.name) n.name = type === 'xt' ? C.safeSource(n.server) : type === 'file' ? ($('#lFile', d).files[0] || {}).name || T('Lista') : C.safeSource(n.url);
