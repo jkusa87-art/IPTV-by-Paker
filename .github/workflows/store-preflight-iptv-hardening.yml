@@ -23,7 +23,7 @@
           "uses": "actions/checkout@v4",
           "with": {
             "persist-credentials": false,
-            "ref": "a64b769542ea475b894f359401936b636992e191"
+            "ref": "9b86ccefc9a90314b4b646c291914b8f7d38a00d"
           }
         },
         {
