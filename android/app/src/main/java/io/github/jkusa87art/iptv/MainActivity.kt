@@ -452,7 +452,8 @@ class MainActivity : Activity() {
     override fun onStop() { super.onStop(); hidden = true; speech.stop(); markFilm(false); guard.end(); player?.pause() }
     override fun onStart() { super.onStart(); if (hidden) { hidden = false; player?.let { if (it.mediaItemCount > 0) { if (opts.optBoolean("live", true)) it.seekToDefaultPosition(); it.prepare(); it.play(); startTick(); guard.begin(opts.optBoolean("live", true) && opts.optBoolean("retry", true)) } } } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { pictures.pause(); tv?.trim() } }
-    override fun onDestroy() { markFilm(false); if (::root.isInitialized) guard.end(); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
+    @Volatile private var phone: PhoneSetup? = null
+    override fun onDestroy() { phone?.close(); markFilm(false); if (::root.isInitialized) guard.end(); player?.release(); player = null; tv?.close(); if (::web.isInitialized) { web.removeJavascriptInterface("PakerAndroid"); web.destroy() }; super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -548,6 +549,13 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun seekBy(ms: Int) { runOnUiThread { player?.let { it.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT); it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } } }
         @JavascriptInterface fun togglePause() { runOnUiThread { player?.let { if (it.isPlaying) it.pause() else it.play() } } }
+        /** Strona dla telefonu w sieci domowej (PhoneSetup): zwraca jej adres albo pusty tekst, gdy telewizor nie jest w takiej sieci. */
+        @JavascriptInterface fun phoneStart(html: String): String = synchronized(this) {
+            phone?.close(); phone = null
+            val at = PhoneSetup.home() ?: return ""
+            try { val p = PhoneSetup(html) { js("window.pakerPhone&&pakerPhone(${JSONObject.quote(it)})") }; phone = p; p.start(at) } catch (e: Exception) { phone?.close(); phone = null; "" }
+        }
+        @JavascriptInterface fun phoneStop() { synchronized(this) { phone?.close(); phone = null } }
         @JavascriptInterface fun exit() { runOnUiThread { stopPlayer(); finish() } }
         @JavascriptInterface fun setAutostart(on: Boolean) { getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putBoolean("autostart", on).apply() }
         @JavascriptInterface fun openExternal(url: String) {

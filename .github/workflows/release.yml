@@ -193,6 +193,7 @@ jobs:
           node tests/epg-match.cjs
           node tests/big-list.cjs
           node tests/m3u-big.cjs
+          node tests/telefon-kategorie.cjs
           node tests/tv-screen.cjs
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           node tests/live-resume.cjs

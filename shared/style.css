@@ -431,3 +431,8 @@ html.tv #paker-settings{display:none!important}
 
 /* ostrzeżenie o HTTP przy dodawaniu listy */
 .dbox .fl.warn{border:2px solid var(--acc);border-radius:9px;padding:8px 10px;color:var(--txt)}
+/* karta listy, zakładki wyników, kod QR */
+.pi .lcard{gap:3px}.lcard b{font-weight:600}.pi .lcard .tags{flex:none;flex-direction:row;flex-wrap:wrap;gap:5px}.tags em{font-style:normal;font-size:.75rem;padding:1px 7px;border-radius:6px;border:1px solid var(--line);color:var(--mut)}.tags em.ok{color:var(--acc);border-color:var(--acc)}.tags em.bad{color:var(--bad);border-color:var(--bad)}.pi.sel .tags em{color:inherit;border-color:currentColor}.pi .lcard .nums{color:var(--txt)}.pi .lcard .er{color:var(--bad)}.pi.sel .lcard small{color:inherit}
+.sfil{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;flex:none}.sfil[hidden]{display:none}.sfil button{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:999px;padding:.35rem .8rem;cursor:pointer}.sfil b{font-weight:600;color:var(--mut);margin-left:3px}.sfil .on{background:var(--acc);border-color:var(--acc);color:#04101f}.sfil .on b{color:inherit}.sfil button:focus-visible{outline:2px solid var(--txt);outline-offset:1px}
+.phone{display:flex;gap:20px;align-items:center}.phone .qr{width:min(230px,44vh);flex:none;border-radius:10px}.paddr{overflow-wrap:anywhere;font-size:.85rem;color:var(--mut)}@media (max-width:560px){.phone{flex-direction:column}}
+.seg button.on,.sfil button.on{font-size:inherit;display:inline-block}

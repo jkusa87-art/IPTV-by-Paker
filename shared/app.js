@@ -37,7 +37,7 @@
     lastOnStart: true, confirmExit: false, autostart: false, ua: '', udpProxy: '',
     listsOnStart: true, listSort: 'custom',
     epgPast: 2, epgDesc: true, epgEvery: 24, epgOnStart: true, epgOnLists: true, epgOff: [], epgExtra: [], epgFree: false, numList: false, cookies: '',
-    accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true,
+    accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true, catsOnly: false,
     buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true, subs: false,
     rcChan: true, rcInvert: false, rcSeek: true, rcList: true,
     fastTv: true, adult: 'off', pinOn: false, pin: '', pinKeep: 'always', pinSettings: false, pinLists: true, pinEpg: false,
@@ -272,6 +272,30 @@
   const shownInfo = (l, gs) => KINDS.map(([k, t]) => { const a = gs.filter((x) => x.kind === k); return a.length ? t + ': ' + a.filter((x) => !isOff(k, l, x.g)).length + '/' + a.length : ''; }).filter(Boolean).join(' · ');
 
   /* ====================== grupy ====================== */
+  /* własne kategorie: kanały z różnych list; zapamiętujemy też nazwę, bo po zmianie adresu u dostawcy kanał ma nowy identyfikator */
+  let cats = (store.get('cats', []) || []).filter((k) => k && k.id && Array.isArray(k.ch)); // {id, name, ch: [[id, lista, nazwa]]}
+  const saveCats = () => { store.set('cats', cats); rebuild(); };
+  function catChans(k) {
+    const out = [], seen = new Set(), names = new Map();
+    for (const [id, list, name] of k.ch) {
+      let c = chans.get(id);
+      if (!c && listCh.has(list)) { if (!names.has(list)) names.set(list, new Map(listCh.get(list).map((x) => [x.name, x]))); c = names.get(list).get(name); }
+      if (c && !seen.has(c.id) && openCh(c) && (listById(c.list) || {}).on !== false) { seen.add(c.id); out.push(c); }
+    }
+    return out;
+  }
+  const inCat = (k, c) => k.ch.some((x) => x[0] === c.id || (x[1] === c.list && x[2] === c.name && !chans.has(x[0])));
+  function setCat(k, list, on) {
+    const ids = new Set(list.map((c) => c.id)), nm = new Set(list.map((c) => c.list + '|' + c.name));
+    k.ch = k.ch.filter((x) => !ids.has(x[0]) && (chans.has(x[0]) || !nm.has(x[1] + '|' + x[2])));
+    if (on) k.ch = k.ch.concat(list.map((c) => [c.id, c.list, c.name])).slice(0, 5000);
+    saveCats();
+  }
+  async function newCat() { const n = await promptDlg(T('Nowa kategoria'), '', { ph: T('Nazwa kategorii') }); if (!n || !n.trim()) return null; const k = { id: '@k' + Date.now().toString(36), name: n.trim().slice(0, 60), ch: [] }; cats.push(k); saveCats(); return k; }
+  async function renameCat(k) { const n = await promptDlg(T('Zmień nazwę'), k.name); if (n && n.trim()) { k.name = n.trim().slice(0, 60); saveCats(); } }
+  async function dropCat(k) { if (!(await confirmDlg(T('Usunąć kategorię „{n}”?', { n: k.name }), T('Usuń')))) return false; cats = cats.filter((x) => x !== k); saveCats(); return true; }
+  function moveCat(k, d) { const i = cats.indexOf(k), j = i + d; if (j < 0 || j >= cats.length) return; cats.splice(i, 1); cats.splice(j, 0, k); saveCats(); }
+
   let groups = []; // {id, name, list, chans:[...], head?}
   let curGroup = store.get('group', '');
   let groupChans = [];
@@ -283,7 +307,9 @@
     const fav = all.filter((c) => favs.has(c.id)); const seen = all.filter(shownCh);
     groups.push({ id: '@fav', name: T('Ulubione'), chans: fav, special: true });
     if (S.showAll) groups.push({ id: '@all', name: T('Wszystkie kanały'), chans: seen, special: true });
-    for (const l of en) {
+    for (const k of cats) groups.push({ id: k.id, name: k.name, chans: catChans(k), special: true, cat: k });
+    const only = S.catsOnly && groups.some((g) => g.cat && g.chans.length);
+    for (const l of only ? [] : en) {
       const cs = listCh.get(l.id) || [];
       if (!cs.length) continue;
       if (en.length > 1) groups.push({ id: 'h:' + l.id, name: l.name, head: true });
@@ -297,7 +323,7 @@
         groups.push({ id, name: g || T('Bez grupy'), list: l.id, chans: arr });
       }
     }
-    if (!groups.find((g) => g.id === curGroup && !g.head && (!guarded(g.id) || g.id === okGroup))) curGroup = (groups.find((g) => !g.head && g.chans.length && !g.special && !guarded(g.id)) || groups.find((g) => g.id === '@all') || groups[0] || {}).id || '';
+    if (!groups.find((g) => g.id === curGroup && !g.head && (!guarded(g.id) || g.id === okGroup))) curGroup = (groups.find((g) => !g.head && g.chans.length && !g.special && !guarded(g.id)) || (only && groups.find((g) => g.cat && g.chans.length)) || groups.find((g) => g.id === '@all') || groups[0] || {}).id || '';
     renderGroups();
     selectGroup(curGroup, true);
     renderEmpty();
@@ -446,6 +472,7 @@
       }]);
       items.push([T('Ukryj grupę'), () => { hidden.add(g.id); store.set('hidden', [...hidden]); rebuild(); toast(T('Grupę przywrócisz w Ustawienia → Zarządzaj grupami.'), 4000); }]);
     }
+    if (g.cat) items.push([T('Dodaj lub usuń kanały'), async () => { await openSettings(); if ($('#panel').hidden) return; for (const [id, x] of [['cats'], ['cat', g.cat.id], ['catgroups', g.cat.id]]) openPage(id, x); }], [T('Zmień nazwę'), () => renameCat(g.cat)], [T('Przesuń w górę'), () => moveCat(g.cat, -1)], [T('Przesuń w dół'), () => moveCat(g.cat, 1)], [T('Usuń kategorię'), () => dropCat(g.cat)]);
     if (!items.length) return;
     menu(g.name, items);
   }
@@ -1005,6 +1032,9 @@
       if (fg) fg.chans = [...chans.values()].filter((x) => favs.has(x.id) && openCh(x) && (listById(x.list) || {}).on !== false);
       renderGroups(); renderRows(); renderEmpty();
     }]];
+    const here = cats.find((k) => k.id === curGroup);
+    if (here) items.push([T('Usuń z tej kategorii'), () => setCat(here, [c], false)]);
+    items.push([T('Dodaj do własnej kategorii'), () => menu(T('Dodaj do własnej kategorii'), cats.filter((k) => !inCat(k, c)).map((k) => [k.name, () => { setCat(k, [c], true); toast(k.name + ' ✓'); }]).concat([['+ ' + T('Nowa kategoria'), async () => { const k = await newCat(); if (k) { setCat(k, [c], true); toast(k.name + ' ✓'); } }]]))]);
     items.push([T('Odtwórz na pełnym ekranie'), () => { play(c); goFull(); }]);
     if (android) items.push([T('Otwórz w zewnętrznym odtwarzaczu'), () => A.openExternal(playUrl(c.url))]);
     menu(c.name, items);
@@ -1089,10 +1119,38 @@
   }
 
   /* ---------- dodawanie listy ---------- */
-  function addListDialog(edit) {
+  /* ---------- lista z telefonu (telewizor) ----------
+     Telewizor sam podaje telefonowi stronę w sieci domowej (PhoneSetup.kt), a jej adres pokazuje jako kod QR. */
+  const canPhone = isTv && !!A.phoneStart;
+  const lib = (src) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.head.append(e); });
+  function qrSvg(text) { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let p = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += `M${x + 4} ${y + 4}h1v1h-1z`; return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#000" d="${p}"/></svg>`; }
+  function phonePage() {
+    const f = (id, t, ph, x) => `<label>${esc(t)}<input id="${id}" placeholder="${esc(ph || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${x || ''}></label>`;
+    return `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(NAME)}</title><style>
+body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#0d1526;color:#eef3fb;padding:20px;max-width:520px;margin:auto}h1{font-size:1.25rem}label{display:block;margin:14px 0;color:#a9b8d0;font-size:.9rem}input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:13px;font-size:16px;border-radius:10px;border:1px solid #33456b;background:#16213a;color:#fff}
+.s{display:flex;gap:8px}.s button{flex:1}button{padding:13px;border-radius:10px;border:1px solid #33456b;background:#16213a;color:#fff;font:inherit}button.on,.go{background:#4aa3ff;color:#04101f;border-color:#4aa3ff;font-weight:600}.go{width:100%;margin-top:10px}[hidden]{display:none}#m{margin-top:16px;font-weight:600}p{color:#a9b8d0;font-size:.85rem}</style></head><body>
+<h1>${esc(T('Dodaj listę'))}</h1><div class="s"><button type="button" id="a" class="on">${esc(T('Adres M3U'))}</button><button type="button" id="b">Xtream Codes</button></div>
+<div id="m3u">${f('url', T('Adres listy (URL)'), 'http://…/playlist.m3u', 'inputmode="url"')}</div><div id="xt" hidden>${f('server', T('Adres serwera'), 'http://serwer:8080', 'inputmode="url"')}${f('user', T('Nazwa użytkownika'))}${f('pass', T('Hasło'))}</div>
+${f('name', T('Nazwa'), T('np. Moja telewizja'))}<button type="button" class="go" id="go">${esc(T('Wyślij do telewizora'))}</button><div id="m" role="status"></div><p>${esc(httpWarning)}</p>
+<script>var t='m3u',g=function(i){return document.getElementById(i)};function s(k){t=k;g('m3u').hidden=k!='m3u';g('xt').hidden=k!='xt';g('a').className=k=='m3u'?'on':'';g('b').className=k=='xt'?'on':''}g('a').onclick=function(){s('m3u')};g('b').onclick=function(){s('xt')};
+g('go').onclick=function(){var o={type:t};['url','server','user','pass','name'].forEach(function(k){o[k]=g(k).value.trim()});if(t=='m3u'?!o.url:!o.server||!o.user){g(t=='m3u'?'url':'server').focus();return}g('go').disabled=true;fetch(location.pathname,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw 0;g('m').textContent=${JSON.stringify(T('Wysłano. Dokończ na telewizorze.')).replace(/</g, '\\u003c')}}).catch(function(){g('m').textContent=${JSON.stringify(T('Nie udało się wysłać. Sprawdź, czy kod na telewizorze jest nadal widoczny.')).replace(/</g, '\\u003c')};g('go').disabled=false})}</script></body></html>`;
+  }
+  async function phoneDialog() {
+    let url = ''; try { if (!window.qrcode) await lib('lib/qrcode.js'); url = A.phoneStart(phonePage()); } catch (e) { /* bez kodu */ }
+    if (!url) { toast(T('Telewizor nie jest połączony z siecią domową.'), 5000); return; }
+    window.pakerPhone = (json) => {
+      let o; try { o = JSON.parse(json); } catch (e) { return; } if (!o || !['m3u', 'xt'].includes(o.type)) return;
+      const x = { type: o.type }; for (const k of ['url', 'server', 'user', 'pass', 'name']) x[k] = String(o[k] || '').slice(0, 4000);
+      closeDialog(); addListDialog(null, x);
+    };
+    dialog(`<h2>${T('Dodaj telefonem (kod QR)')}</h2><div class="phone">${qrSvg(url)}<div><p>${T('Zeskanuj kod aparatem telefonu i wklej adres listy na telefonie. Dane trafią prosto do telewizora przez Twoją sieć domową.')}</p><p class="muted">${T('Telefon musi być w tej samej sieci Wi-Fi co telewizor.')}</p><p class="paddr">${esc(url)}</p></div></div><div class="dbtns"><button class="btn" data-a="no" autofocus>${T('Anuluj')}</button></div>`,
+      { no: () => closeDialog() }, () => { window.pakerPhone = null; A.phoneStop(); });
+  }
+  function addListDialog(edit, given) {
     const l = edit || { type: 'm3u', name: '', url: '', server: '', user: '', pass: '', fmt: 'ts', epgUser: '' };
     let type = l.type;
     const d = dialog(`<h2 class="lform">${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
+      ${canPhone && !edit && !given ? `<button type="button" class="btn pri" id="lPhone" autofocus>${T('Dodaj telefonem (kod QR)')}</button>` : ''}
       <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes']].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
       <label class="fl half">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
       <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="https://…/playlist.m3u" inputmode="url"></label></div>
@@ -1112,6 +1170,8 @@
     function setType(t) { type = t; $$('#lType button', d).forEach((b) => b.classList.toggle('on', b.dataset.t === t)); $$('[data-for]', d).forEach((x) => { x.hidden = x.dataset.for !== t; }); }
     $('#lType', d).onclick = (e) => { const b = e.target.closest('button'); if (b) setType(b.dataset.t); };
     setType(type);
+    if ($('#lPhone', d)) $('#lPhone', d).onclick = () => { closeDialog(); phoneDialog(); };
+    if (given) { for (const [k, at] of [['name', '#lName'], ['url', '#lUrl'], ['server', '#lSrv'], ['user', '#lUser'], ['pass', '#lPass']]) $(at, d).value = given[k] || ''; setType(given.type); $('#lAllowHttp', d).checked = true; submit(); } // ostrzeżenie o HTTP było na telefonie
     async function submit() {
       const n = { id: l.id || ('l' + Date.now().toString(36)), on: l.on !== false, type, name: $('#lName', d).value.trim(), url: $('#lUrl', d).value.trim(), server: $('#lSrv', d).value.trim(), user: $('#lUser', d).value.trim(), pass: $('#lPass', d).value, fmt: $('#lFmt', d).value, epgUser: $('#lEpg', d).value.trim() };
       let fileText = null;
@@ -1153,8 +1213,8 @@
   /* ====================== ustawienia (panel z prawej) ====================== */
   let pStack = [];
   const onoff = (b) => b ? T('Włączone') : T('Wyłączone');
-  function page(id) {
-    const P2 = PAGES[id]; return P2 ? P2() : null;
+  function page(id, arg) {
+    const P2 = PAGES[id]; return P2 ? P2(arg) : null;
   }
   const opt = (key, label, options, sub, after) => ({ type: 'choice', key, label, options, sub, after });
   const tog = (key, label, sub, after) => ({ type: 'toggle', key, label, sub, after });
@@ -1183,6 +1243,7 @@
       isTv ? { type: 'lang' } : null,
       act(T('Listy kanałów'), async () => { if (S.pinOn && S.pinLists && !(await askPin())) return; openPage('lists'); }),
       lists.length ? act(T('Zarządzaj grupami'), openGroups, T('Kraje, kanały, filmy i seriale, które mają być widoczne')) : null,
+      lists.length ? act(T('Własne kategorie'), () => openPage('cats'), T('Kanały z różnych list w jednym miejscu, np. Sport albo Dla dzieci')) : null,
       act(T('Przewodnik TV'), async () => { if (S.pinOn && S.pinEpg && !(await askPin())) return; openPage('epg'); }),
       act(T('Wygląd'), () => openPage('look')),
       act(T('Odtwarzanie'), () => openPage('play')),
@@ -1228,6 +1289,25 @@
         pStack.pop(); rebuild(); renderPanel();
       }, '', 'bad'),
     ] }),
+    cats: () => ({ title: T('Własne kategorie'), items: [
+      { type: 'info', label: T('Kanały z różnych list w jednym miejscu, np. Sport albo Dla dzieci') },
+      ...cats.map((k) => act(k.name, () => openPage('cat', k.id), T('Kanałów: {n}', { n: catChans(k).length }))),
+      act(T('Nowa kategoria'), async () => { const k = await newCat(); if (k) { openPage('cat', k.id); openPage('catgroups', k.id); } else renderPanel(); }, '', 'accent'),
+      cats.length ? tog('catsOnly', T('Pokazuj tylko własne kategorie'), '', () => rebuild()) : null,
+    ] }),
+    cat: (id) => { const k = cats.find((x) => x.id === id); if (!k) return null; const ch = catChans(k); return { title: k.name, items: [
+      act(T('Dodaj lub usuń kanały'), () => openPage('catgroups', id), '', 'accent'),
+      act(T('Zmień nazwę'), async () => { await renameCat(k); renderPanel(); }),
+      cats.length > 1 ? act(T('Przesuń w górę'), () => { moveCat(k, -1); renderPanel(); }) : null, cats.length > 1 ? act(T('Przesuń w dół'), () => { moveCat(k, 1); renderPanel(); }) : null,
+      act(T('Usuń kategorię'), async () => { if (await dropCat(k)) pStack.pop(); renderPanel(); }, '', 'bad'),
+      ch.length ? head(T('Kanałów: {n}', { n: ch.length })) : null,
+      ...ch.slice(0, 500).map((c) => ({ type: 'sw', label: c.name, sub: (listById(c.list) || {}).name, on: true, fn: () => setCat(k, [c], false) })),
+    ] }; },
+    catgroups: (id) => { const k = cats.find((x) => x.id === id); if (!k) return null; const items = [];
+      for (const l of enabledLists()) { const by = new Map(); for (const c of listCh.get(l.id) || []) if (openCh(c) && shownCh(c)) by.set(c.group || '', (by.get(c.group || '') || 0) + 1); if (!by.size) continue; items.push(head(l.name)); for (const [g, n] of by) items.push(act(g || T('Bez grupy'), () => openPage('catpick', [id, l.id, g]), String(n))); }
+      return { title: k.name, items: items.length ? items : [{ type: 'info', label: T('Najpierw zaktualizuj tę listę.') }] }; },
+    catpick: ([id, lid, g]) => { const k = cats.find((x) => x.id === id); if (!k) return null; const ch = (listCh.get(lid) || []).filter((c) => (c.group || '') === g && openCh(c) && !isHead(c)), have = new Set(catChans(k).map((c) => c.id)), all = ch.length > 0 && ch.every((c) => have.has(c.id));
+      return { title: g || T('Bez grupy'), items: [{ type: 'sw', label: T('Cała grupa'), sub: k.name, on: all, fn: () => setCat(k, ch, !all) }, ...ch.slice(0, 800).map((c) => ({ type: 'sw', label: c.name, on: have.has(c.id), fn: () => setCat(k, [c], !have.has(c.id)) }))] }; },
     noepg: () => { const l = withoutEpg(); return { title: T('Kanały bez programu'), items: [
       l.length && !S.epgFree ? freeTog() : l.length ? { type: 'info', label: T('Tych kanałów nie ma w przewodniku dostawcy ani w darmowych') } : { type: 'info', label: T('Wszystkie widoczne kanały mają program') },
       ...l.slice(0, 300).map((c) => ({ type: 'info', label: c.name, sub: c.group, fn: () => {} }))] }; },
@@ -1339,6 +1419,15 @@
     if (l.at) p.push(fmtDT.format(new Date(l.at)));
     return p.join(' · ');
   }
+  /* karta listy: rodzaj, ważność, liczby i daty na jeden rzut oka */
+  function listCard(l) {
+    const left = l.exp ? Math.ceil((l.exp - Date.now()) / 86400000) : null, tag = (t, c) => `<em class="${c || ''}">${esc(t)}</em>`, nf = new Intl.NumberFormat(LANG), dt = (t) => fmtDT.format(new Date(t));
+    const tags = [tag(l.type === 'xt' ? 'Xtream' : 'M3U')]; if (insecureList(l)) tags.push(tag('HTTP')); if (left != null) tags.push(left <= 0 ? tag(T('Wygasła'), 'bad') : tag(T('Zostało dni: {n}', { n: left }), left <= 7 ? 'bad' : 'ok'));
+    const n = []; if (l.count != null) n.push(T('Kanałów: {n}', { n: nf.format(l.count) })); if (l.vod) n.push(T('filmy: {n}', { n: nf.format(l.vod) })); if (l.series) n.push(T('seriale: {n}', { n: nf.format(l.series) })); if (+l.conns) n.push(T('Połączenia: {n}', { n: l.conns }));
+    const d = []; if (l.at) d.push(T('Zaktualizowano: {d}', { d: dt(l.at) })); if (l.at && S.listsOnStart && l.on !== false) d.push(T('Następna przy uruchomieniu po: {d}', { d: dt(l.at + 86400000) }));
+    const er = [l.err && T('Błąd: {e}', { e: l.err }), l.vodErr && T('Nie pobrano wszystkich filmów ({e})', { e: l.vodErr }), l.serErr && T('Nie pobrano wszystkich seriali ({e})', { e: l.serErr })].filter(Boolean);
+    return `<span class="lcard"><b>${esc(l.name)}</b><span class="tags">${tags.join('')}</span>${n.length ? `<small class="nums">${esc(n.join(' · '))}</small>` : ''}${d.length ? `<small>${esc(d.join('\n'))}</small>` : ''}${er.map((x) => `<small class="er">${esc(x)}</small>`).join('')}</span>`;
+  }
   function moveList(l, d) { const i = lists.indexOf(l), j = i + d; if (j < 0 || j >= lists.length) return; lists.splice(i, 1); lists.splice(j, 0, l); saveLists(); rebuild(); renderPanel(); }
   function openUrl(u) { if (A && A.openUrl) A.openUrl(u); else if (D && D.openUrl) D.openUrl(u); else window.open(u, '_blank', 'noopener'); }
   let pSel = 0;
@@ -1359,7 +1448,7 @@
     if (id === 'list') { const l = listById(arg); if (!l) { pStack.pop(); return renderPanel(); } pg = PAGES.list(l); }
     else if (id === 'groups') { const l = listById(arg); pg = l && PAGES.groups(l); } else if (id === 'country') { const l = listById(arg[0]); pg = l && PAGES.country(l, arg[1]); }
     else if (id === 'choice') pg = arg();
-    else pg = page(id);
+    else pg = page(id, arg);
     if (!pg) { pStack.pop(); return renderPanel(); }
     $('#pTitle').textContent = pg.title; $('#pBack').hidden = pStack.length < 2;
     pItems = pg.items.filter(Boolean);
@@ -1375,7 +1464,7 @@
       else if (it.type === 'choice') { const o = it.options.find((x) => String(x[0]) === String(S[it.key])); h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(o ? o[1] : S[it.key])}</small></span></div>`; }
       else if (it.type === 'radio') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}</span>${it.on ? IC.check : ''}</div>`;
       else if (it.type === 'text') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${esc(it.label)}<small>${esc(S[it.key] || it.ph || '')}</small></span></div>`;
-      else if (it.type === 'list') { const l = it.l; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${l.on !== false ? ' on' : ''}">${l.on !== false ? IC.check : ''}</i><span>${esc(l.name)}<small>${esc(l.err ? T('Błąd: {e}', { e: l.err }) : listInfo(l))}</small></span></div>`; }
+      else if (it.type === 'list') { const l = it.l; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${l.on !== false ? ' on' : ''}">${l.on !== false ? IC.check : ''}</i>${listCard(l)}</div>`; }
       else if (it.type === 'src') { const off = S.epgOff.indexOf(it.u) >= 0; h += `<div class="pi f lst${sel(i)}" data-i="${i}"><i class="ck${off ? '' : ' on'}">${off ? '' : IC.check}</i><span class="url">${esc(C.safeSource(it.u))} · ${i+1}${S.epgExtra.indexOf(it.u) >= 0 ? `<small>${T('Dodane ręcznie – przytrzymaj OK, aby usunąć')}</small>` : ''}</span></div>`; }
       else if (it.type === 'lang') h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Język')}<small>${esc(I.NAMES[LANG])}</small></span></div>`;
       else if (it.type === 'theme') { const tp = window.PakerTheme ? window.PakerTheme.get() : 'system'; h += `<div class="pi f${sel(i)}" data-i="${i}"><span>${T('Motyw')}<small>${esc({ system: T('Jak w systemie'), light: T('Jasny'), dark: T('Ciemny') }[tp])}</small></span></div>`; }
@@ -1427,7 +1516,7 @@
     if (!(await confirmDlg(T('Kopia może zawierać hasła i tajne adresy list. Zapisz ją w bezpiecznym miejscu.'), T('Zapisz')))) return;
     const files = {};
     for (const l of lists) if (l.type === 'file') { try { files[l.id] = await DB.get('file:' + l.id); } catch (e) { /* brak */ } }
-    const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], locked: [...locked], hidden: [...hidden], vhidden: [...vhidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
+    const data = JSON.stringify({ app: 'iptv-by-paker', v: 1, settings: S, lists, files, favs: [...favs], cats, locked: [...locked], hidden: [...hidden], vhidden: [...vhidden], theme: window.PakerTheme ? window.PakerTheme.get() : 'system' }, null, 1);
     const name = 'IPTV-by-Paker-' + new Date().toISOString().slice(0, 10) + '.json';
     if (A && A.saveText) { A.saveText(name, data); return; }
     if (D && D.saveText) { if (await D.saveText(name, data)) toast(T('Zapisano.')); return; }
@@ -1442,7 +1531,7 @@
         if (d.app !== 'iptv-by-paker') throw new Error(T('To nie jest plik z kopią danych IPTV by Paker.'));
         if (!(await confirmDlg(T('Wczytać dane z pliku? Obecne listy i ustawienia zostaną zastąpione.'), T('Wczytaj')))) return;
         store.set('settings', Object.assign({}, S, d.settings || {}));
-        store.set('lists', d.lists || []); store.set('favs', d.favs || []); store.set('locked', d.locked || []); store.set('hidden', d.hidden || []); store.set('vhidden', d.vhidden || []);
+        store.set('lists', d.lists || []); store.set('favs', d.favs || []); store.set('cats', d.cats || []); store.set('locked', d.locked || []); store.set('hidden', d.hidden || []); store.set('vhidden', d.vhidden || []);
         for (const k in d.files || {}) await DB.put('file:' + k, d.files[k]);
         if (d.theme && window.PakerTheme) window.PakerTheme.set(d.theme);
         store.set('needUpdate', true);
@@ -1454,15 +1543,16 @@
 
   /* ====================== szukaj ====================== */
   function searchDialog(talk) {
-    const d = dialog(`<div class="sbar"><input id="sIn" placeholder="${T('Szukaj')}: ${T('TV na żywo')}, ${T('Filmy')}, ${T('Seriale')}" autocomplete="off" autofocus>${micBtn()}</div><div id="sRes" class="mlist sres"></div>`, {}); d.classList.add('srch'); micBind($('#sIn', d));
+    const d = dialog(`<div class="sbar"><input id="sIn" placeholder="${T('Szukaj')}: ${T('TV na żywo')}, ${T('Filmy')}, ${T('Seriale')}" autocomplete="off" autofocus>${micBtn()}</div><div id="sFil" class="sfil" hidden></div><div id="sRes" class="mlist sres"></div>`, {}); d.classList.add('srch'); micBind($('#sIn', d));
     needVod('movies').then(() => needVod('series')).then(() => { if (!d.hidden && $('#sIn', d) && $('#sIn', d).value && !$('#sRes', d).contains(document.activeElement)) run(); }).catch(() => { /* bez filmów */ });
-    let tm = 0, res = [];
+    let tm = 0, res = [], only = ''; // only: wybrana zakładka wyników
+    const KIND = [['', T('Wszystko')], ['movies', T('Filmy')], ['series', T('Seriale')], ['live', T('TV na żywo')], ['prog', T('Programy')]];
     const run = () => {
       const q = C.fold($('#sIn', d).value.trim());
-      if (q.length < 2) { $('#sRes', d).innerHTML = ''; res = []; return; }
+      if (q.length < 2) { $('#sRes', d).innerHTML = ''; $('#sFil', d).hidden = true; res = []; return; }
       /* każda lista osobno, a w niej: filmy, seriale i TV na żywo; najpierw nazwy zaczynające się od szukanego tekstu */
       res = []; const now = Date.now(), en = enabledLists(), out = [], has = (n) => { const f = C.fold(n); return f.indexOf(q) < 0 ? -1 : f.replace(/^[^|]*\|\s*|^[a-z]{2} - /, '').startsWith(q) ? 0 : 1; };
-      const mov = vodAll('movies'), ser = vodAll('series');
+      const mov = vodAll('movies'), ser = vodAll('series'), sum = { '': 0, movies: 0, series: 0, live: 0, prog: 0 }, secs = [];
       const sect = (name, a, max, row) => { if (!a.length) return ''; a.sort((x, y) => x.o - y.o || x.at - y.at); const h = a.slice(0, max).map((x) => { res.push([x.c, x.p || null, x.kind]); return row(x, res.length - 1); }).join(''); return `<h4 class="sh">${esc(name)} <small>${a.length}</small></h4>` + h; };
       const film = (x, i) => `<button class="mi sr" data-a="r${i}"><span class="srp">${vodPoster(x.c)}</span><span><b>${esc(x.c.name)}</b><small>${esc([x.c.y, x.c.group].filter(Boolean).join(' · '))}</small></span></button>`;
       const tvRow = (x, i) => `<button class="mi sr" data-a="r${i}">${logoTag(x.c, 'cl')}<span><b>${esc(x.p ? x.p[2] : x.c.name)}</b>${x.p ? `<small>${esc(x.c.name)} · ${x.p[0] <= now && x.p[1] > now ? '▶ ' : ''}${fmtD.format(new Date(x.p[0]))}, ${hm(x.p[0])}</small>` : ''}</span></button>`;
@@ -1474,12 +1564,19 @@
           /* minione programy tylko tam, gdzie da się je odtworzyć z archiwum */
           if (prog.length < 100) for (const p of progs(c)) { if (p[1] <= now && (!c.cu || p[1] < now - 86400000)) continue; if (has(p[2]) >= 0) { prog.push({ c, p, o: p[1] > now ? 2 : 3, at: p[0] }); break; } }
         }
-        const h = sect(T('Filmy'), pick(mov, 'movies'), 60, film) + sect(T('Seriale'), pick(ser, 'series'), 40, film) + sect(T('TV na żywo'), live.concat(prog), 150, tvRow);
+        const by = { movies: pick(mov, 'movies'), series: pick(ser, 'series'), live, prog };
+        for (const k in by) { sum[k] += by[k].length; sum[''] += by[k].length; } secs.push([l, by]);
+      }
+      if (only && !sum[only]) only = '';
+      for (const [l, by] of secs) {
+        const h = KIND.slice(1).map(([k, t]) => (only && only !== k ? '' : sect(t, by[k], only ? 300 : k === 'movies' ? 60 : 40, k === 'movies' || k === 'series' ? film : tvRow))).join('');
         if (h) out.push((en.length > 1 ? `<h3 class="shl">${esc(l.name)}</h3>` : '') + h);
       }
+      $('#sFil', d).hidden = !sum['']; $('#sFil', d).innerHTML = KIND.filter(([k]) => !k || sum[k]).map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${k === only}" class="${k === only ? 'on' : ''}">${esc(t)} <b>${sum[k]}</b></button>`).join('');
       $('#sRes', d).innerHTML = out.join('') || (vodState.movies === 'ok' && vodState.series === 'ok' ? `<p class="muted">${T('Nic nie znaleziono.')}</p>` : '<div class="vempty"><i class="spin" style="display:inline-block"></i></div>');
     };
     $('#sIn', d).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 250); });
+    $('#sFil', d).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; only = b.dataset.k; run(); $('#sRes', d).scrollTop = 0; const n = $(`#sFil [data-k="${only}"]`, d); if (n) n.focus(); };
     if (talk === true && $('.mic', d)) $('.mic', d).click();
     $('#sRes', d).addEventListener('click', (e) => {
       const b = e.target.closest('[data-a]'); if (!b) return;
@@ -1894,7 +1991,7 @@
     if (!$('#dlg').hidden) {
       if (k === 'back') { closeDialog(); return true; }
       if (k === 'up' || k === 'down') {
-        const f = $$('#dlg button:not([hidden]), #dlg input, #dlg select').filter((x) => x.offsetParent);
+        const f = $$('#dlg button:not([hidden]), #dlg input, #dlg select').filter((x) => x.offsetParent && (!x.closest('.sfil') || x.classList.contains('on') && !(document.activeElement && document.activeElement.closest('.sfil')) || x === document.activeElement)); // zakładki wyników to jeden wiersz
         let i = f.indexOf(document.activeElement);
         if (document.activeElement && document.activeElement.tagName === 'SELECT' && !isTv) return false;
         const grid = document.activeElement && document.activeElement.closest('.tvs'); // kafelki: góra i dół przechodzą między rzędami
