@@ -1,5 +1,5 @@
-## IPTV by Paker 2.7.8
+## IPTV by Paker 2.7.9
 
-Gdy pojawi się nowa wersja, program zapyta: „Aktualizuj” albo „Pomiń”. Pominięta wersja już nie wraca, a o następnej program zapyta znowu.
+Na komputerze prawy przycisk myszy w polach tekstowych otwiera menu „Wytnij, Kopiuj, Wklej, Zaznacz wszystko”, więc adres listy można wkleić myszą. Na Macu program ma też menu „Edycja” ze skrótami Cmd+C i Cmd+V.
 
-When a new version is out, the program asks: “Update” or “Skip”. A skipped version does not come back, and the program asks again about the next one.
+On computers, right-clicking a text field opens a “Cut, Copy, Paste, Select all” menu, so a playlist address can be pasted with the mouse. On a Mac, the program also has an Edit menu with the Cmd+C and Cmd+V shortcuts.

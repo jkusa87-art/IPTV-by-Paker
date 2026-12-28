@@ -4762,6 +4762,66 @@
 "Пропустить",
 "Atla",
 "跳过"
+],
+"Wytnij": [
+"Cut",
+"Ausschneiden",
+"Couper",
+"Cortar",
+"Taglia",
+"Recortar",
+"Knippen",
+"Vyjmout",
+"Vystrihnúť",
+"Вирізати",
+"Вырезать",
+"Kes",
+"剪切"
+],
+"Kopiuj": [
+"Copy",
+"Kopieren",
+"Copier",
+"Copiar",
+"Copia",
+"Copiar",
+"Kopiëren",
+"Kopírovat",
+"Kopírovať",
+"Копіювати",
+"Копировать",
+"Kopyala",
+"复制"
+],
+"Wklej": [
+"Paste",
+"Einfügen",
+"Coller",
+"Pegar",
+"Incolla",
+"Colar",
+"Plakken",
+"Vložit",
+"Vložiť",
+"Вставити",
+"Вставить",
+"Yapıştır",
+"粘贴"
+],
+"Zaznacz wszystko": [
+"Select all",
+"Alles auswählen",
+"Tout sélectionner",
+"Seleccionar todo",
+"Seleziona tutto",
+"Selecionar tudo",
+"Alles selecteren",
+"Vybrat vše",
+"Vybrať všetko",
+"Вибрати все",
+"Выделить всё",
+"Tümünü seç",
+"全选"
 ]
 };
   function pick(saved, system) {

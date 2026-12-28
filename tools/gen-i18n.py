@@ -13,7 +13,7 @@ for f in sorted(glob.glob(os.path.join(ROOT, "i18n", "strings*.txt"))):
         p = line.split("|")
         if len(p) != 14: sys.exit(f"{f}:{n}: {len(p)} kolumn zamiast 14")
         D[p[0]] = p[1:]
-src = open(os.path.join(ROOT, "shared", "app.js"), encoding="utf-8").read()
+src = "\n".join(open(os.path.join(ROOT, *f), encoding="utf-8").read() for f in (("shared", "app.js"), ("desktop", "main.js")))
 keys = set(m.group(1) for m in re.finditer(r"T\('((?:[^'\\]|\\.)*)'", src))
 miss = sorted(k for k in keys if k not in D)
 if miss: sys.exit("Brak tłumaczeń:\n" + "\n".join(miss))

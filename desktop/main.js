@@ -6,8 +6,9 @@ const path = require('path');
 const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
 const openApp = require('./site.js');
+const I18N = () => require(path.join(__dirname, 'app', 'i18n.js'));
 
-let win = null, ua = '';
+let win = null, ua = '', lang = '';
 const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
 const OK_URL = /^(https?:|mailto:)/i;
 function appTitle() {
@@ -24,6 +25,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { if (OK_URL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (OK_URL.test(url)) shell.openExternal(url); } });
+  win.webContents.on('context-menu', (e, p) => editMenu(p));
   win.on('closed', () => { ff.stop(); win = null; });
 }
 
@@ -42,6 +44,16 @@ function appBrowser() {
   if (process.platform === 'darwin') return found(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']);
   return found(['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/microsoft-edge', '/usr/bin/brave-browser']);
 }
+/* Electron sam nie pokazuje menu pod prawym przyciskiem, więc bez tego adresu listy nie dało się wkleić myszą. */
+function editMenu(p) {
+  if (!win || (!p.isEditable && !String(p.selectionText || '').trim())) return;
+  let T = (s) => s; try { const I = I18N(); T = I.translator(lang || I.pick('', [app.getLocale()])); } catch { /* teksty polskie */ }
+  const f = p.editFlags || {}, wc = win.webContents, items = [];
+  if (p.isEditable) items.push({ label: T('Wytnij'), enabled: !!f.canCut, click: () => wc.cut() });
+  items.push({ label: T('Kopiuj'), enabled: !!f.canCopy, click: () => wc.copy() });
+  if (p.isEditable) items.push({ label: T('Wklej'), enabled: !!f.canPaste, click: () => wc.paste() }, { type: 'separator' }, { label: T('Zaznacz wszystko'), enabled: !!f.canSelectAll, click: () => wc.selectAll() });
+  Menu.buildFromTemplate(items).popup({ window: win });
+}
 let siteMode = 'ask';
 function openSite(value) {
   const url = siteUrl(value); if (!url) return false;
@@ -51,12 +63,13 @@ function openSite(value) {
   return true;
 }
 
-Menu.setApplicationMenu(null);
+// Na Macu skróty Cmd+C / Cmd+V działają tylko wtedy, gdy program ma menu „Edycja”.
+Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   ipcMain.on('sync', (e, k) => { e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'loginItem' ? app.getLoginItemSettings().openAtLogin : null; });
-  ipcMain.on('setLang', (e, l) => { if (win) { try { const I = require(path.join(__dirname, 'app', 'i18n.js')); win.setTitle(I.APP_NAMES[l] || I.APP_NAMES.en); } catch { /* ignoruj */ } } });
+  ipcMain.on('setLang', (e, l) => { lang = String(l || ''); if (win) { try { const I = require(path.join(__dirname, 'app', 'i18n.js')); win.setTitle(I.APP_NAMES[l] || I.APP_NAMES.en); } catch { /* ignoruj */ } } });
   ipcMain.on('setUA', (e, s) => { ua = String(s || '').slice(0, 400); });
   ipcMain.on('fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
   ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
