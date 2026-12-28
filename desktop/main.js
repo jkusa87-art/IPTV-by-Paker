@@ -3,13 +3,33 @@
    (serwery IPTV ich nie wysyłają), własny User-Agent, pełny ekran, zapis kopii danych i autostart. */
 const { app, BrowserWindow, ipcMain, Menu, shell, session, dialog } = require('electron');
 const path = require('path');
-const saveDir = require('./paker-folder')('IPTV', 'IPTV'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
+const { pathToFileURL } = require('node:url');
+const saveDir = require('./paker-folder')('IPTV', 'IPTV', null, trustedSender); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const fs = require('fs');
 const openApp = require('./site.js');
 
 let win = null, ua = '';
 const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
-const OK_URL = /^(https?:|mailto:)/i;
+const APP_URL = pathToFileURL(path.join(__dirname, 'app', 'index.html')).href;
+function appDocument(url) {
+  try { const u = new URL(url); u.hash = ''; u.search = ''; return u.href === APP_URL; } catch { return false; }
+}
+function trustedSender(e) {
+  try { return !!win && !win.isDestroyed() && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && appDocument(e.senderFrame.url); } catch { return false; }
+}
+function trustedRequest(d) {
+  try {
+    return !!win && !win.isDestroyed() && d.webContentsId === win.webContents.id &&
+      appDocument(win.webContents.mainFrame.url) &&
+      (d.frame ? d.frame === win.webContents.mainFrame && appDocument(d.frame.url) : d.initiatorOrigin === 'null') &&
+      ['GET', 'HEAD'].includes(d.method) && ['xhr', 'media'].includes(d.resourceType);
+  } catch { return false; }
+}
+function external(value) {
+  if (typeof value !== 'string' || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) return null;
+  try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && u.hostname && !u.username && !u.password || u.protocol === 'mailto:' ? u.href : null; } catch { return null; }
+}
+function openExternal(value) { const url=external(value); if (url) shell.openExternal(url).catch(() => {}); }
 function appTitle() {
   try { const I = require(path.join(__dirname, 'app', 'i18n.js')); return I.APP_NAMES[I.pick('', [app.getLocale()])]; }
   catch { return 'IPTV by Paker'; }
@@ -22,8 +42,10 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { if (OK_URL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (OK_URL.test(url)) shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!appDocument(url)) { e.preventDefault(); openExternal(url); } });
+  win.webContents.on('will-redirect', (e, url, inPlace, isMainFrame) => { if (isMainFrame && !appDocument(url)) e.preventDefault(); });
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   win.on('closed', () => { ff.stop(); win = null; });
 }
 
@@ -55,18 +77,19 @@ Menu.setApplicationMenu(null);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  ipcMain.on('sync', (e, k) => { e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'loginItem' ? app.getLoginItemSettings().openAtLogin : null; });
-  ipcMain.on('setLang', (e, l) => { if (win) { try { const I = require(path.join(__dirname, 'app', 'i18n.js')); win.setTitle(I.APP_NAMES[l] || I.APP_NAMES.en); } catch { /* ignoruj */ } } });
-  ipcMain.on('setUA', (e, s) => { ua = String(s || '').slice(0, 400); });
-  ipcMain.on('fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
-  ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
-  ipcMain.handle('ffOpen', (e, o) => (win && e.sender === win.webContents ? ff.open(o) : { error: 'stop' }));
-  ipcMain.on('ffStop', () => ff.stop());
+  ipcMain.on('sync', (e, k) => { e.returnValue = !trustedSender(e) ? null : k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'storePackage' ? !!process.windowsStore : k === 'loginItem' ? app.getLoginItemSettings().openAtLogin : null; });
+  ipcMain.on('setLang', (e, l) => { if (trustedSender(e)) { try { const I = require(path.join(__dirname, 'app', 'i18n.js')); win.setTitle(I.APP_NAMES[l] || I.APP_NAMES.en); } catch { /* ignoruj */ } } });
+  ipcMain.on('setUA', (e, s) => { if (trustedSender(e) && typeof s === 'string') ua = s.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 400); });
+  ipcMain.on('fullscreen', (e, on) => { if (trustedSender(e) && typeof on === 'boolean') win.setFullScreen(on); });
+  ipcMain.on('autostart', (e, on) => { if (!trustedSender(e) || typeof on !== 'boolean') return; try { app.setLoginItemSettings({ openAtLogin: on }); } catch { /* brak uprawnień */ } });
+  ipcMain.handle('ffOpen', (e, o) => (trustedSender(e) ? ff.open(o) : { error: 'stop' }));
+  ipcMain.on('ffStop', (e) => { if (trustedSender(e)) ff.stop(); });
   app.on('will-quit', () => ff.close());
-  ipcMain.on('openSite', (e, u, mode) => { if (win && e.sender === win.webContents) { siteMode = ['accept', 'reject'].includes(mode) ? mode : 'ask'; openSite(u); } });
-  ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
+  ipcMain.on('openSite', (e, u, mode) => { if (trustedSender(e)) { siteMode = ['accept', 'reject'].includes(mode) ? mode : 'ask'; openSite(u); } });
+  ipcMain.on('openUrl', (e, u) => { if (trustedSender(e)) openExternal(u); });
   ipcMain.handle('saveText', async (e, name, text) => {
-    const safe = String(name).replace(/[^\w.\- ]+/g, '_');
+    if (!trustedSender(e) || typeof name !== 'string' || typeof text !== 'string' || name.length > 200 || Buffer.byteLength(text, 'utf8') > 256 * 1024 * 1024) return false;
+    const safe = path.basename(name.replace(/[^\w.\- ]+/g, '_')).replace(/^\.+/, '_') || 'IPTV.json';
     const r = await dialog.showSaveDialog(win, { defaultPath: path.join(saveDir(), safe), filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled || !r.filePath) return false;
     fs.writeFileSync(r.filePath, String(text), 'utf8');
@@ -75,23 +98,22 @@ else {
 
   app.whenReady().then(() => {
     const ses = session.defaultSession;
-    ses.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'fullscreen'));
-    // Serwery IPTV nie wysyłają nagłówków CORS – dodajemy je, żeby listy, przewodnik i strumienie dało się wczytać.
+    ses.setPermissionRequestHandler((wc, permission, cb) => cb(wc === win?.webContents && permission === 'fullscreen'));
+    ses.setPermissionCheckHandler((wc, permission) => wc === win?.webContents && permission === 'fullscreen');
+    // Compatibility only for requests from the installed IPTV top-level interface.
+    // Respect explicit server CORS policy; never remove Origin/Referer or fabricate HTTP status.
     ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
       const h = d.requestHeaders;
-      if (!/^https:\/\/jkusa87-art\.github\.io\//.test(d.url)) { delete h.Origin; delete h.Referer; }
-      if (ua) h['User-Agent'] = ua;
+      if (trustedRequest(d) && ua) h['User-Agent'] = ua;
       cb({ requestHeaders: h });
     });
     ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
-      const h = {};
-      for (const k of Object.keys(d.responseHeaders || {})) if (!/^access-control-/i.test(k)) h[k] = d.responseHeaders[k];
-      h['Access-Control-Allow-Origin'] = ['*'];
-      h['Access-Control-Allow-Headers'] = ['*'];
-      h['Access-Control-Allow-Methods'] = ['GET, HEAD, OPTIONS'];
-      h['Access-Control-Expose-Headers'] = ['*'];
-      const pre = d.method === 'OPTIONS';
-      cb({ responseHeaders: h, statusLine: pre ? 'HTTP/1.1 200 OK' : d.statusLine });
+      const h = { ...(d.responseHeaders || {}) };
+      if (trustedRequest(d) && !Object.keys(h).some(k => /^access-control-allow-origin$/i.test(k))) {
+        h['Access-Control-Allow-Origin'] = ['null'];
+        h['Access-Control-Expose-Headers'] = ['Content-Length, Content-Range, Accept-Ranges'];
+      }
+      cb({ responseHeaders: h });
     });
     createWindow();
   });
