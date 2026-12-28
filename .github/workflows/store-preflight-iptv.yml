@@ -1,0 +1,108 @@
+{
+  "name": "IPTV Store preflight — modern Windows runtime and vendored licence inventory (no publication)",
+  "on": {
+    "push": {
+      "branches": [
+        "store-preflight-electron45-20261228"
+      ],
+      "paths": [
+        ".github/workflows/store-preflight-iptv.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "windows-review": {
+      "if": "github.repository == 'jkusa87-art/IPTV-by-Paker' && github.ref == 'refs/heads/store-preflight-electron45-20261228'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false,
+            "ref": "00475b36caacbc597a6747491ea2b4247549aacb"
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 22
+          }
+        },
+        {
+          "name": "Existing functional and privacy regressions",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\nforeach($test in @('tests/test.js','tests/privacy-limits.test.js','tests/epg-match.cjs','tests/groups.cjs','tests/live-resume.cjs')){\n node $test\n if($LASTEXITCODE -ne 0){throw \"Regression failed: $test\"}\n}\nnode --check shared/app.js\nif($LASTEXITCODE -ne 0){throw 'App syntax failed'}"
+        },
+        {
+          "name": "Modern pinned Electron runtime and both dependency audits",
+          "shell": "pwsh",
+          "working-directory": "desktop",
+          "run": "$ErrorActionPreference='Stop'\n@'\nconst fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.devDependencies.electron='45.8.2';p.devDependencies['electron-builder']='26.18.0';p.overrides={...p.overrides,'tar@<8.1.12':'8.1.12','semver@>=7.0.0 <7.8.6':'7.8.6','@electron/universal':'3.0.6','minimatch@^10.2.5':'11.0.28','@isaacs/nonrecursive-glob-match@>=1.0.1 <=1.1.10':'1.1.11'};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');\n'@ | Set-Content -Encoding utf8 -LiteralPath 'store-review-pin.cjs'\nnode store-review-pin.cjs\nif($LASTEXITCODE -ne 0){throw 'Pin failed'}\nnpm install --no-audit --no-fund\nif($LASTEXITCODE -ne 0){throw 'Dependency install failed'}\nif((node -p \"require('electron/package.json').version\") -ne '45.8.2' -or (node -p \"require('electron-builder/package.json').version\") -ne '26.18.0'){throw 'Wrong runtime'}\nnpm audit --omit=dev --json | Set-Content -Encoding utf8 review-audit-prod.json\n$prod=$LASTEXITCODE\nnpm audit --json | Set-Content -Encoding utf8 review-audit-all.json\n$all=$LASTEXITCODE\nif($prod -ne 0 -or $all -ne 0){throw 'Dependency audit findings; not a release candidate'}\nnpm ls --all --json | Set-Content -Encoding utf8 review-tree.json\nif($LASTEXITCODE -ne 0){throw 'Invalid dependency tree'}"
+        },
+        {
+          "name": "Build Windows review-only layout retaining pinned legacy FFmpeg for synthetic comparison",
+          "shell": "pwsh",
+          "working-directory": "desktop",
+          "env": {
+            "CSC_IDENTITY_AUTO_DISCOVERY": "false"
+          },
+          "run": "$ErrorActionPreference='Stop'\nnpm run dist:win -- --publish never\nif($LASTEXITCODE -ne 0){throw 'Review layout failed'}\n$f='dist/win-unpacked/resources/ff/ffmpeg.exe'\nif(!(Test-Path $f)){throw 'Bundled FFmpeg missing'}\nGet-FileHash $f -Algorithm SHA256 | ConvertTo-Json | Set-Content -Encoding utf8 review-ffmpeg-hash.json\n& $f -version | Set-Content -Encoding utf8 review-ffmpeg-version.txt\nif($LASTEXITCODE -ne 0){throw 'FFmpeg identification failed'}\nGet-ChildItem 'dist/win-unpacked' -Recurse -File | ForEach-Object {$_.FullName.Substring((Resolve-Path 'dist/win-unpacked').Path.Length+1)}|Set-Content -Encoding utf8 review-files.txt\nWrite-Host 'The existing FFmpeg 6.1.1 is old and not cleared for release; this test layout is for local synthetic regression only.'"
+        },
+        {
+          "name": "Run existing actual playback suite with sandbox enabled in disposable Windows VM",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$pw=Join-Path $env:RUNNER_TEMP 'iptv-playwright'\nNew-Item -ItemType Directory -Force $pw | Out-Null\nPush-Location $pw\ntry {\n npm init -y | Out-Null\n if($LASTEXITCODE -ne 0){throw 'Fixture setup failed'}\n npm install --save-exact --ignore-scripts --no-audit --no-fund playwright-core@1.51.1\n if($LASTEXITCODE -ne 0){throw 'Fixture install failed'}\n npm audit --json | Set-Content -Encoding utf8 (Join-Path $env:GITHUB_WORKSPACE 'desktop/review-fixture-audit.json')\n if($LASTEXITCODE -ne 0){throw 'Fixture dependency audit failed'}\n}finally{Pop-Location}\n$env:NODE_PATH=Join-Path $pw 'node_modules'\n$env:PAKER_FFMPEG=(Resolve-Path 'desktop/dist/win-unpacked/resources/ff/ffmpeg.exe').Path\n$t=Get-Content 'tests/desktop-playback.cjs' -Raw\n$old=\"'--no-sandbox', \"\nif(([regex]::Matches($t,[regex]::Escape($old))).Count -ne 1){throw 'Unexpected playback test arguments'}\n$t.Replace($old,'') | Set-Content -Encoding utf8 'tests/desktop-playback-store-review.cjs'\nnode tests/desktop-playback-store-review.cjs\nif($LASTEXITCODE -ne 0){throw 'Local synthetic playback regression failed'}\nWrite-Host 'Playback test uses only generated audiovisual test signals and loopback fixtures, no real TV subscriptions or content.'"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "iptv-store-windows-review-evidence",
+            "path": "desktop/review-*.json\ndesktop/review-*.txt\ndesktop/package.json\ndesktop/package-lock.json",
+            "if-no-files-found": "warn",
+            "retention-days": 7
+          }
+        }
+      ]
+    },
+    "vendor-review": {
+      "if": "github.repository == 'jkusa87-art/IPTV-by-Paker' && github.ref == 'refs/heads/store-preflight-electron45-20261228'",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false,
+            "ref": "00475b36caacbc597a6747491ea2b4247549aacb"
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 22
+          }
+        },
+        {
+          "name": "Inventory exact vendored versions and npm advisory status",
+          "shell": "bash",
+          "run": "set -euo pipefail\nmkdir -p review-vendor\ncp LICENSE.txt NOTICE.md PRIVACY.md THIRD-PARTY-NOTICES.txt review-vendor/\nsha256sum shared/lib/hls.min.js shared/lib/mpegts.js > review-vendor/vendored-sha256.txt\ncd review-vendor\nnpm init -y >/dev/null\nnpm install --ignore-scripts --package-lock-only --no-audit --no-fund --save-exact hls.js@1.7.5 mpegts.js@1.8.2\nset +e\nnpm audit --omit=dev --json > vendor-audit.json\ncode=$?\nset -e\necho \"$code\" > vendor-audit-exit.txt\nfor spec in hls.js@1.7.5 mpegts.js@1.8.2; do npm pack --ignore-scripts \"$spec\" --json > \"$spec-pack.json\"; done\nmkdir -p hls mpegts\ntar -xzf hls.js-1.7.5.tgz -C hls\ntar -xzf mpegts.js-1.8.2.tgz -C mpegts\nfind hls/package mpegts/package -maxdepth 2 -iname '*license*' -o -iname '*notice*' > license-paths.txt\ncp hls/package/LICENSE hls-LICENSE.txt\ncp mpegts/package/LICENSE mpegts-LICENSE.txt\nif [ -f mpegts/package/dist/mpegts.js.LICENSE.txt ]; then cp mpegts/package/dist/mpegts.js.LICENSE.txt mpegts-bundle-LICENSE.txt; fi\nsha256sum hls/package/dist/hls.min.js mpegts/package/dist/mpegts.js > official-asset-sha256.txt\ncmp ../shared/lib/hls.min.js hls/package/dist/hls.min.js\ncmp ../shared/lib/mpegts.js mpegts/package/dist/mpegts.js\ntest \"$code\" -eq 0\ntest -s mpegts-bundle-LICENSE.txt\necho 'Exact vendored distribution matched npm; notice copies preserved for review only.'"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "iptv-vendored-licence-audit-evidence",
+            "path": "review-vendor/*.txt\nreview-vendor/*.json\nreview-vendor/*.md",
+            "if-no-files-found": "warn",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}
