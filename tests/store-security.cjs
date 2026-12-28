@@ -15,15 +15,9 @@ let app,server;
  assert.ok(await p.evaluate(()=>window.pakerFolder('state')));
  assert.match(await p.evaluate(()=>document.querySelector('meta[http-equiv="Content-Security-Policy"]').content),/object-src 'none'/);
  assert.equal(await p.evaluate(async u=>await (await fetch(u,{credentials:'omit'})).text(),base+'/ok'),'local fixture');
- // Compare with Chromium's actual file-origin request in a separate, unmodified session.
- const local=path.join(T,'control.html');fs.writeFileSync(local,'<!doctype html><title>Local control</title>');
- const ctlPromise=app.waitForEvent('window');await app.evaluate(({BrowserWindow},file)=>{globalThis.__control=new BrowserWindow({show:false,webPreferences:{partition:'iptv-cors-control-'+Date.now(),contextIsolation:true,nodeIntegration:false,sandbox:true}});globalThis.__control.loadFile(file);},local);
- const ctl=await ctlPromise;await ctl.waitForFunction(()=>location.protocol==='file:');
- assert.equal(await ctl.evaluate(async u=>await (await fetch(u,{credentials:'omit',mode:'cors'})).text(),base+'/control'),'local fixture');
- assert.ok(requests.has('/ok')&&requests.has('/control'));
- assert.equal(requests.get('/ok').origin,requests.get('/control').origin,'Origin equals unmodified Chromium file-origin request');
- console.log('Origin header actual/control:',requests.get('/ok').origin,requests.get('/control').origin);
- await app.evaluate(()=>globalThis.__control.destroy());
+ assert.equal(await p.evaluate(()=>location.href),'app://iptv/index.html');
+ assert.equal(requests.get('/ok').origin,'app://iptv','Actual trusted app origin preserved');
+ assert.equal(await p.evaluate(async()=>{try{const r=await fetch('app://iptv/%2e%2e%2fmain.js');return r.ok}catch{return false}}),false,'Protocol root traversal blocked');
  assert.equal(await p.evaluate(async u=>{try{await fetch(u,{credentials:'omit'});return false}catch{return true}},base+'/explicit'),true,'explicit CORS policy preserved');
  // Isolated fixture window has the same preload but no trusted app URL or WebContents identity.
  const pagePromise=app.waitForEvent('window');
