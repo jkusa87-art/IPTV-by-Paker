@@ -324,6 +324,8 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"
+          # po nieudanej próbie zostaje szkic tego samego wydania
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           if gh release view "$tag" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
           previous=$(gh release view --json tagName --jq .tagName)
           [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$previous" != "$tag" ]]
@@ -332,8 +334,6 @@ jobs:
           if [[ -z "$existing" ]]; then existing=$(git ls-remote origin "refs/tags/$tag" | cut -f1); fi
           [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
           (cd dist && sha256sum IPTV-Windows.exe IPTV-Windows7.exe IPTV-Setup-"$VERSION".exe IPTV-Android.apk IPTV-Linux.AppImage IPTV-macOS-AppleSilicon.dmg IPTV-macOS-Intel.dmg > SHA256SUMS.txt)
-          # po nieudanej próbie zostaje szkic tego samego wydania
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "IPTV by Paker $tag" --notes-file RELEASE.md dist/*
           gh release view "$tag" --json isDraft,assets --jq '.isDraft and (.assets | length == 8 and all(.[]; .size > 0))' | grep -Fx true
           gh release edit "$tag" --draft=false --latest
