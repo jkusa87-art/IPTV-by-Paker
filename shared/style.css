@@ -428,3 +428,6 @@ html.tv #vtitle{display:flex;flex-direction:column;line-height:1.2}#vtitle small
 html.tv .vhd{position:sticky;top:-6px;z-index:1;margin:-6px -6px 4px;padding:10px 16px 8px;background:var(--bg);font-weight:700;font-size:1.05rem;color:var(--acc)}html.tv:not(.vwide) #vtitle span{display:none}html.tv:not(.vwide) #vtitle small{font-size:1rem;color:var(--txt)}
 /* telewizor: ustawienia są tylko w menu po lewej */
 html.tv #paker-settings{display:none!important}
+
+/* ostrzeżenie o HTTP przy dodawaniu listy */
+.dbox .fl.warn{border:2px solid var(--acc);border-radius:9px;padding:8px 10px;color:var(--txt)}

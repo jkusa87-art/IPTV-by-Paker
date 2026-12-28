@@ -36,6 +36,11 @@
   function httpUrl(u) {
     try { const x = new URL(u); return ['http:', 'https:'].includes(x.protocol) ? x : null; } catch { return null; }
   }
+  /* Adres wpisany bez początku: z własnym portem to u dostawców zwykle http, bez portu https. */
+  function fixUrl(u) {
+    u = String(u || '').replace(/\s+/g, ''); if (!u || /^[a-z][a-z0-9+.-]*:\/\//i.test(u) || !/^[^\/?#@:]+\.[^\/?#@:]+(:\d+)?([\/?#]|$)/.test(u)) return u;
+    const m = /^[^\/?#]+:(\d+)/.exec(u); return (m && !/^(443|8443)$/.test(m[1]) ? 'http://' : 'https://') + u;
+  }
   function safeSource(u) { const x = httpUrl(u); return x ? x.origin : '—'; }
   // Komunikat nigdy nie zawiera adresu z query, ścieżki Xtream ani danych logowania.
   function networkError(e) {
@@ -476,5 +481,5 @@
   const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
   const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
 
-  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

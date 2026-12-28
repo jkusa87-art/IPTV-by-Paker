@@ -4837,6 +4837,36 @@
 "Сервер провайдера временно недоступен ({k}). Повторите попытку через несколько минут.",
 "Sağlayıcının sunucusu geçici olarak kullanılamıyor ({k}). Birkaç dakika sonra yeniden deneyin.",
 "服务商的服务器暂时不可用（{k}）。请几分钟后重试。"
+],
+"Dodaj mimo to": [
+"Add anyway",
+"Trotzdem hinzufügen",
+"Ajouter quand même",
+"Añadir de todos modos",
+"Aggiungi comunque",
+"Adicionar mesmo assim",
+"Toch toevoegen",
+"Přesto přidat",
+"Napriek tomu pridať",
+"Усе одно додати",
+"Всё равно добавить",
+"Yine de ekle",
+"仍然添加"
+],
+"Ten adres zaczyna się od http://. Naciśnij „Dodaj mimo to”, aby go użyć.": [
+"This address starts with http://. Press “Add anyway” to use it.",
+"Diese Adresse beginnt mit http://. Tippe auf „Trotzdem hinzufügen“, um sie zu verwenden.",
+"Cette adresse commence par http://. Appuyez sur « Ajouter quand même » pour l’utiliser.",
+"Esta dirección empieza por http://. Pulsa «Añadir de todos modos» para usarla.",
+"Questo indirizzo inizia con http://. Premi «Aggiungi comunque» per usarlo.",
+"Este endereço começa por http://. Prima «Adicionar mesmo assim» para o usar.",
+"Dit adres begint met http://. Druk op ‘Toch toevoegen’ om het te gebruiken.",
+"Tato adresa začíná na http://. Použijete ji stisknutím „Přesto přidat“.",
+"Táto adresa sa začína na http://. Použijete ju stlačením „Napriek tomu pridať“.",
+"Ця адреса починається з http://. Натисніть «Усе одно додати», щоб використати її.",
+"Этот адрес начинается с http://. Нажмите «Всё равно добавить», чтобы использовать его.",
+"Bu adres http:// ile başlıyor. Kullanmak için “Yine de ekle”ye basın.",
+"此地址以 http:// 开头。按“仍然添加”即可使用。"
 ]
 };
   function pick(saved, system) {

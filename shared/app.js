@@ -1102,7 +1102,7 @@
         <label class="fl">${T('Hasło')}<input id="lPass" type="text" value="${esc(l.pass)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="fl">${T('Format strumienia')}<select id="lFmt"><option value="ts">MPEG-TS (.ts)</option><option value="hls">HLS (.m3u8)</option></select></label></div>
       <label class="fl half">${T('Adres przewodnika TV (XMLTV) – opcjonalnie')}<input id="lEpg" value="${esc(l.epgUser || '')}" placeholder="${T('pusty = z listy')}" inputmode="url"></label>
-      <label class="fl"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(T('Zezwalam na HTTP.'))}</span></label>
+      <label class="fl" id="lHttpRow"><span><input id="lAllowHttp" type="checkbox" style="width:auto"> ${esc(httpWarning)} ${esc(T('Zezwalam na HTTP.'))}</span></label>
       <p class="muted small">${esc(T('Dane list i kopie zapasowe mogą zawierać hasła. Nie udostępniaj ich.'))}</p>
       <p class="muted small">${T('Program nie zawiera żadnych kanałów. Dodajesz listę od swojego dostawcy.')}</p>
       <div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button><button class="btn pri" data-a="ok">${edit ? T('Zapisz') : T('Dodaj')}</button></div>`,
@@ -1115,6 +1115,8 @@
     async function submit() {
       const n = { id: l.id || ('l' + Date.now().toString(36)), on: l.on !== false, type, name: $('#lName', d).value.trim(), url: $('#lUrl', d).value.trim(), server: $('#lSrv', d).value.trim(), user: $('#lUser', d).value.trim(), pass: $('#lPass', d).value, fmt: $('#lFmt', d).value, epgUser: $('#lEpg', d).value.trim() };
       let fileText = null;
+      /* adres wklejony z odstępami albo bez http:// */
+      for (const [k, at, t] of [['url', '#lUrl', 'm3u'], ['server', '#lSrv', 'xt']]) if (type === t) { n[k] = C.fixUrl(n[k]); $(at, d).value = n[k]; }
       if (type === 'm3u' && !C.httpUrl(n.url)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
       if (type === 'xt' && (!n.server || !n.user)) { toast(T('Podaj adres serwera, nazwę użytkownika i hasło.'), 3500); return; }
       if (type === 'xt') {
@@ -1123,7 +1125,9 @@
         if (!u || u.username || u.password || u.search || u.hash) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
       }
       if (n.epgUser && !C.httpUrl(n.epgUser)) { toast(T('Podaj adres zaczynający się od http:// lub https://.'), 3500); return; }
-      if (insecureList(n) && !$('#lAllowHttp', d).checked) { toast(httpWarning, 5000); return; }
+      if (insecureList(n) && !$('#lAllowHttp', d).checked) { // ostrzeżenie widać na ekranie, a drugie naciśnięcie przycisku jest zgodą
+        const row = $('#lHttpRow', d), b = $('[data-a=ok]', d); $('#lAllowHttp', d).checked = true; row.classList.add('warn'); b.textContent = T('Dodaj mimo to'); toast(T('Ten adres zaczyna się od http://. Naciśnij „Dodaj mimo to”, aby go użyć.'), 6000); b.focus(); row.scrollIntoView({ block: 'center' }); return;
+      }
       if (type === 'file') {
         const f = $('#lFile', d).files[0];
         if (f && f.size > C.MAX_FILE) { toast(errorText({code:'LIMIT'}), 5000); return; }
