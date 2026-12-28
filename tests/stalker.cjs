@@ -28,7 +28,7 @@ const srv = http.createServer((q, r) => {
 });
 (async () => {
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); const base = 'http://127.0.0.1:' + srv.address().port;
-  const app = await _electron.launch({ executablePath: process.env.ELECTRON || require(path.join(D, 'node_modules/electron')), args: ['--no-sandbox', '--user-data-dir=' + path.join(T, 'p'), D], env: { ...process.env, PAKER_FFMPEG: FF } });
+  const app = await _electron.launch({ executablePath: process.env.PAKER_ELECTRON || require(path.join(D, 'node_modules/electron')), args: ['--no-sandbox', '--user-data-dir=' + path.join(T, 'p'), D], env: { ...process.env, PAKER_FFMPEG: FF } });
   const p = await app.firstWindow(), errors = []; p.on('pageerror', (e) => errors.push(e.message)); await p.waitForTimeout(1500);
   await p.evaluate(() => { localStorage.setItem('paker-iptv-lang', '"pl"'); localStorage.setItem('paker-lang', 'pl'); localStorage.setItem('paker-iptv-welcomed', 'true'); }); await p.reload();
   const shot = (x) => process.env.SHOT ? p.screenshot({ path: path.join(process.env.SHOT, x + '.png') }) : 0;

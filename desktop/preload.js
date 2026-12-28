@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('paker', {
   openSite: (u, mode) => ipcRenderer.send('openSite', String(u), String(mode || '')),
   ffOpen: (o) => ipcRenderer.invoke('ffOpen', { url: String(o && o.url), start: +(o && o.start) || 0, hevc: !!(o && o.hevc), hevc10: !!(o && o.hevc10) }),
   ffStop: () => ipcRenderer.send('ffStop'),
+  rec: (op, a) => ipcRenderer.invoke('rec', String(op), JSON.parse(JSON.stringify(a || {}))),
+  onRec: (f) => ipcRenderer.on('recState', (e, s) => f(s)),
+  onRecAsk: (f) => ipcRenderer.on('recAsk', (e, q) => f(q)),
+  onHide: (f) => ipcRenderer.on('recHide', () => f()),
+  recUrl: (n, u) => ipcRenderer.send('recUrl', +n, String(u || '')),
   saveText: (name, text) => ipcRenderer.invoke('saveText', String(name), String(text)),
 });
 contextBridge.exposeInMainWorld('pakerFolder', (a) => ipcRenderer.invoke('paker-folder', a));

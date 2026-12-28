@@ -73,6 +73,7 @@ jobs:
           $env:PAKER_FFMPEG = (Resolve-Path $f).Path
           node tests/desktop-playback.cjs; if ($LASTEXITCODE) { throw 'odtwarzanie' }
           node tests/stalker.cjs; if ($LASTEXITCODE) { throw 'Stalker' }
+          node tests/nagrywanie.cjs; if ($LASTEXITCODE) { throw 'nagrywanie' }
           $env:EXE = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $env:PELNE = '1'
           node tests/site.cjs; if ($LASTEXITCODE) { throw 'serwisy' }
       - name: Build installer (NSIS)
@@ -125,6 +126,7 @@ jobs:
           $f = "desktop\dist-win7\win-ia32-unpacked\resources\ff\ffmpeg.exe"; if (-not (Test-Path $f)) { throw 'brak ffmpeg w paczce' }
           $env:PAKER_FFMPEG = (Resolve-Path $f).Path
           node tests/desktop-playback.cjs; if ($LASTEXITCODE) { throw 'odtwarzanie' }
+          node tests/nagrywanie.cjs; if ($LASTEXITCODE) { throw 'nagrywanie' }
       - name: Instalator (NSIS)
         shell: pwsh
         run: |
@@ -250,6 +252,7 @@ jobs:
           node tests/telefon-kategorie.cjs
           node tests/tv-screen.cjs
           node tests/stalker-tv.cjs
+          node tests/nagrywanie-tv.cjs
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           node tests/live-resume.cjs
   android-layout:

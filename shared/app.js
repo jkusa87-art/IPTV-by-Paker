@@ -615,8 +615,10 @@
     return C.catchupUrl(c, p[0], p[1], listById(c.list));
   }
   function progDialog(c, p) {
+    const rec = recOK && p[1] > Date.now(), was = recs.items.find((x) => x.state === 'wait' && x.ch === c.id && x.title === p[2] && Math.abs(x.end - p[1] - 300000) < 60000);
     dialog(`<h2>${esc(p[2])}</h2><p class="muted">${esc(c.name)} · ${fmtD.format(new Date(p[0]))}, ${hm(p[0])} – ${hm(p[1])}</p>${p[3] ? `<p>${esc(p[3])}</p>` : ''}
-      <div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() });
+      <div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button>${rec ? `<button class="btn pri" data-a="rec">${was ? T('Anuluj nagranie') : '● ' + T('Nagraj')}</button>` : ''}</div>`,
+      { close: () => closeDialog(), rec: () => { closeDialog(); if (was) recCmd('stop', { id: was.id }); else recAdd(c, { title: p[2], start: p[0] - 60000, end: p[1] + 300000 }); } });
   }
 
   /* ---------- panel informacji (nad przewodnikiem) ---------- */
@@ -645,9 +647,9 @@
     let msg = '', btn = '';
     const showVod = isVodView() && vodCount() > 0, showS = view === 'sites';
     $('#sites').hidden = !showS; if (showS) { $('#top').hidden = $('#epg').hidden = $('#vod').hidden = $('#empty').hidden = $('#gcol').hidden = true; renderSites(); P.place(); return; }
-    if (view === 'rec') {
-      msg = `<h2>${T('Nagrania')}</h2><p>${T('Ta część pojawi się w kolejnej wersji programu.')}</p>`;
-    } else if (isVodView() && !showVod && enabledLists().some((l) => groupsOf(view, l).length)) {
+    if (view === 'rec') { $('#top').hidden = $('#epg').hidden = $('#vod').hidden = $('#gcol').hidden = true; e.hidden = false; recRender(true); if (!['rail', 'panel', 'empty'].includes(zone)) { zone = 'rail'; zoneIdx = activeRailIndex(); } P.place(); return; }
+    e.classList.remove('isrec');
+    if (isVodView() && !showVod && enabledLists().some((l) => groupsOf(view, l).length)) {
       msg = `<h2>${T('Wszystkie grupy są ukryte')}</h2><p>${T('Wybierz kraje i grupy, które mają być widoczne.')}</p>`;
       btn = `<button class="btn pri big" id="emptyGrp">${T('Zarządzaj grupami')}</button>`;
     } else if (isVodView() && !showVod) {
@@ -693,19 +695,21 @@
     cur: null, hls: null, ts: null, retries: 0, rev: 0, rt: 0,
     play(ch, opt) {
       opt = opt || {};
-      const url = playUrl(opt.url || ch.url);
+      const tee = opt.url || opt.vod ? '' : recTee(ch), url = tee || playUrl(opt.url || ch.url); // nagrywany kanał oglądamy z nagrania: jedno połączenie wystarcza
       this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod, key: opt.key || '', meta: opt.meta || null, start: opt.start || 0 };
       this.retries = 0; this.ast = null; this.atr = null; this.rev = 0; clearTimeout(this.rt); this.rt = 0;
       msg('');
-      if (this.cur.pt = !!ch.pt && !opt.url) { this.again(this.cur, opt); return; }
+      this.cur.tee = !!tee; this.cur.useFF = !!opt.ff;
+      if (this.cur.pt = !!ch.pt && !opt.url && !tee) { this.again(this.cur, opt); return; }
       if (desktop && this.mag) { this.mag = false; D.setUA(S.ua); }
       if (android && S.external) { A.openExternal(url); return; }
-      if (android) { A.play(url, uaFor(ch), JSON.stringify(Object.assign(nativeOpts(), { start: Math.round((opt.start || 0) * 1000) }))); this.place(); return; }
+      if (android) { A.play(url, uaFor(ch), JSON.stringify(Object.assign(nativeOpts(), { start: Math.round((opt.start || 0) * 1000), fresh: !!tee }))); this.place(); return; }
       this.load(url);
       this.place();
     },
     /* Portal Stalker daje adres na jedno połączenie, więc przed każdym włączeniem i wznowieniem prosimy o nowy. */
     async again(cur) {
+      if (cur.tee) { this.play(cur.ch); return; } // nagranie się skończyło albo zaczęło od nowa
       const l = listById(cur.ch.list); if (!this.retries && !cur.ran) msg(T('Łączę…')); let u = '';
       try { if (!l) throw new Error('NOLIST'); u = await J.stPlay(l, jopt(), cur.ch.url.slice(8)); } catch (e) { if (this.cur !== cur) return; if (cur.ran || (S.retry && this.retries < 3)) { this.retries = Math.min(3, this.retries + 1); clearTimeout(this.rt); this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) this.again(cur); }, cur.ran ? 8000 : 2000); if (cur.ran) return; } msg(errorText(e)); return; }
       if (this.cur !== cur) return; cur.url = playUrl(u); msg('');
@@ -721,7 +725,7 @@
       /* dostawcy często pozwalają na jedno połączenie: poprzednie musi się zamknąć, zanim zaczniemy następne */
       if (desktop && was) { const cur = this.cur; setTimeout(() => { if (this.cur === cur) this.load(url); }, 400); return; }
       this.linked = true;
-      const fk = this.ffKey(); if (D && D.ffOpen && ffch[fk] === 1) { this.viaFF(''); return; }
+      const fk = this.ffKey(); if (D && D.ffOpen && (ffch[fk] === 1 || (this.cur && this.cur.useFF))) { this.viaFF(''); return; }
       const isHls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url);
       const isProg = /\.(mp4|mkv|webm|mov|mp3|aac)(\?|$)/i.test(url);
       const buf = { s: 8, m: 20, l: 45 }[S.buffer] || 20;
@@ -778,7 +782,7 @@
     revive() {
       const cur = this.cur; if (android || !cur || !cur.ran || cur.vod || cur.arch || !S.retry) return false; if (this.rt) return true;
       clearInterval(this.wt); if (this.rev > 0) msg(T('Wznawiam kanał…'));
-      this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { if (cur.pt) { this.again(cur); return; } cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
+      this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { if (cur.pt || cur.tee) { this.again(cur); return; } cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
     },
     sorry(e) {
       clearInterval(this.wt); if (!this.cur || this.revive()) return; this.destroy(); e = String(e || '');
@@ -789,7 +793,7 @@
       if (!this.cur || this.revive()) return;
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen && /codec|format|mse|demux|parsing|append/i.test(String(why || 'mse'))) { this.viaFF(why); return; }
       if (code) why = 'HTTP ' + code;
-      if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (this.cur.pt) this.again(this.cur); else if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
+      if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (this.cur.pt || this.cur.tee) this.again(this.cur); else if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen) { this.viaFF(why); return; }
       if (android) { const detail = typeof why === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(why) ? why : ''; msg(T('Nie można odtworzyć kanału.') + (detail ? ' (' + detail + ')' : '')); } else this.sorry(why);
     },
@@ -863,7 +867,7 @@
     if (state === 'playing') { P.retries = 0; msg(''); }
     else if (state === 'buffering') { /* nic */ }
     else if (state === 'reviving') msg(T('Wznawiam kanał…'));
-    else if (state === 'expired') { if (P.cur && P.cur.pt) { P.cur.ran = true; P.again(P.cur); } }
+    else if (state === 'expired') { if (P.cur && (P.cur.pt || P.cur.tee)) { P.cur.ran = true; P.again(P.cur); } }
     else if (state === 'error') P.fail(info);
     else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
   };
@@ -871,7 +875,7 @@
   window.IPTV.onTracks = (j) => { try { P.atr = JSON.parse(j); } catch (e) { P.atr = []; } };
 
   function play(ch, opt) {
-    if (!ch) return;
+    if (!ch || recGuard(ch, opt)) return;
     P.play(ch, opt);
     store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !ch.pt && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
     renderRows(); osdUpdate();
@@ -931,7 +935,7 @@
   setInterval(() => { if (P.cur && P.cur.vod && !P.pos().paused) vposSave(); }, 5000);
   setInterval(() => { if (fs && P.cur && (P.cur.vod || P.cur.arch) && !$('#osd').hidden) osdUpdate(); }, 1000);
   function goFull() {
-    if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); }
+    if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); if (!P.cur) return; }
     fs = true; document.documentElement.classList.add('fsmode');
     if (D && D.setFullScreen) D.setFullScreen(true);
     if (A && A.fullScreen) A.fullScreen(true);
@@ -972,7 +976,7 @@
   }
   function osdCtl(seekable, paused) {
     const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? 'OK' : '▶ OK'}</span>` : '';
-    return `<div class="octl">${seekable ? `<button class="obtn${osdSel === 'rw' ? ' sel' : ''}" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn${osdSel === 'pause' ? ' sel' : ''}" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn${osdSel === 'ff' ? ' sel' : ''}" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}<button class="obtn wide${osdSel === 'tracks' ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
+    return `<div class="octl">${seekable ? `<button class="obtn${osdSel === 'rw' ? ' sel' : ''}" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn${osdSel === 'pause' ? ' sel' : ''}" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn${osdSel === 'ff' ? ' sel' : ''}" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}${!seekable && recOK && P.cur && !P.cur.vod ? `<button class="obtn wide recb${osdSel === 'rec' ? ' sel' : ''}" data-o="rec"><i></i><span>${recOf(P.cur.ch) ? T('Zatrzymaj nagrywanie') : T('Nagraj')}</span></button>` : ''}<button class="obtn wide${osdSel === 'tracks' ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
   }
   /* Przewijanie pilotem: najpierw wybieramy miejsce na pasku (przytrzymanie przyspiesza), a film skacze dopiero po chwili bez naciskania albo po OK. */
   let scr = null, scrT = 0;
@@ -998,6 +1002,7 @@
       e.stopPropagation();
       const o = b.dataset.o;
       if (o === 'tracks') { tracksDialog(); return; }
+      if (o === 'rec') { recDialog(P.cur.ch); return; }
       if (o === 'exit') { exitFull(); return; }
       if (o === 'rw') P.seek(-10); else if (o === 'ff') P.seek(10); else if (o === 'pause') P.pause();
       osdShow(8000); setTimeout(osdUpdate, android ? 1100 : 150); return;
@@ -1036,6 +1041,72 @@
   }
   $('#fsList').onclick = (e) => { const r = e.target.closest('.fl'); if (r) { fsSel = +r.dataset.i; play(groupChans[fsSel]); selRow = fsSel; fsListRender(); } };
 
+  /* ====================== nagrania ======================
+     Nagrywa program, a nie strona: na komputerze desktop/rec.js, na Androidzie RecService.kt. Tutaj tylko polecenia i lista. */
+  const recOK = !!((D && D.rec) || (A && A.rec)); let recs = { items: [], free: -1, base: '', dir: '' };
+  const recOf = (c) => c && recs.items.find((x) => x.state === 'rec' && x.ch === c.id);
+  function recTee(c) { const x = recOf(c); return !x || x.notee ? '' : android ? 'paker-rec://live/' + x.id : recs.base ? recs.base + '/live/' + x.id : ''; }
+  async function recCmd(op, a) { let r = null; try { r = D && D.rec ? await D.rec(op, a || {}) : JSON.parse(A.rec(op, JSON.stringify(a || {}))); } catch (e) { r = null; } if (r && r.items) recSet(r); return r || {}; }
+  const recOne = (l) => !!l && (l.type === 'st' || +l.conns === 1); // dostawca pozwala na jedno połączenie
+  const recWhy = (e) => (e === 'DISK' ? T('Za mało miejsca na dysku.') : e === 'late' ? T('Program był wtedy wyłączony.') : e === 'none' || e === 'kind' ? T('Tego kanału nie da się nagrać.') : e === 'MAC' ? T('Portal nie przyjął tego adresu MAC. Sprawdź adres portalu i MAC u dostawcy.') : T('Dostawca nie wysłał obrazu.') + (/^HTTP \w{3}$/.test(e) ? ' (' + e + ')' : ''));
+  function recSet(n) {
+    const old = new Map(recs.items.map((x) => [x.id, x])); recs = n; $('#rail [data-nav=rec]')?.classList.toggle('ison', n.items.some((x) => x.state === 'rec'));
+    for (const x of n.items) {
+      const o = old.get(x.id); if (!o || o.state === x.state) { if (o || x.state !== 'rec' || Date.now() - x.start > 15000) continue; }
+      if (x.state === 'rec') {
+        toast(T('Nagrywam: {n}', { n: x.title || x.chan }), 3500); const c = P.cur && !P.cur.vod && !P.cur.arch ? P.cur.ch : null, me = chans.get(x.ch);
+        if (c && me && !P.cur.tee && (c.id === x.ch || (c.list === x.list && recOne(listById(x.list))))) P.play(me); // jedno połączenie: patrzymy na to, co się nagrywa
+      } else if (x.state === 'done') toast(T('Nagranie gotowe: {n}', { n: x.title || x.chan }), 4000);
+      else if (x.state === 'bad') toast(T('Nie nagrano') + ': ' + (x.title || x.chan) + '. ' + recWhy(x.err), 6000);
+    }
+    if (view === 'rec') recRender();
+  }
+  window.IPTV = window.IPTV || {}; window.IPTV.onRec = (j) => { try { recSet(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) { /* zła odpowiedź */ } };
+  /* inny kanał z tej samej listy przerwałby nagranie, gdy dostawca pozwala na jedno połączenie */
+  function recGuard(ch, opt) {
+    if (opt && opt.sure) return false; const x = recs.items.find((r) => r.state === 'rec' && r.list === ch.list && r.ch !== ch.id); if (!x || !recOne(listById(ch.list))) return false;
+    confirmDlg(T('Trwa nagrywanie „{n}”, a Twój dostawca pozwala na jedno połączenie naraz. Włączenie innego kanału może przerwać nagranie.', { n: x.title || x.chan }), T('Oglądaj mimo to')).then((ok) => { if (ok) play(ch, Object.assign({}, opt, { sure: true })); }); return true;
+  }
+  async function recAdd(c, o) {
+    const l = listById(c.list), now = Date.now(), soon = !(o.start > now + 1500), a = { ch: c.id, list: c.list, chan: c.name, title: o.title || '', logo: c.logo || '', xx: isAdult(c) ? 1 : 0, url: c.pt ? '' : playUrl(c.url), ua: uaFor(c) || S.ua || '', start: o.start || now, end: o.end };
+    if (c.pt) a.st = JSON.stringify(android ? { api: l && l.api, head: l ? C.stHeaders(l, '') : {}, sn: (l && l.sn) || '', dev: (l && l.dev) || '', cmd: c.url.slice(8) } : { list: c.list, cmd: c.url.slice(8) });
+    if (soon && P.cur && !P.cur.vod && P.cur.ch.id === c.id && !P.cur.arch) { P.stop(); msg(T('Łączę…')); await new Promise((ok) => setTimeout(ok, 700)); await recCmd('add', a); if (!P.cur) P.play(c); if (fs) osdShow(); return; } // najpierw oddajemy połączenie nagrywaniu, potem patrzymy na nagranie
+    const r = await recCmd('add', a); if (r.error || !r.items) { toast(T('Tego kanału nie da się nagrać.'), 5000); return; }
+    if (!soon) toast(T('Zaplanowano nagranie: {n}', { n: o.title || c.name }) + '. ' + (android ? T('Urządzenie musi być wtedy włączone.') : T('Program musi być wtedy włączony, a komputer nie może spać.')), 7000);
+  }
+  function recDialog(c) {
+    const x = recOf(c); if (x) { recCmd('stop', { id: x.id }); return; }
+    const now = Date.now(), p = progAt(c, now).p, t = p ? p[2] : '', add = (end) => () => recAdd(c, { title: t, end });
+    menu(T('Nagraj') + ': ' + c.name, [...(p ? [[T('Do końca programu: {t} ({h})', { t: p[2], h: hm(p[1]) }), add(p[1] + 300000)]] : []), ...[[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h']].map(([m, n]) => [n, add(now + m * 60000)]), [T('Aż zatrzymam (najwyżej 8 godzin)'), add(now + 8 * 3600000)]]);
+  }
+  const recMB = (b) => (b >= 1e9 ? new Intl.NumberFormat(LANG, { maximumFractionDigits: 1 }).format(b / 1e9) + ' GB' : new Intl.NumberFormat(LANG).format(Math.round(b / 1e6)) + ' MB');
+  function recRender(first) {
+    const box = $('#empty'); box.classList.add('isrec'); if (!recOK) { box.classList.remove('isrec'); box.innerHTML = `<div class="empty-content"><h2>${T('Nagrania')}</h2><p>${T('Nagrywanie działa w programie na Windows, Linux, Mac i Android, a nie w przeglądarce.')}</p></div>`; return; }
+    const rank = { rec: 0, wait: 1, done: 2, bad: 2 }, l = recs.items.filter((x) => !x.xx || adultOn()).sort((a, b) => rank[a.state] - rank[b.state] || (a.state === 'wait' ? a.start - b.start : b.start - a.start));
+    const row = (x) => {
+      const len = x.state === 'done' ? (x.ended || x.end) - (x.began || x.start) : Date.now() - (x.began || x.start), when = `${fmtD.format(new Date(x.start))}, ${hm(x.start)}${x.state === 'done' ? '' : ' – ' + hm(x.end)}`;
+      const st = x.state === 'rec' ? `<em class="on"><i></i>${T('Nagrywanie')}</em><small>${fmtDur(len / 1000)} · ${recMB(x.size)}</small>${x.err ? `<small class="bad">${esc(recWhy(x.err))}</small>` : ''}` : x.state === 'wait' ? `<em>${T('Zaplanowane')}</em>` : x.state === 'bad' ? `<em class="bad">${T('Nie nagrano')}</em><small>${esc(recWhy(x.err))}</small>` : x.gone ? `<small class="bad">${T('Nie ma pliku nagrania.')}</small>` : `<small>${fmtDur(len / 1000)} · ${recMB(x.size)}</small>${x.err === 'DISK' ? `<small class="bad">${T('Nagranie przerwane')}: ${T('Za mało miejsca na dysku.')}</small>` : ''}`;
+      return `<button class="rcrow" data-id="${esc(x.id)}">${logoTag({ name: x.chan, logo: x.logo }, 'cl')}<span class="rct"><b>${esc(x.title || x.chan)}</b><small>${x.title ? esc(x.chan) + ' · ' : ''}${esc(when)}</small></span><span class="rcs">${st}</span></button>`;
+    };
+    const h = `<div class="recs"><div class="rchd"><h2>${T('Nagrania')}</h2><span class="muted">${recs.dir ? esc(recs.dir) : ''}${recs.free >= 0 ? ' · ' + T('Wolne miejsce: {n}', { n: recMB(recs.free) }) : ''}</span>${desktop ? `<button class="btn" data-id="@dir">${T('Otwórz folder')}</button>` : ''}</div>${l.length ? l.map(row).join('') : `<div class="rcno"><h3>${T('Nie masz jeszcze nagrań')}</h3><p>${T('Aby nagrać kanał, przytrzymaj OK albo kliknij go prawym przyciskiem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.')}</p></div>`}</div>`;
+    if (!first && box._rec === h && box.querySelector('.recs')) return; const a = document.activeElement, id = a && a.closest('#empty') ? a.dataset.id : '', top = box.scrollTop; box._rec = h; box.innerHTML = h; box.scrollTop = top;
+    if (id) { const b = $$('#empty button').find((q) => q.dataset.id === id) || $('#empty button'); if (b) b.focus({ preventScroll: true }); else if (zone === 'empty') toRail(); }
+  }
+  $('#empty').addEventListener('click', (e) => {
+    const b = e.target.closest('.recs [data-id]'); if (!b) return; if (b.dataset.id === '@dir') { window.pakerFolder('open'); return; }
+    const x = recs.items.find((r) => r.id === b.dataset.id); if (!x) return; const c = chans.get(x.ch), name = x.title || x.chan, pos = vpos['rec:' + x.id], items = [];
+    if (x.state === 'done' && !x.gone) { if (pos && pos.t >= 30) items.push([T('Kontynuuj od {t}', { t: fmtDur(pos.t) }), () => recPlay(x, pos.t)]); items.push([pos && pos.t >= 30 ? T('Odtwórz od początku') : T('Odtwórz'), () => recPlay(x, 0)]); }
+    if (x.state === 'rec') { if (c) items.push([T('Oglądaj ten kanał'), () => { play(c); goFull(); }]); items.push([T('Zatrzymaj nagrywanie'), () => recCmd('stop', { id: x.id })]); }
+    else if (x.state === 'wait') items.push([T('Anuluj nagranie'), () => recCmd('stop', { id: x.id })]);
+    else items.push([T('Usuń nagranie'), async () => { if (x.state === 'done' && !x.gone && !await confirmDlg(T('Usunąć nagranie „{n}” razem z plikiem? Tego nie da się cofnąć.', { n: name }), T('Usuń nagranie'))) return; const r = await recCmd('del', { id: x.id }); if (r.error) toast(T('Nie udało się usunąć pliku.'), 5000); delete vpos['rec:' + x.id]; store.set('vpos', vpos); }]);
+    menu(name, items);
+  });
+  async function recPlay(x, start) {
+    const f = await recCmd('file', { id: x.id }); if (!f.url) { toast(T('Nie ma pliku nagrania.'), 4000); recCmd('state'); return; }
+    P.play({ id: 'rec:' + x.id, name: x.title || x.chan, url: f.url, logo: x.logo || '', vodSub: `${x.title ? x.chan + ' · ' : ''}${fmtD.format(new Date(x.start))}, ${hm(x.start)}` }, { vod: true, ff: desktop, start, key: 'rec:' + x.id, url: f.url }); goFull();
+  }
+  if (D && D.onRec) { D.onRec(window.IPTV.onRec); D.onRecAsk(async (q) => { let u = ''; try { const s = JSON.parse(q.st), l = listById(s.list); if (l) u = await J.stPlay(l, jopt(), s.cmd); } catch (e) { /* portal odmówił */ } D.recUrl(q.n, u); }); D.onHide(() => { if (fs) exitFull(); P.stop(); }); }
+
   /* ====================== menu kanału ====================== */
   function chanMenu(c) {
     if (!c) return;
@@ -1046,6 +1117,7 @@
       if (fg) fg.chans = [...chans.values()].filter((x) => favs.has(x.id) && openCh(x) && (listById(x.list) || {}).on !== false);
       renderGroups(); renderRows(); renderEmpty();
     }]];
+    if (recOK && !isHead(c)) items.unshift([recOf(c) ? T('Zatrzymaj nagrywanie') : '● ' + T('Nagraj'), () => recDialog(c)]);
     const here = cats.find((k) => k.id === curGroup);
     if (here) items.push([T('Usuń z tej kategorii'), () => setCat(here, [c], false)]);
     items.push([T('Dodaj do własnej kategorii'), () => menu(T('Dodaj do własnej kategorii'), cats.filter((k) => !inCat(k, c)).map((k) => [k.name, () => { setCat(k, [c], true); toast(k.name + ' ✓'); }]).concat([['+ ' + T('Nowa kategoria'), async () => { const k = await newCat(); if (k) { setCat(k, [c], true); toast(k.name + ' ✓'); } }]]))]);
@@ -1965,7 +2037,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     if (k === 'settings') return openSettings();
     if (k === 'guide') return howTo();
     if (k === 'search') return searchDialog();
-    setView(k);
+    setView(k); if (k === 'rec' && recOK) recCmd('state');
     if (!$('#empty').hidden) { zone = 'rail'; zoneIdx = activeRailIndex(); }
     else if (k === 'live' || k === 'fav') { zone = 'groups'; zoneIdx = Math.max(0, groups.findIndex(g => g.id === curGroup)); }
     else if (isVodView() && !$('#vod').hidden) { zone = 'vcats'; VS[view].ci = Math.max(0, vCats.findIndex(c => c.id === VS[view].cat)); vodRender(true); }
@@ -2065,6 +2137,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     }
     if (zone === 'empty') {
       if (k === 'ok') { const b = $('#empty button'); if (b) b.click(); return true; }
+      if (view === 'rec' && (k === 'up' || k === 'down' || k === 'right')) { const l = $$('#empty button'), i = l.indexOf(document.activeElement), n = k === 'up' ? i - 1 : i + 1; if (n < 0) { if (railHorizontal()) toRail(); return true; } if (l[n]) { l[n].focus(); l[n].scrollIntoView({ block: 'nearest' }); } return true; }
       if (k === 'left' || k === 'up' || k === 'back') { toRail(); return true; }
       return true;
     }
@@ -2126,8 +2199,8 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     }
     if (k === 'up' || k === 'down') { osdSel = ''; if (S.rcChan) zap(k === 'up' ? -1 : 1); else osdShow(); return true; }
     if (k === 'chup' || k === 'chdown') { zap(k === 'chup' ? -1 : 1); return true; }
-    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek && P.pos().d > 0 && isTv) scrub(k === 'left' ? -1 : 1); else if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else { osdSel = k === 'right' ? 'tracks' : ''; osdShow(8000); } return true; }
-    if (k === 'ok' && osdSel && !$('#osd').hidden) { osdSel = ''; osdUpdate(); tracksDialog(); return true; }
+    if (k === 'left' || k === 'right') { if (P.cur && P.cur.arch && S.rcSeek && P.pos().d > 0 && isTv) scrub(k === 'left' ? -1 : 1); else if (P.cur && P.cur.arch && S.rcSeek) { P.seek(k === 'left' ? -30 : 30); osdShow(); } else { osdSel = k === 'right' ? (osdSel === 'rec' ? '' : 'tracks') : osdSel === 'tracks' || !recOK || (P.cur && P.cur.arch) ? '' : 'rec'; osdShow(8000); } return true; }
+    if (k === 'ok' && osdSel && !$('#osd').hidden) { const r = osdSel === 'rec'; osdSel = ''; osdUpdate(); if (r) recDialog(P.cur.ch); else tracksDialog(); return true; }
     osdSel = '';
     if (k === 'ok') { if (S.rcList && groupChans.length) { if (NAT) exitFull(); else fsListShow(); } else osdShow(); return true; }
     if (k === 'menu' || k === 'long') { tracksDialog(); return true; }
@@ -2254,7 +2327,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
     if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
     else if (A && A.playing && A.playing()) { A.stop(); if (last && !openCh(last) && A.remember) A.remember(''); }
-    await loadStored(); booting = false;
+    await loadStored(); booting = false; if (recOK) recCmd('state', { texts: { name: T('Nagrywanie'), rec: T('Nagrywanie'), wait: T('Nagrania') + ': ' + T('Zaplanowane') } });
     rebuild(); if (NAT) { natEpg(); A.natData('ready', '{}'); }
     if (quick && P.cur && P.cur.ch === quick) { const c = chans.get(quick.id); if (c) { P.cur.ch = c; const i = groupChans.indexOf(c); if (i >= 0) selRow = i; renderRows(); } else if (chans.size) { P.stop(); exitFull(); } }
     zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();

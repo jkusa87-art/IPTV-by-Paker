@@ -1,5 +1,11 @@
-## IPTV by Paker 2.10.1
+## IPTV by Paker 2.11.0
 
-Nowość: osobny plik `IPTV-Windows7.exe` dla starszych komputerów – 32-bitowy, dla Windows 7, 8.1, 10 i 11 (wersja testowa). Nie był sprawdzony na prawdziwym Windows 7, tylko na nowszym Windows. Korzysta ze starszego silnika bez nowych poprawek bezpieczeństwa, więc na Windows 10 i 11 (64 bity) wybierz zwykły `IPTV-Windows.exe`.
+- **Nagrywanie:** przytrzymaj OK na kanale (albo kliknij prawym przyciskiem) i wybierz „Nagraj”: do końca programu, na wybrany czas albo aż zatrzymasz. Przycisk „Nagraj” jest też na pełnym ekranie.
+- **Nagrania z planu:** wybierz przyszły program w przewodniku i naciśnij „Nagraj”. Zaczyna się minutę wcześniej i kończy pięć minut później. Urządzenie musi być wtedy włączone, a na komputerze także program (okno można schować).
+- **Jedno połączenie:** kanał, który się nagrywa, możesz oglądać bez drugiego połączenia z dostawcą. Zanim włączysz inny, program ostrzeże, jeśli mogłoby to przerwać nagranie.
+- **Zakładka „Nagrania”:** odtwarzanie od miejsca przerwania, usuwanie i wolne miejsce. Pliki .ts w oryginalnej jakości trafiają do folderu zapisu.
 
-New: a separate `IPTV-Windows7.exe` for older computers – 32-bit, for Windows 7, 8.1, 10 and 11 (test version). It has not been checked on a real Windows 7, only on a newer Windows. It uses an older engine without new security fixes, so on 64-bit Windows 10 and 11 choose the regular `IPTV-Windows.exe`.
+- **Recording:** hold OK on a channel (or right-click it) and choose “Record”: until the end of the programme, for a chosen time or until you stop it. There is also a “Record” button in full screen.
+- **Scheduled recordings:** select a future programme in the guide and press “Record”. It starts a minute early and ends five minutes late. The device must be on at that time, and on a computer the program must be running (the window can be hidden).
+- **One connection:** you can watch the channel being recorded without a second connection to your provider. The program warns you before switching to another channel if that could break the recording.
+- **“Recordings” tab:** resume playback, delete, and see free space. The .ts files keep the original quality and go to your save folder.
