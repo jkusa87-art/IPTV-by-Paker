@@ -1,0 +1,68 @@
+{
+  "name": "IPTV Store — pinned FFmpeg 9.1 Windows compatibility review (no publication)",
+  "on": {
+    "push": {
+      "branches": [
+        "store-preflight-electron45-20261228"
+      ],
+      "paths": [
+        ".github/workflows/store-preflight-iptv-ffmpeg91.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "windows-ffmpeg91-review": {
+      "if": "github.repository == 'jkusa87-art/IPTV-by-Paker' && github.ref == 'refs/heads/store-preflight-electron45-20261228'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false,
+            "ref": "00475b36caacbc597a6747491ea2b4247549aacb"
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 22
+          }
+        },
+        {
+          "name": "Modern pinned Electron runtime and both dependency audits",
+          "shell": "pwsh",
+          "working-directory": "desktop",
+          "run": "$ErrorActionPreference='Stop'\n@'\nconst fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.devDependencies.electron='45.8.2';p.devDependencies['electron-builder']='26.18.0';p.overrides={...p.overrides,'tar@<8.1.12':'8.1.12','semver@>=7.0.0 <7.8.6':'7.8.6','@electron/universal':'3.0.6','minimatch@^10.2.5':'11.0.28','@isaacs/nonrecursive-glob-match@>=1.0.1 <=1.1.10':'1.1.11'};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');\n'@ | Set-Content -Encoding utf8 -LiteralPath 'store-review-pin.cjs'\nnode store-review-pin.cjs\nif($LASTEXITCODE -ne 0){throw 'Pin failed'}\nnpm install --no-audit --no-fund\nif($LASTEXITCODE -ne 0){throw 'Dependency install failed'}\nif((node -p \"require('electron/package.json').version\") -ne '45.8.2' -or (node -p \"require('electron-builder/package.json').version\") -ne '26.18.0'){throw 'Wrong runtime'}\nnpm audit --omit=dev --json | Set-Content -Encoding utf8 review-audit-prod.json\n$prod=$LASTEXITCODE\nnpm audit --json | Set-Content -Encoding utf8 review-audit-all.json\n$all=$LASTEXITCODE\nif($prod -ne 0 -or $all -ne 0){throw 'Dependency audit findings; not a release candidate'}\nnpm ls --all --json | Set-Content -Encoding utf8 review-tree.json\nif($LASTEXITCODE -ne 0){throw 'Invalid dependency tree'}"
+        },
+        {
+          "name": "Verify pinned FFmpeg 9.1 Windows archive and exact packaged binary (review only)",
+          "shell": "pwsh",
+          "working-directory": "desktop",
+          "env": {
+            "CSC_IDENTITY_AUTO_DISCOVERY": "false"
+          },
+          "run": "$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\n$expected='b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'\n$url='https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'\n$work=Join-Path $env:RUNNER_TEMP 'iptv-ffmpeg91-review'\nNew-Item -ItemType Directory -Force $work | Out-Null\n$zip=Join-Path $work 'ffmpeg.zip'\nInvoke-WebRequest -Uri $url -OutFile $zip\nif((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected){throw 'FFmpeg archive hash mismatch'}\n$unpack=Join-Path $work 'unpacked'\nExpand-Archive -LiteralPath $zip -DestinationPath $unpack\n$bins=@(Get-ChildItem -LiteralPath $unpack -Recurse -File -Filter ffmpeg.exe)\nif($bins.Count -ne 1){throw 'Unexpected FFmpeg binary layout'}\n$bin=$bins[0]\n$root=$bin.Directory.Parent.FullName\n$stage=Join-Path (Get-Location) 'ff/win32-x64'\nif(Test-Path -LiteralPath $stage){throw 'Unexpected pre-existing FFmpeg stage; no cache reuse'}\nNew-Item -ItemType Directory -Force $stage | Out-Null\nCopy-Item -LiteralPath $bin.FullName -Destination (Join-Path $stage 'ffmpeg.exe')\n$docs=@(Get-ChildItem -LiteralPath $root -File | Where-Object Name -Match '(?i)license|copying|readme')\nif(!($docs | Where-Object Name -Match '(?i)license|copying')){throw 'Original distribution license missing'}\nforeach($doc in $docs){\n Copy-Item -LiteralPath $doc.FullName -Destination $stage\n Copy-Item -LiteralPath $doc.FullName -Destination ('review-ffmpeg-original-'+$doc.Name)\n}\n$binary=Join-Path $stage 'ffmpeg.exe'\n$sha=(Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant()\n$ver=(& $binary -version 2>&1 | Out-String)\nif($LASTEXITCODE -ne 0 -or $ver -notmatch '(?m)^ffmpeg version 9\\.1(?:[-\\s]|$)'){throw 'Unexpected binary version'}\n$ver | Set-Content -Encoding utf8 review-ffmpeg-version.txt\n$conf=(& $binary -buildconf 2>&1 | Out-String)\nif($LASTEXITCODE -ne 0 -or $conf -notmatch '--enable-gpl' -or $conf -match '--enable-nonfree'){throw 'Unexpected configuration'}\n$conf | Set-Content -Encoding utf8 review-ffmpeg-buildconf.txt\n$dec=(& $binary -decoders 2>&1 | Out-String)\nif($LASTEXITCODE -ne 0){throw 'Decoder inventory failed'}\nforeach($codec in @('ac3','eac3','mp2','dca','mpeg2video','hevc','h264')){\n if($dec -notmatch ('(?m)^\\s*\\S{6}\\s+'+[regex]::Escape($codec)+'\\s')){throw \"Required decoder missing: $codec\"}\n}\n$dec | Set-Content -Encoding utf8 review-ffmpeg-decoders.txt\n$enc=(& $binary -encoders 2>&1 | Out-String)\nif($LASTEXITCODE -ne 0){throw 'Encoder inventory failed'}\nforeach($codec in @('libx264','aac')){\n if($enc -notmatch ('(?m)^\\s*\\S{6}\\s+'+[regex]::Escape($codec)+'\\s')){throw \"Required encoder missing: $codec\"}\n}\n$enc | Set-Content -Encoding utf8 review-ffmpeg-encoders.txt\n$proto=(& $binary -protocols 2>&1 | Out-String)\nif($LASTEXITCODE -ne 0){throw 'Protocol inventory failed'}\nforeach($p in @('http','https','tcp','tls','udp','rtp','rtmp')){\n if($proto -notmatch ('(?m)^\\s+'+[regex]::Escape($p)+'\\s*$')){throw \"Required protocol missing: $p\"}\n}\n$proto | Set-Content -Encoding utf8 review-ffmpeg-protocols.txt\n# Review layout only: do not call the legacy 6.1.1 downloader or modify production files.\nnode sync.js\nif($LASTEXITCODE -ne 0){throw 'Sync failed'}\n& .\\node_modules\\.bin\\electron-builder.cmd --win dir --publish never\nif($LASTEXITCODE -ne 0){throw 'Review layout failed'}\n$pack='dist/win-unpacked/resources/ff/ffmpeg.exe'\nif(!(Test-Path -LiteralPath $pack) -or (Get-FileHash $pack -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha){throw 'Packaged FFmpeg differs from verified binary'}\nforeach($doc in $docs){\n $p=Join-Path 'dist/win-unpacked/resources/ff' $doc.Name\n if(!(Test-Path -LiteralPath $p) -or (Get-FileHash $p).Hash -ne (Get-FileHash $doc.FullName).Hash){throw 'Original license/README not preserved in review layout'}\n}\n@{archiveUrl=$url;archiveSha256=$expected;binarySha256=$sha;sourceReference='https://github.com/FFmpeg/FFmpeg/commit/74e4393595';status='review-only; third-party corresponding source and redistribution audit still required'} | ConvertTo-Json | Set-Content -Encoding utf8 review-ffmpeg-provenance.json\nGet-ChildItem 'dist/win-unpacked' -Recurse -File | ForEach-Object {$_.FullName.Substring((Resolve-Path 'dist/win-unpacked').Path.Length+1)}|Set-Content -Encoding utf8 review-files.txt\nWrite-Output 'Exact 9.1 binary and original distribution docs preserved in review layout; not a release.'"
+        },
+        {
+          "name": "Install audited test fixtures, run browser regressions and actual sandboxed desktop playback",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$pw=Join-Path $env:RUNNER_TEMP 'iptv-playwright'\nNew-Item -ItemType Directory -Force $pw | Out-Null\nPush-Location $pw\ntry {\n npm init -y | Out-Null\n if($LASTEXITCODE -ne 0){throw 'Fixture setup failed'}\n npm install --save-exact --ignore-scripts --no-audit --no-fund playwright@1.58.2 playwright-core@1.58.2\n if($LASTEXITCODE -ne 0){throw 'Fixture install failed'}\n npm audit --json | Set-Content -Encoding utf8 (Join-Path $env:GITHUB_WORKSPACE 'desktop/review-fixture-audit.json')\n if($LASTEXITCODE -ne 0){throw 'Fixture dependency audit failed'}\n}finally{Pop-Location}\n$env:NODE_PATH=Join-Path $pw 'node_modules'\n$env:PAKER_FFMPEG=(Resolve-Path 'desktop/dist/win-unpacked/resources/ff/ffmpeg.exe').Path\n$env:PATH=(Split-Path $env:PAKER_FFMPEG)+';'+$env:PATH\n$chrome=@(\"$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe\",\"${env:ProgramFiles(x86)}\\Google\\Chrome\\Application\\chrome.exe\") | Where-Object {Test-Path $_} | Select-Object -First 1\nif(!$chrome){throw 'Runner Chrome not found'}\n$env:CHROME_BIN=$chrome\nforeach($test in @('tests/test.js','tests/privacy-limits.test.js','tests/epg-match.cjs','tests/groups.cjs','tests/live-resume.cjs')){\n node $test\n if($LASTEXITCODE -ne 0){throw \"Regression failed: $test\"}\n}\nnode --check shared/app.js\nif($LASTEXITCODE -ne 0){throw 'App syntax failed'}\n$t=Get-Content 'tests/desktop-playback.cjs' -Raw\n$old=\"'--no-sandbox', \"\nif(([regex]::Matches($t,[regex]::Escape($old))).Count -ne 1){throw 'Unexpected playback test arguments'}\n$t.Replace($old,'') | Set-Content -Encoding utf8 'tests/desktop-playback-store-review.cjs'\nnode tests/desktop-playback-store-review.cjs\nif($LASTEXITCODE -ne 0){throw 'Local synthetic playback regression failed'}\nWrite-Host 'Playback test uses only generated audiovisual test signals and loopback fixtures, no real TV subscriptions or content.'"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "iptv-ffmpeg91-windows-review-evidence",
+            "path": "desktop/review-*.json\ndesktop/review-*.txt\ndesktop/review-ffmpeg-original-*\ndesktop/package.json\ndesktop/package-lock.json",
+            "if-no-files-found": "warn",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}
