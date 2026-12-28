@@ -1,5 +1,7 @@
-## IPTV by Paker 2.11.1
+## IPTV by Paker 2.11.2
 
+- **Pusta zakładka „Nagrania”:** ikona i opis na środku ekranu.
+- **Empty “Recordings” tab:** the icon and text are now in the middle of the screen.
 - **Pasek na pełnym ekranie:** logo kanału, filmu i serialu stoi teraz równo z napisami, a nie poniżej.
 - **On-screen bar:** the channel, film or series logo now lines up with the text instead of sitting below it.
 

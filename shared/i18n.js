@@ -5917,6 +5917,36 @@
 "Не удалось удалить файл.",
 "Dosya silinemedi.",
 "无法删除文件。"
+],
+"Aby nagrać kanał, przytrzymaj na nim OK i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.": [
+"To record a channel, hold OK on it and choose “Record”. To record a future programme, select it in the guide.",
+"Halte auf einem Kanal OK gedrückt und wähle „Aufnehmen“. Eine künftige Sendung nimmst du auf, indem du sie im Programmführer auswählst.",
+"Pour enregistrer une chaîne, maintenez OK dessus et choisissez « Enregistrer ». Pour un programme à venir, sélectionnez-le dans le guide.",
+"Para grabar un canal, mantén OK sobre él y elige «Grabar». Para un programa futuro, selecciónalo en la guía.",
+"Per registrare un canale, tieni premuto OK su di esso e scegli “Registra”. Per un programma futuro, selezionalo nella guida.",
+"Para gravar um canal, mantenha OK sobre ele e escolha “Gravar”. Para um programa futuro, selecione-o no guia.",
+"Houd OK ingedrukt op een zender en kies ‘Opnemen’. Een toekomstig programma neem je op door het in de gids te kiezen.",
+"Kanál nahrajete tak, že na něm podržíte OK a zvolíte „Nahrát“. Budoucí pořad nahrajete výběrem v průvodci.",
+"Kanál nahráte tak, že na ňom podržíte OK a zvolíte „Nahrať“. Budúci program nahráte výberom v sprievodcovi.",
+"Щоб записати канал, утримуйте на ньому OK і виберіть «Записати». Майбутню програму виберіть у телегіді.",
+"Чтобы записать канал, удерживайте на нём OK и выберите «Записать». Будущую передачу выберите в телегиде.",
+"Bir kanalı kaydetmek için üzerinde OK tuşunu basılı tutun ve “Kaydet”i seçin. Gelecekteki programı rehberden seçin.",
+"要录制频道，请在该频道上长按 OK 并选择“录制”。要录制之后的节目，请在节目指南中选择它。"
+],
+"Przytrzymaj kanał palcem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.": [
+"Touch and hold a channel and choose “Record”. To record a future programme, select it in the guide.",
+"Halte einen Kanal gedrückt und wähle „Aufnehmen“. Eine künftige Sendung nimmst du auf, indem du sie im Programmführer auswählst.",
+"Appuyez longuement sur une chaîne et choisissez « Enregistrer ». Pour un programme à venir, sélectionnez-le dans le guide.",
+"Mantén pulsado un canal y elige «Grabar». Para un programa futuro, selecciónalo en la guía.",
+"Tieni premuto un canale e scegli “Registra”. Per un programma futuro, selezionalo nella guida.",
+"Toque sem soltar num canal e escolha “Gravar”. Para um programa futuro, selecione-o no guia.",
+"Houd een zender ingedrukt en kies ‘Opnemen’. Een toekomstig programma neem je op door het in de gids te kiezen.",
+"Podržte prst na kanálu a zvolte „Nahrát“. Budoucí pořad nahrajete výběrem v průvodci.",
+"Podržte prst na kanáli a zvoľte „Nahrať“. Budúci program nahráte výberom v sprievodcovi.",
+"Утримуйте канал пальцем і виберіть «Записати». Майбутню програму виберіть у телегіді.",
+"Удерживайте канал пальцем и выберите «Записать». Будущую передачу выберите в телегиде.",
+"Bir kanala basılı tutun ve “Kaydet”i seçin. Gelecekteki programı rehberden seçin.",
+"长按频道并选择“录制”。要录制之后的节目，请在节目指南中选择它。"
 ]
 };
   function pick(saved, system) {
