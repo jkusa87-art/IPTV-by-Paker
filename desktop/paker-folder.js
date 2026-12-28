@@ -6,7 +6,7 @@
    Program z własnym zapisem ustawienia podaje trzeci argument { get, set }. */
 const { app, ipcMain, dialog, shell, BrowserWindow } = require('electron');
 const fs = require('fs'), path = require('path');
-module.exports = function (pl, en, own) {
+module.exports = function (pl, en, own, validateSender) {
   const file = () => path.join(app.getPath('userData'), 'paker-folder.json');
   const read = () => { try { const o = JSON.parse(fs.readFileSync(file(), 'utf8')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
   const write = (o) => { try { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), JSON.stringify(o)); } catch (e) { /* tylko do odczytu */ } };
@@ -24,7 +24,7 @@ module.exports = function (pl, en, own) {
   const local = (e) => { const u = e.senderFrame ? e.senderFrame.url : ''; return !/^https?:/i.test(u) || /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(u); };
   const state = () => ({ dir: current(), standard: !chosen() || chosen() === standard() });
   ipcMain.handle('paker-folder', async (e, act) => {
-    if (!local(e)) return null;
+    if (!(validateSender ? validateSender(e) : local(e))) return null;
     if (act === 'pick') {
       const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: saveDir(), properties: ['openDirectory', 'createDirectory'] });
       if (!r.canceled && r.filePaths[0]) choose(r.filePaths[0]);
