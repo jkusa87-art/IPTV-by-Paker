@@ -31,6 +31,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "skroty.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -183,6 +184,7 @@ Section "Uninstall"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}"
   DeleteRegKey HKLM "Software\Paker\IPTV"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.jkusa87art.iptv"
+  !insertmacro PakerUsunSkroty "$INSTDIR\${EXE}" all
 @DELLINKS@
   ${un.GetFileName} "$INSTDIR" $0
   ${If} $0 == "IPTV by Paker"
