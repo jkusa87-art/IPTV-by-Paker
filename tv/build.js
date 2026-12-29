@@ -63,7 +63,10 @@ fs.writeFileSync(path.join(app, 'kraje.js'), `(function(){if(window.Intl&&Intl.D
 Intl.DisplayNames=function(l){var a=(N[l[0]]||N.en).split('|');this.of=function(c){var i=C.indexOf(c);return i<0?c:a[i];};};})();\n`);
 fs.writeFileSync(path.join(app, 'telefon.js'), read(path.join(mod, 'tweetnacl/nacl-fast.min.js')) + '\n;' + read(path.join(__dirname, 'src/telefon.js')));
 fs.copyFileSync(path.join(__dirname, 'src/dom.js'), path.join(app, 'dom.js'));
-fs.writeFileSync(path.join(app, 'worker.js'), js(read(path.join(shared, 'worker.js')).replace("importScripts('core.js'", "importScripts('stare.js', 'core.js'")));
+/* wątek w jednym pliku i ten sam kod jako tekst, gdy telewizor nie otworzy go z pliku (app.js: wkMake) */
+const wt = read(path.join(shared, 'worker.js')), IMP = "importScripts('core.js', 'jobs.js');"; if (!wt.includes(IMP)) throw new Error('worker.js: importScripts');
+const watek = ['stare.js', 'core.js', 'jobs.js'].map((f) => read(path.join(app, f))).concat(js(wt.replace(IMP, ''))).join('\n;\n');
+fs.writeFileSync(path.join(app, 'worker.js'), watek); fs.writeFileSync(path.join(app, 'watek.js'), 'window.PakerWatek=' + JSON.stringify(watek).replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16)) + ';');
 fs.writeFileSync(path.join(app, 'style.css'), css(read(path.join(shared, 'style.css'))) + '\n' + read(path.join(__dirname, 'src/tv.css')));
 for (const f of ['hls.min.js', 'mpegts.js', 'qrcode.js']) fs.copyFileSync(path.join(shared, 'lib', f), path.join(app, 'lib', f));
 for (const f of ['icon.png', 'icon-anim.webp']) fs.copyFileSync(path.join(shared, f), path.join(app, f));
@@ -72,7 +75,7 @@ let html = read(path.join(shared, 'index.html'));
 const swap = (x, y) => { if (!html.includes(x)) throw new Error('index.html: ' + x); html = html.replace(x, y); };
 swap('width=device-width,initial-scale=1,viewport-fit=cover', 'width=1280, user-scalable=no'); // telewizor sam powiększa do 1920 × 1080
 swap('<link rel="manifest" href="manifest.webmanifest">', '');
-swap('<script src="paker-theme.js"></script>', '<script src="$WEBAPIS/webapis/webapis.js"></script><script src="stare.js"></script><script src="dom.js"></script><script src="kraje.js"></script><script src="start.js"></script><script src="telefon.js"></script><script src="paker-theme.js"></script>');
+swap('<script src="paker-theme.js"></script>', '<script src="$WEBAPIS/webapis/webapis.js"></script><script src="stare.js"></script><script src="dom.js"></script><script src="kraje.js"></script><script src="start.js"></script><script src="telefon.js"></script><script src="watek.js"></script><script src="paker-theme.js"></script>');
 swap('<script src="paker-ads.js" data-app="iptv" data-compact data-wersja="nie" defer></script>', '<script src="pilot.js"></script>');
 fs.writeFileSync(path.join(app, 'index.html'), html);
 

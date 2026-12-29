@@ -528,6 +528,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun lastExit(): String = this@MainActivity.lastExit
         @JavascriptInterface fun setOpts(optsJson: String) { runOnUiThread { opts = try { JSONObject(optsJson) } catch (e: Exception) { opts }; aspect() } }
         @JavascriptInterface fun stop() { runOnUiThread { stopPlayer() } }
+        /** Miejsce obrazu jako części okna strony (0–1): nie zależy od tego, jak telewizor liczy punkty. */
+        @JavascriptInterface fun setBox(x: Double, y: Double, w: Double, h: Double) {
+            runOnUiThread { val a = web.width; val b = web.height; setRect(web.left + Math.round(x * a).toInt(), web.top + Math.round(y * b).toInt(), Math.round(w * a).toInt(), Math.round(h * b).toInt()) }
+        }
         @JavascriptInterface fun setRect(x: Int, y: Int, w: Int, h: Int) {
             runOnUiThread {
                 val p = player

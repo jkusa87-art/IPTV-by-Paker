@@ -20,35 +20,47 @@
     var turn = 0, box = null, ready = false, area = null, live = true;
     function tell(s, i) { if (window.IPTV && window.IPTV.onPlayer) window.IPTV.onPlayer(s, i); }
     function state() { try { return V.getState(); } catch (e) { return 'NONE'; } }
-    function place() { if (!area) return; try { V.setDisplayRect(area[0], area[1], area[2], area[3]); V.setDisplayMethod(area[4]); } catch (e) { /* jeszcze nie otwarty */ } }
+    /* Wywołania AVPlay zatrzymują cały program, dopóki się nie skończą: najdłuższe zapamiętujemy (app.js: Ostatnie zawieszenie). */
+    function call(n, f) { var t = Date.now(); try { return f(); } finally { var ms = Date.now() - t; if (ms > 700 && window.PakerTvApp) window.PakerTvApp.slow = { n: n, ms: ms, at: Date.now() }; } }
+    /* Najpierw sposób wyświetlania, potem miejsce: Tizen 9 po setDisplayMethod wraca do całego ekranu i w okienku podglądu widać tylko róg obrazu. To samo miejsce drugi raz nic nie wysyła. */
+    var laid = ''; function place() { if (!area || state() === 'NONE') return; var k = area.join(); if (k === laid) return; try { call('okienko', function () { V.setDisplayMethod(area[4]); V.setDisplayRect(area[0], area[1], area[2], area[3]); }); laid = k; } catch (e) { /* jeszcze nie otwarty */ } }
     function pos(ms, playing) { var d = 0; if (!live) try { d = V.getDuration(); } catch (e) { /* na żywo */ } if (window.IPTV && window.IPTV.onPos) window.IPTV.onPos(+ms || 0, d, playing); }
     function tracks() {
       var out = [], cur = -1; try { V.getCurrentStreamInfo().forEach(function (t) { if (t.type === 'AUDIO') cur = t.index; }); } catch (e) { /* bez wyboru */ }
       try { V.getTotalTrackInfo().forEach(function (t) { if (t.type !== 'AUDIO') return; var x = {}; try { x = JSON.parse(t.extra_info); } catch (e) { /* bez opisu */ } out.push({ type: 'audio', lang: String(x.language || '').trim(), label: '', ch: parseInt(x.channels, 10) || 0, sel: t.index === cur, i: t.index }); }); } catch (e) { /* brak */ }
       if (window.IPTV && window.IPTV.onTracks) window.IPTV.onTracks(JSON.stringify(out));
     }
+    /* Zamknięcie w trakcie łączenia potrafi zatrzymać telewizor na kilkanaście sekund, więc czekamy na koniec łączenia (najwyżej 2,5 s), a pilot przez ten czas działa. */
+    var busy = 0, next = null, lim = 0, at = 0;
+    function shut() { ready = false; var s = state(); if (s === 'NONE') return; try { if (s !== 'IDLE') call('stop', function () { V.stop(); }); } catch (e) { /* już stoi */ } try { call('close', function () { V.close(); }); } catch (e) { /* już zamknięty */ } laid = ''; }
+    function flush() { clearTimeout(lim); busy = 0; var f = next; next = null; shut(); if (f) f(); }
+    function free(f) { next = f; if (!busy || document.hidden) { flush(); return; } clearTimeout(lim); lim = setTimeout(flush, 2500); }
+    function over(my) { if (busy === my) busy = 0; if (my === turn) return false; if (next && !busy) flush(); return true; } // połączył się kanał, którego już nikt nie chce
+    function begin(url, o, my) {
+      function fail(e) { if (my === turn) tell('error', String((e && e.name) || e || 'avplay').replace(/[^A-Za-z0-9_]/g, '_').slice(0, 60)); }
+      try { call('open', function () { V.open(url); }); } catch (e) { fail(e); return; } laid = '';
+      if (o.ua) try { V.setStreamingProperty('USER_AGENT', o.ua); } catch (e) { /* starszy telewizor */ }
+      var sec = { s: 4, m: 6, l: 10 }[o.buffer] || 6; try { V.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', sec); V.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', sec); } catch (e) { /* zostaje domyślny */ }
+      V.setListener({
+        onbufferingstart: function () { if (my === turn) tell('buffering'); }, onbufferingcomplete: function () { if (my === turn && ready) tell('playing'); },
+        oncurrentplaytime: function (ms) { if (my === turn && ready) pos(ms, state() === 'PLAYING'); },
+        onstreamcompleted: function () { if (my === turn) tell('ended'); }, onerror: function (e) { if (!over(my)) fail(e); }
+      });
+      place();
+      busy = my; try { V.prepareAsync(function () {
+        if (over(my)) return; laid = ''; place();
+        function go() { if (my !== turn) return; try { V.play(); ready = true; tell('playing'); setTimeout(function () { if (my === turn) tracks(); }, 1500); } catch (e) { fail(e); } }
+        if (o.start > 0 && !live) try { V.seekTo(Math.round(o.start * 1000), go, go); return; } catch (e) { /* bez przewijania */ }
+        go();
+      }, function (e) { if (!over(my)) fail(e); }); } catch (e) { busy = 0; fail(e); }
+    }
     return {
       open: function (url, o) {
-        this.close(); var my = ++turn; live = o.live;
+        this.close(); var my = ++turn, quickly = Date.now() - at < 700; at = Date.now(); live = o.live;
         if (!box) { box = document.createElement('object'); box.type = 'application/avplayer'; box.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1'; document.body.insertBefore(box, document.body.firstChild); }
-        function fail(e) { if (my === turn) tell('error', String((e && e.name) || e || 'avplay').replace(/[^A-Za-z0-9_]/g, '_').slice(0, 60)); }
-        V.open(url);
-        if (o.ua) try { V.setStreamingProperty('USER_AGENT', o.ua); } catch (e) { /* starszy telewizor */ }
-        var sec = { s: 4, m: 6, l: 10 }[o.buffer] || 6; try { V.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', sec); V.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', sec); } catch (e) { /* zostaje domyślny */ }
-        V.setListener({
-          onbufferingstart: function () { if (my === turn) tell('buffering'); }, onbufferingcomplete: function () { if (my === turn && ready) tell('playing'); },
-          oncurrentplaytime: function (ms) { if (my === turn && ready) pos(ms, state() === 'PLAYING'); },
-          onstreamcompleted: function () { if (my === turn) tell('ended'); }, onerror: fail
-        });
-        place();
-        V.prepareAsync(function () {
-          if (my !== turn) return; place();
-          function go() { if (my !== turn) return; try { V.play(); ready = true; tell('playing'); setTimeout(function () { if (my === turn) tracks(); }, 1500); } catch (e) { fail(e); } }
-          if (o.start > 0 && !live) try { V.seekTo(Math.round(o.start * 1000), go, go); return; } catch (e) { /* bez przewijania */ }
-          go();
-        }, fail);
+        setTimeout(function () { if (my === turn) free(function () { if (my === turn) begin(url, o, my); }); }, quickly ? 350 : 0); // szybkie przeskakiwanie po kanałach: łączymy się dopiero z tym, na którym ktoś stanął
       },
-      close: function () { turn++; ready = false; var s = state(); if (s === 'NONE') return; try { if (s !== 'IDLE') V.stop(); } catch (e) { /* już stoi */ } try { V.close(); } catch (e) { /* już zamknięty */ } },
+      close: function () { turn++; ready = false; free(function () {}); },
       rect: function (r, a) { var k = 1920 / innerWidth, m = { fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN', zoom: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO' }[a] || 'PLAYER_DISPLAY_MODE_LETTER_BOX'; area = [Math.round(r.x * k), Math.round(r.y * k), Math.round(r.w * k), Math.round(r.h * k), m]; place(); },
       seek: function (sec) { if (ready) try { V.seekTo(Math.round(sec * 1000), function () { pos(sec * 1000, state() === 'PLAYING'); }, function () { /* nie da się przewinąć */ }); } catch (e) { /* na żywo */ } },
       pause: function () { try { if (state() === 'PLAYING') { V.pause(); pos(V.getCurrentTime(), false); } else { V.play(); pos(V.getCurrentTime(), true); } } catch (e) { /* jeszcze się łączy */ } },

@@ -4448,6 +4448,21 @@
 "Son güncellemeden bu yana 12 saatten fazla geçtiyse",
 "距上次更新超过 12 小时时"
 ],
+"Ostatnie zawieszenie": [
+"Last freeze",
+"Letztes Einfrieren",
+"Dernier blocage",
+"Último bloqueo",
+"Ultimo blocco",
+"Último bloqueio",
+"Laatste vastloper",
+"Poslední zamrznutí",
+"Posledné zamrznutie",
+"Останнє зависання",
+"Последнее зависание",
+"Son donma",
+"上次卡顿"
+],
 "Ostatnie nagłe zamknięcie": [
 "Last unexpected exit",
 "Letztes unerwartetes Beenden",

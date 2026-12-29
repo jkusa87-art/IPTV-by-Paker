@@ -82,11 +82,13 @@
   const jopt = () => ({ android, desktop, ua: S.ua || '' });
   const getJson = (url) => J.getJson(url, jopt());
   /* Pobieranie i rozpakowywanie list oraz przewodnika w osobnym wątku. Gdy okno go nie obsługuje, robi to wątek główny. */
-  let wk = null, wkBad = false, wkId = 0, wkIdle = 0; const wkJobs = new Map();
-  function wkFail() { wkBad = true; if (wk) wk.terminate(); wk = null; const a = [...wkJobs.values()]; wkJobs.clear(); for (const j of a) J.run(j.op, j.arg).then(j.res, j.rej); }
+  let wk = null, wkBad = false, wkBlob = false, wkId = 0, wkIdle = 0; const wkJobs = new Map();
+  /* Telewizor, który nie otwiera wątku z pliku, dostaje ten sam kod jako tekst (tv/build.js: watek.js). */
+  const wkMake = () => (wkBlob ? new Worker(URL.createObjectURL(new Blob([window.PakerWatek], { type: 'text/javascript' }))) : new Worker('worker.js'));
+  function wkFail() { if (wk) wk.terminate(); wk = null; const a = [...wkJobs.values()]; wkJobs.clear(); if (!wkBlob && window.PakerWatek) { wkBlob = true; for (const j of a) job(j.op, j.arg).then(j.res, j.rej); return; } wkBad = true; for (const j of a) J.run(j.op, j.arg).then(j.res, j.rej); }
   function job(op, arg) {
     clearTimeout(wkIdle);
-    if (!wkBad && !wk) { try { wk = new Worker('worker.js'); wk.onerror = (e) => { e.preventDefault(); wkFail(); }; wk.onmessage = (e) => { const d = e.data, j = wkJobs.get(d.id); if (!j) return; if (d.bad) { wkFail(); return; } wkJobs.delete(d.id); if (d.err) j.rej(Object.assign(new Error(d.err.message), { code: d.err.code })); else j.res(d.res); if (!wkJobs.size) wkIdle = setTimeout(() => { if (wk && !wkJobs.size) { wk.terminate(); wk = null; } }, 4000); }; } catch (e) { wkBad = true; } } // po pracy wątek oddaje pamięć
+    if (!wkBad && !wk) { try { try { wk = wkMake(); } catch (e) { if (wkBlob || !window.PakerWatek) throw e; wkBlob = true; wk = wkMake(); } wk.onerror = (e) => { e.preventDefault(); wkFail(); }; wk.onmessage = (e) => { const d = e.data, j = wkJobs.get(d.id); if (!j) return; if (d.bad) { wkFail(); return; } wkJobs.delete(d.id); if (d.err) j.rej(Object.assign(new Error(d.err.message), { code: d.err.code })); else j.res(d.res); if (!wkJobs.size) wkIdle = setTimeout(() => { if (wk && !wkJobs.size) { wk.terminate(); wk = null; } }, 4000); }; } catch (e) { wkBad = true; } } // po pracy wątek oddaje pamięć
     if (wkBad) return J.run(op, arg);
     return new Promise((res, rej) => { const id = ++wkId; wkJobs.set(id, { op, arg, res, rej }); wk.postMessage({ id, op, arg }); });
   }
@@ -188,7 +190,7 @@
     for (const u of S.epgExtra) if (src.indexOf(u) < 0) src.push(u);
     return src;
   }
-  let epgBusy = false;
+  let epgBusy = false; const EPGV = TV ? 5 : 4; // 5: na Samsungu i LG przewodnik jest krótszy, więc duży z poprzedniej wersji pobieramy jeszcze raz
   async function updateEpg(quiet) {
     if (epgBusy) return;
     const src = epgSources().filter((u) => S.epgOff.indexOf(u) < 0);
@@ -198,11 +200,11 @@
     epgBusy = true; epgStale = false; renderPanel();
     if (!quiet) toast(T('Pobieram przewodnik TV…'), 0);
     /* tylko kanały, które widać (i ulubione): przewodnik całego świata nie mieści się w pamięci telewizora */
-    const want = wanted(), day = 86400000, now = Date.now(), past = android && !want.some((c) => c.cu) ? day / 4 : S.epgPast * day;
-    let q; try { q = await job('epg', { src, portals, free: S.epgFree, chans: want.map((c) => [c.name, c.tvgName || '', c.tvg || '', c.group || '']), o: jopt(), from: now - past, to: now + (android ? 3 : 5) * day, desc: S.epgDesc ? (android ? 300 : 600) : 0, home: HOME, max: android ? 200000 : 500000 }); } catch (e) { q = { got: 0, chans: 0, errs: [errorText(e)] }; }
+    const want = wanted(), day = 86400000, now = Date.now(), few = android || !!TV, past = few && !want.some((c) => c.cu) ? day / 4 : S.epgPast * day; // telewizor ma mało pamięci
+    let q; try { q = await job('epg', { src, portals, free: S.epgFree, chans: want.map((c) => [c.name, c.tvgName || '', c.tvg || '', c.group || '']), o: jopt(), from: now - past, to: now + (TV ? 2 : android ? 3 : 5) * day, desc: S.epgDesc ? (few ? 300 : 600) : 0, home: HOME, max: TV ? 120000 : android ? 200000 : 500000 }); } catch (e) { q = { got: 0, chans: 0, errs: [errorText(e)] }; }
     const errs = q.errs.map((x) => x.replace(/: (NETWORK|LIMIT|HTTP \d+|URL|MAC|BAD|WEB)$/, (m, k) => ': ' + errorCode(k))), got = q.got; if (q.all) errs.push(T('Za mało miejsca na przewodnik.'));
     if (q.saved || q.all) { try { await loadEpg(q.all); } catch (e) { errs.push(errorText(e)); } }
-    epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: q.chans || epgMeta.chans || 0, v: 4 };
+    epgMeta = { at: Date.now(), count: got, status: errs.length ? errs.join('\n') : 'ok', chans: q.chans || epgMeta.chans || 0, v: EPGV };
     store.set('epgMeta', epgMeta);
     epgBusy = false;
     toast(errs.length && !got ? T('Nie udało się pobrać przewodnika TV.') : (quiet ? '' : T('Przewodnik TV zaktualizowany.')), errs.length && !got ? 4000 : (quiet ? 1 : 2500));
@@ -867,7 +869,9 @@
       if (fs) r = { x: 0, y: 0, w: innerWidth, h: innerHeight };
       else if (showPv && this.cur && NAT) r = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // panele leżą na obrazie, więc nie zmienia on rozmiaru
       else if (showPv && this.cur) { const b = el.getBoundingClientRect(); r = { x: b.left, y: b.top, w: b.width, h: b.height }; }
+      this.at = r ? [r.x, r.y, r.w, r.h].map(Math.round).join() : '';
       if (android) {
+        if (A.setBox) { if (r) A.setBox(r.x / innerWidth, r.y / innerHeight, r.w / innerWidth, r.h / innerHeight); else A.setBox(0, 0, 0, 0); return; }
         const d = window.devicePixelRatio || 1;
         if (r) A.setRect(Math.round(r.x * d), Math.round(r.y * d), Math.round(r.w * d), Math.round(r.h * d)); else A.setRect(0, 0, 0, 0);
         return;
@@ -883,6 +887,10 @@
   function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, retry: S.retry !== false, subs: !!S.subs, lang: LANG, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
   function msg(t) { if (NAT) { natMsg = t || ''; natState(); } $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
+  /* Okienko podglądu przesuwa się też bez zmiany rozmiaru (zwężenie menu), a wtedy obraz musi pójść za nim. */
+  if (!NAT && (android || (TV && TV.av))) setInterval(() => { if (fs || !P.at || document.hidden) return; const b = $('#pvHost').getBoundingClientRect(); if (b.width && [b.left, b.top, b.width, b.height].map(Math.round).join() !== P.at) P.place(); }, 500);
+  /* Telewizor, który stanął na kilka sekund, zapisuje, kiedy i przy czym: pokazane w „O aplikacji” pozwala znaleźć przyczynę. */
+  if (TV) { let was = Date.now(); document.addEventListener('visibilitychange', () => { was = Date.now() + 5000; }); setInterval(() => { const now = Date.now(), gap = now - was - 1000; was = Math.max(was, now); if (gap < 3000 || document.hidden) return; const s = TV.slow; store.set('stall', { at: now, s: Math.round(gap / 1000), why: [s && now - s.at < gap + 3000 ? s.n + ' ' + (s.ms / 1000).toFixed(1) + ' s' : '', epgBusy ? 'EPG' : '', wkBad ? 'bez wątku' : wkBlob ? 'wątek 2' : '', fs ? 'film' : zone, chans.size + '/' + (epgMeta.count || 0)].filter(Boolean).join(', ') }); }, 1000); }
   if (TV) window.IPTV_SLEEP = (off) => { // telewizor zabiera obraz programom w tle: po powrocie kanał włącza się od nowa, a film od miejsca przerwania
     const cur = P.cur; if (!cur) return; if (off) { cur.back = cur.vod || cur.arch ? P.pos().t : 0; clearInterval(P.wt); clearTimeout(P.rt); P.rt = 0; P.destroy(); } else { cur.start = cur.back || 0; cur.ran = false; cur.tried = 1; if (cur.pt || cur.tee) P.again(cur); else P.load(cur.url); P.place(); }
   };
@@ -1588,7 +1596,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       { type: 'info', label: T('Autor'), sub: 'pakersoft.com' },
       { type: 'info', label: T('Licencja'), sub: 'GNU GPL v3' },
       android && A.deviceName ? { type: 'info', label: T('Nazwa urządzenia'), sub: A.deviceName() } : null,
-      lastExit(),
+      lastExit(), lastStall(),
       act(T('Strona programu'), () => openUrl('https://jkusa87-art.github.io/'), 'jkusa87-art.github.io'),
       act(T('Kod źródłowy'), () => openUrl('https://github.com/jkusa87-art/IPTV-by-Paker'), 'github.com/jkusa87-art/IPTV-by-Paker'),
       { type: 'info', label: T('Bez konta, bez reklam śledzących i bez statystyk. Program nie zawiera żadnych kanałów – odtwarza listy, które dodasz.') },
@@ -1596,6 +1604,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
   };
   /* Android zapisuje powód nagłego zamknięcia; pokazany w „O aplikacji” pozwala znaleźć przyczynę. */
   function lastExit() { let x = null; try { x = A && A.lastExit ? JSON.parse(A.lastExit()) : null; } catch (e) { /* brak */ } return x && x.at ? { type: 'info', label: T('Ostatnie nagłe zamknięcie'), sub: fmtDT.format(new Date(x.at)) + ' · ' + x.why } : null; }
+  function lastStall() { const x = TV ? store.get('stall', null) : null; return x && x.at ? { type: 'info', label: T('Ostatnie zawieszenie'), sub: fmtDT.format(new Date(x.at)) + ' · ' + x.s + ' s · ' + x.why } : null; }
   function listInfo(l) {
     const p = [l.type === 'st' ? 'Stalker' : l.type === 'xt' ? 'Xtream Codes' : l.type === 'file' ? T('Plik M3U') : 'M3U'];
     if (insecureList(l)) p.push('HTTP ⚠');
@@ -2440,7 +2449,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000 || (l.type === 'xt' && !l.vod && l.vodv !== 2)));
     if (store.get('needUpdate', false) || ((S.listsOnStart || lists.some((l) => l.on !== false && l.type === 'xt' && !l.vod && l.vodv !== 2)) && stale)) { store.set('needUpdate', false); await updateLists(null, true); }
     /* przewodnik sięga kilka dni naprzód, więc nie pobieramy go przy każdym włączeniu */
-    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== 4 || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true); else guide.then(askFreeEpg);
+    const age = Date.now() - (epgMeta.at || 0); if (epgMeta.v !== EPGV || age > S.epgEvery * 3600000 || (S.epgOnStart && age > (epgMeta.status === 'ok' ? 12 : 1) * 3600000)) updateEpg(true); else guide.then(askFreeEpg);
     setInterval(() => { if (Date.now() - (epgMeta.at || 0) > S.epgEvery * 3600000) updateEpg(true); }, 3600000);
   })();
 })();
