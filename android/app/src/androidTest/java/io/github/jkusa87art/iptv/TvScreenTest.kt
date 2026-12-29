@@ -95,4 +95,14 @@ class TvScreenTest {
             sc.onActivity { java.io.File(it.filesDir, "ekran").deleteRecursively() }
         }
     }
+
+    /** Box z nietypową gęstością ekranu: układ ma zawsze 960 punktów szerokości, a szybki ekran trafia w miejsce strony. */
+    @Test fun nietypowaGestoscEkranu() {
+        val m = ins.targetContext.resources.displayMetrics; val low = (maxOf(m.widthPixels, m.heightPixels) * 160 / 1500).coerceAtLeast(72)
+        sh("wm density $low"); Thread.sleep(1500)
+        try { ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            wait(sc, "strona") { eval(sc, "!!(window.IPTV&&document.querySelector('#rail'))") == "true" }
+            wait(sc, "szerokość 960") { eval(sc, "Math.abs(innerWidth-960)<4") == "true" }; shot("9-gestosc")
+        } } finally { sh("wm density reset"); Thread.sleep(1500) }
+    }
 }

@@ -1,7 +1,6 @@
-## iptv 2.14.0
+## iptv 2.14.1
 
-- Seriale: pół minuty przed końcem odcinka pojawia się okienko z następnym odcinkiem. Bez reakcji włącza się sam, a „Zamknij” kończy oglądanie jak dotąd. Wyłączysz to w Ustawienia → Odtwarzanie.
-- Nowe „Teraz w TV” w menu: co leci w tej chwili, z podziałem na ulubione, filmy, seriale, sport, wiadomości i dla dzieci. Rodzaj pochodzi z przewodnika TV, a gdy go tam nie ma – z nazwy grupy i kanału.
-- Pad od konsoli na komputerze: krzyżak albo gałka, A = OK, B = Wstecz, X = pauza, Y = menu, LB i RB = kanał. Na Samsungu i LG zależy to od telewizora.
+- „Teraz w TV” na telewizorze: zajmuje cały ekran, a strzałki w górę i w dół zostają w swojej kolumnie zamiast skakać na boki. Zniknęły napisy „Brak źródła. EPG dostarcza serwis…”, a więcej kanałów trafia do wiadomości, filmów, sportu i dla dzieci.
+- Android TV, przystawki i boxy: program sam dopasowuje się do ekranu. Lista kanałów trafia w swoje miejsce także tam, gdzie system podaje złą gęstość ekranu, a tanie boxy udające tablet dostają układ telewizora. Gdyby coś nie pasowało, wybierz urządzenie w Ustawienia → Wygląd → Urządzenie.
 
-Series: the next episode starts automatically, with a countdown you can cancel. New “On TV now” screen with films, series, sport, news and kids. Game controllers work on computers.
+“On TV now” fills the TV screen and the remote moves straight up and down. On Android TV sticks and boxes the program now adapts to the screen by itself; you can also choose the device under Settings → Appearance.

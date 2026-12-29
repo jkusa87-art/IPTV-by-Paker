@@ -326,6 +326,19 @@
     ['n', /(^|[^a-z])(?:wiadomosc|informacyjn|informacje|serwis informac|news|nachrichten|actualites|journal|noticias|noticiario|notizie|telegiornale|nieuws|zpravy|zpravodaj|spravy|spravodaj|haber|publicystyk|current affairs)|новост|новин|新闻/],
   ];
   const kindSeen = new Map();
+  /* Znane kanały, których ani grupa, ani nazwa nie zdradza. */
+  const CHAN_KIND = [
+    ['k', /^(?:minimini|nick|nicktoons|disney|cartoon|boomerang|cbeebies|tvpabc|teletoon|(?:polsat)?jimjam|baby|duck|topkids|4funkids|alfa ?tvp|stars?tv)/],
+    ['s', /^(?:eurosport|eleven|polsatsport|canalplussport|tvpsport|extremesports|fightklub|motowizja|dazn|skysport|sport|nsport|golf|setanta|bein|espn)/],
+    ['n', /^(?:tvn24|polsatnews|tvpinfo|tvpworld|wydarzenia24|tvrepublika|republika|wpolsce|superstacja|biznes24|bbcnews|cnn|euronews|skynews|aljazeera|cnbc|bloomberg|welt|ntv$|dw$|france24|foxnews|trt)/],
+    ['m', /^(?:hbo|cinemax|filmbox|kino|alekino|stopklatka|axn|amc|paramount|warnertv|tvnfabula|fx$|fxcomedy|fox$|polsatfilm|canalplusfilm|canalpluspremium|canalplus1$|skyshowtime|tntfilm|tcm|tnt$|epicdrama|sundance|romance|novelas|scifi|13ulica|sky ?cinema|canalpluscinema)/],
+  ];
+  function chanKind(c) {
+    const g = progKind([c.group || '', c.name]); if (g) return g; const n = epgName(c.name).replace(/^(?:tv|hd)(?=nick|disney)/, '');
+    for (const [k, re] of CHAN_KIND) if (re.test(n)) return k; return '';
+  }
+  /* Podpis serwisu z przewodnikiem przed tytułem: „Brak źródła. EPG dostarcza serwis http://…. Pokaz nocny” to „Pokaz nocny”. */
+  const progTitle = (t) => t.replace(/^\s*(?:brak źródła\.?\s*)?epg dostarcza serwis\s+\S+\s*/i, '').trim();
   function progKind(list) {
     const k = list.join('|'); let v = kindSeen.get(k); if (v != null) return v; v = ''; const f = list.map((x) => fold(x)).join(' | ');
     let at = 0; for (const [id, re] of KIND_RE) { const m = re.exec(f); if (!m) continue; if (!v) { v = id; at = m.index; if (id !== 'e') break; } else { if (id === 'm' && m.index < at) v = id; break; } } // „Filmy i seriale” to filmy, „Serial filmowy” to serial
@@ -353,7 +366,7 @@
           const block = buf.slice(a, e);
           const st = xmltvTime(at.start), sp = xmltvTime(at.stop) || st + 3600000;
           if (sp < from || st > to) continue;
-          const pr = [st, sp, tag(block, 'title'), desc ? tag(block, 'desc').slice(0, 600) : ''], kind = block.indexOf('<category') < 0 ? '' : progKind(cats(block)); if (kind) pr.push(kind);
+          const pr = [st, sp, progTitle(tag(block, 'title')), desc ? tag(block, 'desc').slice(0, 600) : ''], kind = block.indexOf('<category') < 0 ? '' : progKind(cats(block)); if (kind) pr.push(kind);
           onProg(ch, pr);
         } else if (buf.startsWith('<channel', a) && /^<channel[\s>]/.test(buf.slice(a, a + 9))) {
           const e = buf.indexOf('</channel>', a);
@@ -429,7 +442,7 @@
   }
   const epgGood = (a, now) => epgScore(a, now) >= 1.75;
   /* zaślepki, które dostawcy wstawiają zamiast programu */
-  const epgDummy = (t) => !t || /^(?:brak (?:informacji|danych|programu|opisu|epg)|no (?:information|info|data|epg|programm?e?|program)\b|not available|n\/a$|tba$|to be announced|unknown$|[-–.\s]+$|keine (?:informationen|programminformation|daten))/i.test(t);
+  const epgDummy = (t) => !t || /^(?:brak (?:informacji|danych|programu|opisu|epg|źródła)|no (?:information|info|data|epg|programm?e?|program)\b|not available|n\/a$|tba$|to be announced|unknown$|[-–.\s]+$|keine (?:informationen|programminformation|daten))/i.test(t);
   /* Dostawca potrafi przypisać kanałowi „PL| HBO 3 HD” program z innego kraju („HBO3.bg”): taki bierzemy dopiero, gdy nie ma własnego. */
   const LATIN = /^(PL|DE|AT|CH|FR|BE|ES|PT|IT|NL|CZ|SK|HU|RO|HR|SI|GB|IE|US|CA|DK|SE|NO|FI|EE|LV|LT|TR|AL|@en)$/;
   function epgFar(k, a, cc) {
@@ -529,5 +542,5 @@
   const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
   const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
 
-  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, MAG_UA, normMac, stApis, stHeaders, stBuild, stLink, stProgs, stExp, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, progKind, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, MAG_UA, normMac, stApis, stHeaders, stBuild, stLink, stProgs, stExp, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, progKind, chanKind, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });

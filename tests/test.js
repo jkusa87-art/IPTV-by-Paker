@@ -123,3 +123,9 @@ assert.deepStrictEqual(C.freeEpg('PL'), ['https://epg.ovh/pl.gz', 'https://iptv-
   const b = C.stBuild({ id: 'S' }, [{ id: 1, title: 'PL' }], [{ id: 5, name: 'A', cmd: 'ffmpeg http://localhost/ch/5_', tv_genre_id: 1, logo: 'a.png', censored: 1 }, { id: 5, name: 'dubel', cmd: 'x' }, { id: 6, name: 'bez adresu' }], 'http://a.pl/portal.php');
   assert.equal(b.channels.length, 1); assert.equal(b.channels[0].group, 'PL'); assert.equal(b.channels[0].xx, 1); assert.equal(b.channels[0].logo, 'http://a.pl/misc/logos/320/a.png');
   assert.equal(C.stExp({ phone: '0' }, { end_date: '2031-03-05 00:00:00' }), Date.parse('2031-03-05T00:00:00')); assert.equal(C.stExp({ phone: '+48 600 100 200' }), 0); console.log('OK portal Stalker'); }
+{ // tytuł z podpisem serwisu, rodzaj programu i kanału
+  const got = [], x = C.XmlTv(() => {}, (id, p) => got.push(p)); x.push('<tv><programme start="20260101000000 +0000" stop="20260101010000 +0000" channel="a"><title>Brak źródła. EPG dostarcza serwis http://przyklad.pl. Pokaz nocny I</title><category>serial animowany dla dzieci</category></programme><programme start="20260101000000 +0000" stop="20260101010000 +0000" channel="b"><title>Brak źródła. EPG dostarcza serwis http://przyklad.pl.</title></programme></tv>'); x.end();
+  assert.strictEqual(got[0][2], 'Pokaz nocny I'); assert.strictEqual(got[0][4], 'k'); assert.ok(C.epgDummy(got[1][2]) && C.epgDummy('Brak źródła'));
+  for (const [name, group, k] of [['PL-VIP| TVN24 FHD', 'PL| VIP', 'n'], ['PL| POLSAT NEWS RAW', '', 'n'], ['PL| NICK JR POLSKA', '', 'k'], ['PL| HBO 2 HD', '', 'm'], ['PL| ELEVEN SPORTS 1', '', 's'], ['PL| TVP 1 HD', 'PL| OGÓLNE', ''], ['Canal+ Sport 2', '', 's']]) assert.strictEqual(C.chanKind({ name, group }), k, name);
+  for (const [c, k] of [['Serie A', ''], ['film sportowy', 'm'], ['Filmy i seriale', 'm'], ['serial filmowy', 'e'], ['Nachrichten', 'n']]) assert.strictEqual(C.progKind([c]), k, c); console.log('OK rodzaje programów');
+}

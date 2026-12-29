@@ -90,8 +90,21 @@ class MainActivity : Activity() {
     }
 
     private val isTv: Boolean by lazy {
-        likeTv || (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature("android.software.leanback")
+        likeTv || when (prefs.getString("device", "")) { "tv" -> true; "phone" -> false; else -> looksLikeTv() }
+    }
+    /** Telewizor, przystawka albo box. Tanie boxy podają się za tablet, ale nie mają baterii ani telefonu. */
+    private fun looksLikeTv(): Boolean {
+        if ((getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
+        val pm = packageManager
+        if (listOf("android.software.leanback", "android.hardware.type.television", "amazon.hardware.fire_tv").any { pm.hasSystemFeature(it) }) return true
+        if (pm.hasSystemFeature("android.hardware.telephony") || pm.hasSystemFeature("org.chromium.arc") || pm.hasSystemFeature("android.hardware.type.automotive") || pm.hasSystemFeature("android.hardware.type.pc")) return false
+        val b = try { registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (e: Exception) { null } ?: return false
+        return !b.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, true)
+    }
+    /** Szerokość układu na telewizorze: 960, gdy ekran podaje nietypową gęstość (wszystko byłoby malutkie albo za duże); 0 – bez zmian. */
+    private fun fitWidth(): Int {
+        if (!isTv) return 0; val m = resources.displayMetrics; val css = maxOf(m.widthPixels, m.heightPixels) / m.density
+        return if (css < 840 || css > 1100) 960 else 0
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -176,6 +189,7 @@ class MainActivity : Activity() {
         browserUa = s.userAgentString ?: browserUa
         s.javaScriptEnabled = true
         if (isTv) s.setNeedInitialFocus(false)
+        if (fitWidth() > 0) { s.useWideViewPort = true; s.loadWithOverviewMode = true }
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.mediaPlaybackRequiresUserGesture = false
@@ -477,6 +491,9 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (tv?.key(event) == true) return true
         if (isTv && ::web.isInitialized && root.findFocus() == null) web.requestFocus() // inaczej pierwszy klawisz przepada na szukanie fokusu
+        if (!isTv && event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && prefs.getString("device", "") == "" && !prefs.getBoolean("askedTv", false) && ::web.isInitialized) {
+            prefs.edit().putBoolean("askedTv", true).apply(); web.evaluateJavascript("window.IPTV&&IPTV.askTv&&IPTV.askTv()", null); return true
+        }
         val k = when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
             KeyEvent.KEYCODE_CHANNEL_UP -> "chup"
@@ -510,6 +527,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun replay() { runOnUiThread { if (lastState.isNotEmpty()) say(lastState, lastInfo); if (lastTracks.isNotEmpty()) js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(lastTracks)})") } }
         @JavascriptInterface fun remember(json: String) { prefs.edit().putString("last", json).apply() }
         @JavascriptInterface fun isTv(): Boolean = this@MainActivity.isTv
+        @JavascriptInterface fun fitWidth(): Int = this@MainActivity.fitWidth()
+        /** „tv”, „phone” albo pusty, gdy program rozpoznaje urządzenie sam. */
+        @JavascriptInterface fun device(): String = prefs.getString("device", "") ?: ""
+        @JavascriptInterface fun setDevice(kind: String) { prefs.edit().putString("device", if (kind == "tv" || kind == "phone") kind else "").apply(); runOnUiThread { stopPlayer(); recreate() } }
         @JavascriptInterface fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun deviceName(): String = try { Settings.Global.getString(contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}" } catch (e: Exception) { "${Build.MANUFACTURER} ${Build.MODEL}" }
         @JavascriptInterface fun setLang(code: String) {

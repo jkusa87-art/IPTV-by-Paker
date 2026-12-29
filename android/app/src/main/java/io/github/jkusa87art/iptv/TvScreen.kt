@@ -179,8 +179,16 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         invalidate()
     }
     private fun rect(j: JSONObject, k: String, to: Rect) { val a = j.optJSONArray(k) ?: return; to.set(a.getInt(0), a.getInt(1), a.getInt(0) + a.getInt(2), a.getInt(1) + a.getInt(3)) }
+    private var place: JSONObject? = null
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); val j = place ?: return; if (w > 0 && w != oldw) post { if (place === j) applyPlace(j, active) } }
     private fun applyPlace(j: JSONObject, show: Boolean) {
-        if (j.optBoolean("on")) { d = j.optDouble("d", d.toDouble()).toFloat(); rect(j, "a", area); paints() }
+        if (j.optBoolean("on")) {
+            d = j.optDouble("d", d.toDouble()).toFloat(); rect(j, "a", area)
+            /* Niektóre przystawki podają stronie inną gęstość ekranu niż prawdziwa i lista nie trafiała w swoje miejsce. Skalę liczymy więc z szerokości strony i tego widoku. */
+            val w = j.optDouble("w", 0.0); val px = if (width > 0) width else resources.displayMetrics.widthPixels
+            if (w > 0 && px > 0 && d > 0) { val f = (px / w).toFloat() / d; if (Math.abs(f - 1) > .004f) { d *= f; area.set(Math.round(area.left * f), Math.round(area.top * f), Math.round(area.right * f), Math.round(area.bottom * f)) } }
+            place = j; paints()
+        }
         railOn = j.optBoolean("rail"); active = show && j.optBoolean("on") && groups.isNotEmpty(); focusHere = active && ((j.optBoolean("focus") && !railOn) || !ready); refresh(); clamp(); invalidate()
     }
     var covered = false; set(v) { field = v; refresh() } // obraz na całym ekranie

@@ -17,6 +17,7 @@
   const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || (TV && TV.version) || '1.0.0';
   if (android) document.documentElement.classList.add('and');
   if (isTv) document.documentElement.classList.add('tv');
+  if (android && A.fitWidth && A.fitWidth() > 0) { const m = document.querySelector('meta[name=viewport]'); if (m) m.content = 'width=' + A.fitWidth(); } // telewizor z nietypową gęstością ekranu: ten sam układ co wszędzie
   /* klawiatura zmniejsza ekran: edytowane pole zostaje na widoku */
   window.addEventListener('resize', () => setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'center' }); }, 60));
 
@@ -1245,7 +1246,7 @@
   let dlgActs = null, dlgClose = null;
   function dialog(html, acts, onClose) {
     const d = $('#dlg');
-    d.innerHTML = `<div class="dbox">${html}</div>`; d.classList.remove('srch'); d.classList.toggle('dtop', isTv && !!d.querySelector('.dbox>input,.sbar') ); // pole u góry: klawiatura ekranowa go nie zasłania
+    d.innerHTML = `<div class="dbox">${html}</div>`; d.classList.remove('srch', 'nowd'); d.classList.toggle('dtop', isTv && !!d.querySelector('.dbox>input,.sbar') ); // pole u góry: klawiatura ekranowa go nie zasłania
     d.hidden = false; dlgActs = acts || {}; dlgClose = onClose || null;
     const f = d.querySelector('[autofocus]') || d.querySelector('input,select,textarea') || d.querySelector('button.pri') || d.querySelector('button'); // główny przycisk (np. „Odtwórz”) jest od razu zaznaczony
     if (f) setTimeout(() => f.focus(), 30);
@@ -1548,6 +1549,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     look: () => ({ title: T('Wygląd'), items: [
       { type: 'lang' },
       { type: 'theme' },
+      android && A.setDevice ? act(T('Urządzenie') + ': ' + ({ tv: T('Telewizor'), phone: T('Telefon lub tablet') }[A.device()] || T('Automatycznie') + ' (' + (isTv ? T('Telewizor') : T('Telefon lub tablet')) + ')'), () => menu(T('Urządzenie'), [[T('Automatycznie'), () => A.setDevice('')], [T('Telewizor'), () => A.setDevice('tv')], [T('Telefon lub tablet'), () => A.setDevice('phone')]])) : null,
       opt('accent', T('Kolor akcentu'), [['blue', T('Niebieski')], ['orange', T('Pomarańczowy')], ['green', T('Zielony')], ['teal', T('Turkusowy')], ['purple', T('Fioletowy')], ['red', T('Czerwony')]], null, applyLook),
       opt('font', T('Rozmiar czcionki'), [['s', T('Mała')], ['m', T('Średnia')], ['l', T('Duża')], ['xl', T('Bardzo duża')]], null, () => { applyLook(); renderRows(); }),
       opt('alpha', T('Przezroczystość interfejsu, %'), [0, 10, 15, 25, 40, 60].map((n) => [n, String(n)]), null, applyLook),
@@ -1812,7 +1814,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
      Co leci w tej chwili, z podziałem na rodzaje. Rodzaj podaje przewodnik, a gdy milczy – grupa i nazwa kanału. */
   let nowOnly = '';
   function nowDialog() {
-    let off = false; const d = dialog(`<h2>${T('Teraz w TV')}</h2><div id="nFil" class="sfil" hidden></div><div id="nRes" class="mlist sres"><div class="vempty"><i class="spin" style="display:inline-block"></i></div></div><div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }, () => { off = true; clearInterval(tm); }); d.classList.add('srch');
+    let off = false; const d = dialog(`<h2>${T('Teraz w TV')}</h2><div id="nFil" class="sfil" hidden></div><div id="nRes" class="mlist sres"><div class="vempty"><i class="spin" style="display:inline-block"></i></div></div><div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }, () => { off = true; clearInterval(tm); }); d.classList.add('srch', 'nowd');
     const KIND = [['', T('Wszystko')], ['fav', T('Ulubione')], ['m', T('Filmy')], ['e', T('Seriale')], ['s', T('Sport')], ['n', T('Wiadomości')], ['k', T('Dla dzieci')]]; let all = [], res = [];
     const draw = (first) => {
       const now = Date.now(), live = all.filter((x) => x.p[1] > now), sum = { '': live.length }; for (const x of live) { if (x.k) sum[x.k] = (sum[x.k] || 0) + 1; if (x.f) sum.fav = (sum.fav || 0) + 1; }
@@ -1825,11 +1827,11 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       else if (was) { const b = $$('#nRes .mi', d).find((y) => y.dataset.c === was); if (b) b.focus({ preventScroll: true }); }
     };
     (async () => {
-      const now = Date.now(), seen = new Set(), out = [], a = wanted().filter(openCh), list = a.filter((c) => favs.has(c.id)).concat(a.filter((c) => !favs.has(c.id))); let n = 0;
+      const now = Date.now(), seen = new Map(), out = [], a = wanted().filter(openCh), list = a.filter((c) => favs.has(c.id)).concat(a.filter((c) => !favs.has(c.id))); let n = 0;
       for (const c of list) {
         if (++n % 200 === 0) { await breathe(); if (off) return; }
-        const p = progAt(c, now).p; if (!p) continue; const key = epgKey(c) || c.id; if (seen.has(key)) continue; seen.add(key); // ten sam kanał w kilku jakościach pokazujemy raz
-        out.push({ c, p, f: favs.has(c.id), k: p[4] || C.progKind([c.group || '', c.name]) });
+        const p = progAt(c, now).p; if (!p) continue; const key = epgKey(c) || c.id, k = p[4] || C.chanKind(c), had = seen.get(key); if (had) { if (!had.k) had.k = k; continue; } // ten sam kanał w kilku jakościach pokazujemy raz, a rodzaj zdradza czasem dopiero druga grupa
+        const x = { c, p, f: favs.has(c.id), k }; seen.set(key, x); out.push(x);
       }
       if (off) return; all = out; draw(true);
     })();
@@ -1879,7 +1881,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     if (booting) return; // do tego czasu program pokazuje zapisaną listę
     const d = window.devicePixelRatio || 1, q = (x) => { const b = $(x).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * d)); }, on = natShown(), rail = on && !NZONES.includes(zone), h = document.documentElement.classList;
     slim(); h.toggle('natlive', on);
-    const m = q('#rail'), j = JSON.stringify(on ? { on, rail, focus: natFocus(), d, a: [m[0] + m[2], m[1], Math.round(innerWidth * d) - m[0] - m[2], m[3]] } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
+    const m = q('#rail'), j = JSON.stringify(on ? { on, rail, focus: natFocus(), d, w: innerWidth, a: [m[0] + m[2], m[1], Math.round(innerWidth * d) - m[0] - m[2], m[3]] } : { on }); if (j !== natPl) { natPl = j; A.natData('place', j); }
   }
   if (NAT) {
     const w = new MutationObserver(() => natSync()); for (const x of ['#dlg', '#panel', '#splash', '#epg', '#gcol', '#top', '#empty', '#vod']) w.observe($(x), { attributes: true, attributeFilter: ['hidden'] });
@@ -2244,6 +2246,19 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     clearTimeout(stepT); stepT = setTimeout(() => { const g = zone === 'groups' && groups[zoneIdx]; if (g && !g.head && g.id !== curGroup && !locked.has(g.id)) selectGroup(g.id); }, 140); // kanały grupy od razu, bez OK; zablokowana czeka na PIN
   }
 
+  /* Wyniki w dwóch kolumnach (telewizor): góra i dół zostają w swojej kolumnie, lewo i prawo ją zmieniają. Nad pierwszym rzędem są zakładki, pod ostatnim przyciski okna. */
+  const inGrid = (x) => !!x && !!x.closest('.sres') && getComputedStyle(x.closest('.sres')).display === 'grid';
+  function gridStep(k) {
+    const cur = document.activeElement, c = cur.getBoundingClientRect(), box = cur.closest('.sres'); let best = null, top = 0, side = 0;
+    for (const x of box.querySelectorAll('button')) {
+      if (x === cur) continue; const r = x.getBoundingClientRect(), same = Math.abs(r.top - c.top) < c.height / 2;
+      if (k === 'left' || k === 'right') { if (same && (k === 'left' ? r.left < c.left : r.left > c.left)) return x; continue; }
+      const gap = k === 'down' ? r.top - c.top : c.top - r.top; if (same || gap <= 0) continue; const s = Math.abs(r.left - c.left);
+      if (!best || gap < top - 8 || (gap < top + 8 && s < side)) { best = x; top = gap; side = s; }
+    }
+    if (best || k === 'left' || k === 'right') return best;
+    return k === 'up' ? $('#dlg .sfil:not([hidden]) .on') || $('#dlg input') : $('#dlg .dbtns button');
+  }
   let lastBack = 0, longOk = false;
   function key(k, e) {
     // zwraca true, gdy klawisz obsłużono
@@ -2255,6 +2270,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
         const f = $$('#dlg button:not([hidden]), #dlg input, #dlg select').filter((x) => x.offsetParent && (!x.closest('.sfil') || x.classList.contains('on') && !(document.activeElement && document.activeElement.closest('.sfil')) || x === document.activeElement)); // zakładki wyników to jeden wiersz
         let i = f.indexOf(document.activeElement);
         if (document.activeElement && document.activeElement.tagName === 'SELECT' && !isTv) return false;
+        if (inGrid(document.activeElement)) { const x = gridStep(k); if (x) { x.focus(); return true; } }
         const grid = document.activeElement && document.activeElement.closest('.tvs'); // kafelki: góra i dół przechodzą między rzędami
         const step = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length) : 1;
         i = Math.max(0, Math.min(f.length - 1, i + (k === 'down' ? step : -step)));
@@ -2262,6 +2278,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       }
       if ((k === 'left' || k === 'right') && document.activeElement && document.activeElement.tagName === 'BUTTON') {
         const f = $$('#dlg button').filter((x) => x.offsetParent);
+        if (inGrid(document.activeElement)) { const x = gridStep(k); if (x) x.focus(); return true; }
         const i = f.indexOf(document.activeElement); const j = Math.max(0, Math.min(f.length - 1, i + (k === 'right' ? 1 : -1))); if (f[j]) f[j].focus(); return true;
       }
       return false;
@@ -2445,6 +2462,8 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     };
     const begin = () => { if (!on) { on = true; loop(); } }; window.addEventListener('gamepadconnected', begin); if (Array.from(navigator.getGamepads()).some(Boolean)) begin();
   }
+  /* OK z pilota na urządzeniu, które podaje się za telefon albo tablet: pytamy raz, czy to telewizor */
+  window.IPTV.askTv = async () => { if (await confirmDlg(T('Oglądasz na telewizorze? Program dopasuje wtedy układ do pilota i dużego ekranu.'), T('Tak, to telewizor'))) A.setDevice('tv'); };
   // klawisze przekazane z Androida (Wstecz, Kanał+/-, Menu, Info, Pauza)
   window.IPTV.key = (k) => { key(k); if (NAT) natSync(); return 'ok'; };
   document.addEventListener('focusin', (e) => {
