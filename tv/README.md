@@ -10,6 +10,8 @@ Ten sam program co w `shared/`, przepisany na starsze przeglądarki telewizorów
 Obraz: na Samsungu najpierw AVPlay (odtwarzacz telewizora), potem `<video>`, na końcu hls.js albo mpegts.js. Na LG `<video>`, potem hls.js albo mpegts.js. Sposób, który zadziałał, program pamięta dla kanału.
 Bez: nagrywania, portali Stalker (przeglądarka telewizora nie pozwala wysłać ich nagłówków), list z pliku, napisów z pliku i zakładki „Serwisy TV”.
 
+Lista z telefonu: kod QR prowadzi na pakersoft.com/iptv-tv/telefon/ (plik `tv/out/telefon/index.html` z `tv/strona.js`, przenoszony do repozytorium strony). Dane idą zaszyfrowane przez publiczne brokery MQTT EMQX i HiveMQ (`tv/src/telefon.js`). Gdy zmienia się `telefon.js`, stronę i program wydajemy razem.
+
 ## LG: próba na telewizorze
 
 1. Załóż konto na webostv.developer.lge.com i zainstaluj na telewizorze program „Developer Mode” ze sklepu LG.

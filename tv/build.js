@@ -61,17 +61,18 @@ const langs = Object.keys(JSON.parse(JSON.stringify(require(path.join(shared, 'i
 for (let i = 65; i < 91; i++) for (let j = 65; j < 91; j++) { const c = String.fromCharCode(i, j); if (new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }).of(c)) codes.push(c); }
 fs.writeFileSync(path.join(app, 'kraje.js'), `(function(){if(window.Intl&&Intl.DisplayNames)return;var C=${JSON.stringify(codes.join(' '))}.split(' '),N=${JSON.stringify(Object.fromEntries(langs.map((l) => { const d = new Intl.DisplayNames([l], { type: 'region' }); return [l, codes.map((c) => d.of(c)).join('|')]; })))};
 Intl.DisplayNames=function(l){var a=(N[l[0]]||N.en).split('|');this.of=function(c){var i=C.indexOf(c);return i<0?c:a[i];};};})();\n`);
+fs.writeFileSync(path.join(app, 'telefon.js'), read(path.join(mod, 'tweetnacl/nacl-fast.min.js')) + '\n;' + read(path.join(__dirname, 'src/telefon.js')));
 fs.copyFileSync(path.join(__dirname, 'src/dom.js'), path.join(app, 'dom.js'));
 fs.writeFileSync(path.join(app, 'worker.js'), js(read(path.join(shared, 'worker.js')).replace("importScripts('core.js'", "importScripts('stare.js', 'core.js'")));
 fs.writeFileSync(path.join(app, 'style.css'), css(read(path.join(shared, 'style.css'))) + '\n' + read(path.join(__dirname, 'src/tv.css')));
-for (const f of ['hls.min.js', 'mpegts.js']) fs.copyFileSync(path.join(shared, 'lib', f), path.join(app, 'lib', f));
+for (const f of ['hls.min.js', 'mpegts.js', 'qrcode.js']) fs.copyFileSync(path.join(shared, 'lib', f), path.join(app, 'lib', f));
 for (const f of ['icon.png', 'icon-anim.webp']) fs.copyFileSync(path.join(shared, f), path.join(app, f));
 fs.copyFileSync(path.join(root, 'LICENSE.txt'), path.join(app, 'LICENSE.txt')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.txt'), path.join(app, 'THIRD-PARTY-NOTICES.txt'));
 let html = read(path.join(shared, 'index.html'));
 const swap = (x, y) => { if (!html.includes(x)) throw new Error('index.html: ' + x); html = html.replace(x, y); };
 swap('width=device-width,initial-scale=1,viewport-fit=cover', 'width=1280, user-scalable=no'); // telewizor sam powiększa do 1920 × 1080
 swap('<link rel="manifest" href="manifest.webmanifest">', '');
-swap('<script src="paker-theme.js"></script>', '<script src="$WEBAPIS/webapis/webapis.js"></script><script src="stare.js"></script><script src="dom.js"></script><script src="kraje.js"></script><script src="start.js"></script><script src="paker-theme.js"></script>');
+swap('<script src="paker-theme.js"></script>', '<script src="$WEBAPIS/webapis/webapis.js"></script><script src="stare.js"></script><script src="dom.js"></script><script src="kraje.js"></script><script src="start.js"></script><script src="telefon.js"></script><script src="paker-theme.js"></script>');
 swap('<script src="paker-ads.js" data-app="iptv" data-compact data-wersja="nie" defer></script>', '<script src="pilot.js"></script>');
 fs.writeFileSync(path.join(app, 'index.html'), html);
 
@@ -84,4 +85,5 @@ for (const n of ['icon80.png', 'icon130.png']) fs.copyFileSync(path.join(__dirna
 execFileSync('zip', ['-qr9X', path.join(out, 'IPTV-Samsung-unsigned.wgt'), '.'], { cwd: sam });
 execFileSync(process.execPath, [path.join(mod, '@webos-tools/cli/bin/ares-package.js'), lg, '-o', out, '--no-minify'], { stdio: 'inherit' });
 fs.renameSync(path.join(out, `com.pakersoft.iptv_${version}_all.ipk`), path.join(out, 'IPTV-LG.ipk'));
+require('./strona.js');
 console.log('OK', version, fs.readdirSync(out).join(' '));

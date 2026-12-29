@@ -1,4 +1,9 @@
-## IPTV by Paker 2.12.3
+## IPTV by Paker 2.13.0
+
+- **Samsung i LG: dodawanie listy telefonem.** Wybierz „Dodaj listę” → „Dodaj telefonem”, zeskanuj kod QR i wklej adres M3U albo dane Xtream Codes na telefonie. Dane idą zaszyfrowane, a klucz jest tylko w kodzie QR. Szczegóły są w informacji o prywatności.
+- **Samsung and LG: add a playlist with your phone.** Choose “Add playlist” → “Add with your phone”, scan the QR code and paste the M3U address or Xtream Codes details on your phone. The details are encrypted, and the key is only in the QR code. See the privacy notice for details.
+
+Z wersji 2.12.3 / From version 2.12.3:
 
 - **Samsung:** z filmu i kanału na pełnym ekranie zniknęła pionowa kreska (pasek przewijania grup).
 - **Klawiatura na telewizorze ma strzałki kursora** obok spacji: literę w środku adresu poprawisz bez kasowania reszty.

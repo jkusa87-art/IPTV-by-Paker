@@ -1292,7 +1292,7 @@
   /* ---------- dodawanie listy ---------- */
   /* ---------- lista z telefonu (telewizor) ----------
      Telewizor sam podaje telefonowi stronę w sieci domowej (PhoneSetup.kt), a jej adres pokazuje jako kod QR. */
-  const canPhone = android && isTv && !!A.phoneStart;
+  const canPhone = (android && isTv && !!A.phoneStart) || !!(TV && window.PakerTelefon);
   const lib = (src) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.head.append(e); });
   function qrSvg(text) { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let p = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += `M${x + 4} ${y + 4}h1v1h-1z`; return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#000" d="${p}"/></svg>`; }
   function phonePage() {
@@ -1307,13 +1307,22 @@ ${f('name', T('Nazwa'), T('np. Moja telewizja'))}<button type="button" class="go
 g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','mac','name'].forEach(function(k){o[k]=g(k).value.trim()});if(t=='m3u'?!o.url:t=='st'?!o.port||!o.mac:!o.server||!o.user){g(t=='m3u'?'url':t=='st'?(o.port?'mac':'port'):'server').focus();return}g('go').disabled=true;fetch(location.pathname,{method:'POST',body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw 0;g('m').textContent=${JSON.stringify(T('Wysłano. Dokończ na telewizorze.')).replace(/</g, '\\u003c')}}).catch(function(){g('m').textContent=${JSON.stringify(T('Nie udało się wysłać. Sprawdź, czy kod na telewizorze jest nadal widoczny.')).replace(/</g, '\\u003c')};g('go').disabled=false})}</script></body></html>`;
   }
   async function phoneDialog() {
-    let url = ''; try { if (!window.qrcode) await lib('lib/qrcode.js'); url = A.phoneStart(phonePage()); } catch (e) { /* bez kodu */ }
-    if (!url) { toast(T('Telewizor nie jest połączony z siecią domową.'), 5000); return; }
-    window.pakerPhone = (json) => {
-      let o; try { o = JSON.parse(json); } catch (e) { return; } if (!o || !['m3u', 'xt', 'st'].includes(o.type)) return;
+    const got = (json) => {
+      let o; try { o = JSON.parse(json); } catch (e) { return; } if (!o || !(TV ? ['m3u', 'xt'] : ['m3u', 'xt', 'st']).includes(o.type)) return;
       const x = { type: o.type }; for (const k of ['url', 'server', 'user', 'pass', 'port', 'mac', 'name']) x[k] = String(o[k] || '').slice(0, 4000);
       closeDialog(); addListDialog(null, x);
     };
+    if (TV) { // Samsung i LG: program nie może przyjmować połączeń z sieci, więc dane idą zaszyfrowane przez publiczne serwery (tv/src/telefon.js)
+      try { if (!window.qrcode) await lib('lib/qrcode.js'); } catch (e) { return; }
+      const say = (t) => { const e = $('#phoneSt'); if (e) e.textContent = t; }; let up = false; const late = setTimeout(() => { if (!up) say(T('Nie udało się połączyć z serwerem. Sprawdź internet w telewizorze albo wpisz listę pilotem.')); }, 20000);
+      const link = window.PakerTelefon.tv(got, () => { up = true; say(T('Gotowe, czekam na dane z telefonu.')); });
+      dialog(`<h2>${T('Dodaj telefonem (kod QR)')}</h2><div class="phone">${qrSvg('https://pakersoft.com/iptv-tv/telefon/#' + link.key + '.' + LANG)}<div><p>${T('Zeskanuj kod aparatem telefonu i wklej adres listy na telefonie. Dane idą zaszyfrowane przez internet, a klucz jest tylko w tym kodzie.')}</p><p class="muted">${T('Telefon i telewizor muszą mieć internet. Nie muszą być w tej samej sieci Wi-Fi.')}</p><p id="phoneSt" role="status">${T('Łączę z serwerem…')}</p></div></div><div class="dbtns"><button class="btn" data-a="no" autofocus>${T('Anuluj')}</button></div>`,
+        { no: () => closeDialog() }, () => { clearTimeout(late); link.stop(); });
+      return;
+    }
+    let url = ''; try { if (!window.qrcode) await lib('lib/qrcode.js'); url = A.phoneStart(phonePage()); } catch (e) { /* bez kodu */ }
+    if (!url) { toast(T('Telewizor nie jest połączony z siecią domową.'), 5000); return; }
+    window.pakerPhone = got;
     dialog(`<h2>${T('Dodaj telefonem (kod QR)')}</h2><div class="phone">${qrSvg(url)}<div><p>${T('Zeskanuj kod aparatem telefonu i wklej adres listy na telefonie. Dane trafią prosto do telewizora przez Twoją sieć domową.')}</p><p class="muted">${T('Telefon musi być w tej samej sieci Wi-Fi co telewizor.')}</p><p class="paddr">${esc(url)}</p></div></div><div class="dbtns"><button class="btn" data-a="no" autofocus>${T('Anuluj')}</button></div>`,
       { no: () => closeDialog() }, () => { window.pakerPhone = null; A.phoneStop(); });
   }

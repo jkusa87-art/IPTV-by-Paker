@@ -259,6 +259,9 @@ jobs:
           node tests/napisy.cjs
           (cd tv && npm ci --no-audit --no-fund && node build.js)
           node tests/tv.cjs
+          node tests/telefon-tv.cjs
+          # publiczne serwery nie należą do nas: ich awaria nie wstrzymuje wydania, ale widać ją tutaj
+          for b in emqx hivemq; do node tests/telefon-brokery.cjs $b || echo "::warning::Serwer $b nie odpowiada: dodawanie listy telefonem na Samsungu i LG"; done
       - uses: actions/upload-artifact@v4
         with:
           name: tv

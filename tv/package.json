@@ -11,6 +11,7 @@
     "core-js-bundle": "3.44.0",
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
-    "regexpu-core": "6.6.0"
+    "regexpu-core": "6.6.0",
+    "tweetnacl": "1.0.3"
   }
 }
