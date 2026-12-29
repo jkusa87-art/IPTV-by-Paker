@@ -5,7 +5,7 @@ ManifestDPIAware true
 !define APPNAME "IPTV by Paker"
 !define EXE "IPTV by Paker.exe"
 !ifndef VERSION
-  !define VERSION "2.11.3"
+  !define VERSION "2.12.0"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"

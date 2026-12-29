@@ -447,3 +447,8 @@ html.tv .lbox>[data-for="st"]:not([hidden]){display:contents}
 .rcrow .on i,.recb i,#rail .ison svg+span::after{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--bad)}.rcrow .on i{margin-right:6px}#rail .ison span::after{content:"";margin-left:8px}
 @media (max-width:640px){.recb span{display:none}.rcrow{flex-wrap:wrap;gap:6px 10px}.rcs{flex:1 0 100%;max-width:none;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 10px;text-align:left}}
 .on b:empty{display:none}html.fsmode #toast{top:8%;bottom:auto}
+/* własne napisy na filmie */
+#subs{position:fixed;left:6%;right:6%;bottom:6%;z-index:44;text-align:center;pointer-events:none;color:#fff;font-weight:600;line-height:1.3;font-size:clamp(17px,5.2vh,80px);text-shadow:0 0 .12em #000,0 0 .12em #000,.06em .06em .1em #000,-.04em -.04em .08em #000}
+#subs[data-s=s]{font-size:clamp(14px,4vh,64px)}#subs[data-s=l]{font-size:clamp(21px,6.8vh,104px)}html:not(.fsmode) #subs{display:none}
+.subr{max-height:52vh;overflow:auto}.subr .mi span{display:block;overflow-wrap:anywhere}.subr small{display:block;opacity:.8}
+@media (orientation:portrait){#subs{font-size:clamp(16px,2.6vh,40px)}#subs[data-s=s]{font-size:clamp(13px,2vh,32px)}#subs[data-s=l]{font-size:clamp(20px,3.4vh,52px)}}

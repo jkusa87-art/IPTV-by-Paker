@@ -393,7 +393,7 @@
     </section>
   </div>
   <div id="player"><video id="vid" playsinline></video></div>
-  <div id="osd" hidden></div>
+  <div id="subs" hidden></div><div id="osd" hidden></div>
   <div id="fsList" hidden></div>
   <aside id="panel" hidden><div class="ph"><button type="button" class="btn" id="pBack" title="${esc(T('Wróć'))}" aria-label="${esc(T('Wróć'))}" hidden>${IC.left}</button><h2 id="pTitle"></h2><button type="button" class="btn" id="pClose" aria-label="${esc(T('Zamknij'))}">${IC.x}</button></div><div id="pBody"></div></aside>
   <div id="dlg" hidden></div>
@@ -700,6 +700,7 @@
       this.retries = 0; this.ast = null; this.atr = null; this.rev = 0; clearTimeout(this.rt); this.rt = 0;
       msg('');
       this.cur.tee = !!tee; this.cur.useFF = !!opt.ff;
+      if (opt.vod) subLoad(this.cur);
       if (this.cur.pt = !!ch.pt && !opt.url && !tee) { this.again(this.cur, opt); return; }
       if (desktop && this.mag) { this.mag = false; D.setUA(S.ua); }
       if (android && S.external) { A.openExternal(url); return; }
@@ -871,7 +872,7 @@
     else if (state === 'error') P.fail(info);
     else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
   };
-  window.IPTV.onPos = (t, d, playing) => { P.ast = { t: t / 1000, d: d > 0 ? d / 1000 : NaN, paused: !playing }; };
+  window.IPTV.onPos = (t, d, playing) => { P.ast = { t: t / 1000, d: d > 0 ? d / 1000 : NaN, paused: !playing, at: performance.now() }; };
   window.IPTV.onTracks = (j) => { try { P.atr = JSON.parse(j); } catch (e) { P.atr = []; } };
 
   function play(ch, opt) {
@@ -897,21 +898,74 @@
     if (t.ch) parts.push({ 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' }[t.ch] || t.ch + ' ch');
     return parts.filter(Boolean).join(' · ') || T('Ścieżka {n}', { n });
   }
+  /* ---------- własne napisy (subs.js) ----------
+     Rysuje je sam program nad filmem, więc działają tak samo w każdym odtwarzaczu, także przy zapasowym na komputerze. */
+  const SB = window.PakerSubs; let subT = 0, subNow = '';
+  const subErr = (e) => ({ BAD: T('To nie są napisy albo plik jest uszkodzony.'), ZIP: T('Nie da się otworzyć tego pliku .zip. Rozpakuj go i wybierz sam plik z napisami.'), KEY: T('OpenSubtitles nie przyjął klucza. Sprawdź go w ustawieniach.'), QUOTA: T('Dzienny limit pobrań z OpenSubtitles jest wyczerpany. Spróbuj jutro.'), NET: T('Nie udało się połączyć z OpenSubtitles.') }[e && e.code] || errorText(e));
+  function subDraw() {
+    const box = $('#subs'), cur = P.cur, s = cur && cur.sub; if (!s) { clearInterval(subT); subT = 0; box.hidden = true; subNow = ''; return; }
+    const p = P.pos(), t = p.t + (android && !p.paused && p.at ? Math.min(2, (performance.now() - p.at) / 1000) : 0) - s.shift, x = fs && p.t >= 0 ? SB.at(s.cues, t) : '';
+    box.style.bottom = $('#osd').hidden ? '' : ($('#osd').offsetHeight + 6) + 'px'; box.dataset.s = S.subSize || 'm'; if (x === subNow && box.hidden === !x) return; subNow = x; box.hidden = !x;
+    box.innerHTML = x ? '<span>' + esc(x).replace(/\u0001/g, '<i>').replace(/\u0002/g, '</i>').replace(/\n/g, '<br>') + '</span>' : '';
+  }
+  const subRun = () => { if (!subT) subT = setInterval(subDraw, 120); subNow = null; subDraw(); };
+  async function subSave(cur) { // ostatnie 30 filmów pamięta swoje napisy
+    if (!cur || !cur.key) return; let ix = store.get('subIdx', []) || []; ix = ix.filter((k) => k !== cur.key);
+    try { if (cur.sub) { ix.push(cur.key); await DB.put('sub:' + cur.key, cur.sub); } else await DB.del('sub:' + cur.key); while (ix.length > 30) await DB.del('sub:' + ix.shift()); } catch (e) { /* brak miejsca */ } store.set('subIdx', ix);
+  }
+  function subSet(s) { const cur = P.cur; if (!cur || (!s && !cur.sub)) return; cur.sub = s; if (s) { P.pickTrack(null); subRun(); } else subDraw(); subSave(cur); }
+  async function subLoad(cur) { if (!cur.key || !(store.get('subIdx', []) || []).includes(cur.key)) return; try { const s = await DB.get('sub:' + cur.key); if (s && s.cues && P.cur === cur && !cur.sub) { cur.sub = s; P.pickTrack(null); subRun(); } } catch (e) { /* brak */ } }
+  async function subUse(cur, bytes, name) { try { const s = await SB.read(bytes, name, LANG); if (P.cur !== cur) return; s.shift = 0; subSet(s); toast(T('Napisy włączone: {n}', { n: s.name }), 3500); } catch (e) { toast(subErr(e), 6000); } }
+  function subPick() { const cur = P.cur, i = document.createElement('input'); i.type = 'file'; if (!android) i.accept = '.srt,.sub,.txt,.ass,.ssa,.vtt,.zip'; i.onchange = async () => { const f = i.files[0]; if (f) subUse(cur, f.size > 6e6 ? [] : await f.arrayBuffer(), f.name); }; i.click(); }
+  function subPage() {
+    const j = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
+    return `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(NAME)}</title><style>body{margin:auto;font:17px/1.45 system-ui,sans-serif;background:#0d1526;color:#eef3fb;padding:20px;max-width:520px}h1{font-size:1.25rem}label{display:block;margin:14px 0;color:#a9b8d0;font-size:.9rem}input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:13px;font-size:16px;border-radius:10px;border:1px solid #33456b;background:#16213a;color:#fff}.go{width:100%;margin-top:10px;padding:13px;border-radius:10px;border:0;background:#4aa3ff;color:#04101f;font:inherit;font-weight:600}#m{margin-top:16px;font-weight:600}</style></head><body><h1>${esc(T('Dodaj napisy'))}</h1><p>${esc((P.cur && P.cur.ch.name) || '')}</p>
+<label>${esc(T('Plik z napisami (.srt, .sub, .txt, .ass, .vtt lub .zip)'))}<input type="file" id="f"></label>${subOpt().key ? '' : `<label>${esc(T('Klucz OpenSubtitles'))}<input id="k" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`}<button type="button" class="go" id="go">${esc(T('Wyślij do telewizora'))}</button><div id="m" role="status"></div>
+<script>var g=function(i){return document.getElementById(i)};g('go').onclick=function(){var f=g('f').files[0],k=g('k')?g('k').value.trim():'',go=function(d){fetch(location.pathname,{method:'POST',body:JSON.stringify({type:'sub',key:k,name:f?f.name:'',data:d})}).then(function(r){if(!r.ok)throw 0;g('m').textContent=${j(T('Wysłano. Dokończ na telewizorze.'))}}).catch(function(){g('m').textContent=${j(T('Nie udało się wysłać. Sprawdź, czy kod na telewizorze jest nadal widoczny.'))};g('go').disabled=false})};if(!f){if(!k){g('f').click();return}g('go').disabled=true;go('');return}if(f.size>2500000){g('m').textContent=${j(T('To nie są napisy albo plik jest uszkodzony.'))};return}g('go').disabled=true;var r=new FileReader();r.onload=function(){go(String(r.result).split(',').pop())};r.readAsDataURL(f)}</script></body></html>`;
+  }
+  async function subPhone() {
+    const cur = P.cur; let url = ''; try { if (!window.qrcode) await lib('lib/qrcode.js'); url = A.phoneStart(subPage()); } catch (e) { /* bez kodu */ }
+    if (!url) { toast(T('Telewizor nie jest połączony z siecią domową.'), 5000); return; }
+    window.pakerPhone = (json) => { let o, b; try { o = JSON.parse(json); if (o.type !== 'sub') return; b = Uint8Array.from(atob(String(o.data)), (c) => c.charCodeAt(0)); } catch (e) { return; } closeDialog(); if (o.key) { S.osKey = String(o.key).trim().slice(0, 200); save(); } if (b.length) subUse(cur, b, String(o.name || '')); else if (o.key) subSearch(); };
+    dialog(`<h2>${T('Z telefonu (kod QR)')}</h2><div class="phone">${qrSvg(url)}<div><p>${T('Zeskanuj kod aparatem telefonu i wybierz plik z napisami. Trafi prosto do telewizora przez Twoją sieć domową.')}</p><p class="muted">${T('Telefon musi być w tej samej sieci Wi-Fi co telewizor.')}</p><p class="paddr">${esc(url)}</p></div></div><div class="dbtns"><button class="btn" data-a="no" autofocus>${T('Anuluj')}</button></div>`, { no: () => closeDialog() }, () => { window.pakerPhone = null; A.phoneStop(); });
+  }
+  const subOpt = () => ({ key: (S.osKey || '').trim() || SB.BUILT, android, ver: (A && A.version && A.version()) || (D && D.version && D.version()) || '1' });
+  async function subSearch(title) {
+    const cur = P.cur; if (!cur) return;
+    if (!subOpt().key) { const k = await promptDlg(T('Klucz OpenSubtitles'), '', { note: T('Do szukania napisów potrzebny jest darmowy klucz z opensubtitles.com. Załóż tam konto, utwórz klucz w części „API consumers” i wpisz go tutaj.') }); if (!k || !k.trim()) return; S.osKey = k.trim(); save(); if (P.cur !== cur) return; }
+    const m = cur.meta || {}, c = SB.clean(title || m.title || cur.ch.name), q = { q: c.q, year: title ? c.year : c.year || m.y || 0, tmdb: title ? 0 : m.tmdb || 0, s: m.s || 0, e: m.e || 0, langs: [...new Set([LANG, 'en'])] };
+    const other = async () => { const n = await promptDlg(T('Tytuł filmu lub serialu'), c.q); if (n && n.trim()) subSearch(n.trim()); }; let off = false;
+    dialog(`<h2>${esc(c.q)}</h2><p>${T('Szukam napisów…')}</p><div class="dbtns"><button class="btn" data-a="no">${T('Anuluj')}</button></div>`, { no: () => closeDialog() }, () => { off = true; }); let r;
+    try { r = await SB.search(q, subOpt()); } catch (e) { if (off) return; closeDialog(); toast(subErr(e), 6000); return; } if (off || P.cur !== cur) return;
+    const acts = { other: () => { closeDialog(); other(); }, close: () => closeDialog() }, ln = (() => { try { const d = new Intl.DisplayNames([LANG], { type: 'language' }); return (x) => { try { return d.of(x); } catch (e) { return x; } }; } catch (e) { return (x) => x; } })();
+    r.forEach((x, i) => { acts['r' + i] = async () => { closeDialog(); toast(T('Szukam napisów…'), 0); try { const f = await SB.download(x.id, subOpt()); toast('', 1); await subUse(cur, f.data, f.name || x.rel); } catch (e) { toast(subErr(e), 6000); } }; });
+    dialog(`<h2>${esc(c.q)}${q.s ? ` · S${pad2(q.s)}E${pad2(q.e)}` : c.year ? ' (' + c.year + ')' : ''}</h2>${r.length ? `<div class="mlist subr">${r.map((x, i) => `<button class="mi" data-a="r${i}"><span><b>${esc(ln(x.lang))}</b> · ${esc(x.rel)}${x.hi ? ' · CC' : ''}<small class="muted">${esc(x.title)}${x.year ? ' (' + x.year + ')' : ''}${x.ai ? ' · ' + T('Przetłumaczone maszynowo') : ''}</small></span></button>`).join('')}</div>` : `<p>${T('Nie znaleziono napisów. Spróbuj z oryginalnym tytułem.')}</p>`}<div class="dbtns"><button class="btn${r.length ? '' : ' pri'}" data-a="other">${T('Zmień tytuł')}</button><button class="btn" data-a="close">${T('Zamknij')}</button></div>`, acts);
+  }
   function tracksDialog() {
     if (!P.cur) return;
     const ts = P.tracks(), au = ts.filter((t) => t.type === 'audio'), tx = ts.filter((t) => t.type === 'text');
-    if (au.length < 2 && !tx.length) { dialog(`<h2>${T('Dźwięk i napisy')}</h2><p>${T('Brak innych ścieżek dźwięku i napisów.')}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); return; }
+    const own = !!P.cur.vod && !(android && S.external); if (au.length < 2 && !tx.length && !own) { dialog(`<h2>${T('Dźwięk i napisy')}</h2><p>${T('Brak innych ścieżek dźwięku i napisów.')}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); return; }
     const acts = { close: () => closeDialog() };
     const btn = (id, on, label) => `<button class="mi${on ? ' cur' : ''}" data-a="${id}"><span class="mk">${on ? IC.check : ''}</span><span>${esc(label)}</span></button>`;
     let h = `<h2>${T('Dźwięk i napisy')}</h2>`;
     if (au.length) {
       h += `<h3 class="trh">${T('Dźwięk')}</h3><div class="mlist">` + au.map((t, i) => { acts['a' + i] = () => { P.pickTrack(t); closeDialog(); toast(trackName(t, i + 1)); }; return btn('a' + i, t.sel, trackName(t, i + 1)); }).join('') + '</div>';
     }
-    if (tx.length) {
-      const off = !tx.some((t) => t.sel);
-      acts.toff = () => { P.pickTrack(null); closeDialog(); toast(T('Napisy wyłączone')); };
+    const ext = P.cur.sub;
+    if (tx.length || ext) {
+      const off = !ext && !tx.some((t) => t.sel);
+      acts.toff = () => { P.pickTrack(null); subSet(null); closeDialog(); toast(T('Napisy wyłączone')); };
       h += `<h3 class="trh">${T('Napisy')}</h3><div class="mlist">` + btn('toff', off, T('Wyłączone'))
-        + tx.map((t, i) => { acts['t' + i] = () => { P.pickTrack(t); closeDialog(); toast(trackName(t, i + 1)); }; return btn('t' + i, t.sel, trackName(t, i + 1)); }).join('') + '</div>';
+        + (ext ? btn('text', true, ext.name) : '') + tx.map((t, i) => { acts['t' + i] = () => { subSet(null); P.pickTrack(t); closeDialog(); toast(trackName(t, i + 1)); }; return btn('t' + i, t.sel && !ext, trackName(t, i + 1)); }).join('') + '</div>'; acts.text = () => closeDialog();
+    }
+    if (ext) {
+      const sz = [['s', T('Mały')], ['m', T('Średni')], ['l', T('Duży')]], k = Math.max(0, sz.findIndex((x) => x[0] === (S.subSize || 'm'))), again = (a) => { tracksDialog(); setTimeout(() => { const b = $(`#dlg [data-a=${a}]`); if (b) b.focus(); }, 60); }, by = (d, a) => () => { ext.shift = Math.round((ext.shift + d) * 10) / 10; subSave(P.cur); again(a); };
+      acts.ear = by(-0.5, 'ear'); acts.lat = by(0.5, 'lat'); acts.siz = () => { S.subSize = sz[(k + 1) % 3][0]; save(); again('siz'); }; const sh = ext.shift ? ` (${ext.shift > 0 ? '+' : '−'}${new Intl.NumberFormat(LANG).format(Math.abs(ext.shift))} s)` : '';
+      h += `<div class="mlist">${btn('ear', false, T('Napisy wcześniej o 0,5 s') + (ext.shift < 0 ? sh : ''))}${btn('lat', false, T('Napisy później o 0,5 s') + (ext.shift > 0 ? sh : ''))}${btn('siz', false, T('Rozmiar napisów') + ': ' + sz[k][1])}</div>`;
+    }
+    if (own) {
+      acts.sfile = () => { closeDialog(); subPick(); }; acts.sphone = () => { closeDialog(); subPhone(); }; acts.snet = () => { closeDialog(); subSearch(); };
+      h += `<h3 class="trh">${T('Dodaj napisy')}</h3><div class="mlist">${btn('snet', false, T('Szukaj w OpenSubtitles'))}${isTv && A.phoneStart ? btn('sphone', false, T('Z telefonu (kod QR)')) : ''}${btn('sfile', false, T('Z pliku'))}</div>`;
     }
     h += `<div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button></div>`;
     dialog(h, acts);
@@ -1467,6 +1521,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       android ? tog('tunnel', T('Odtwarzanie tunelowane')) : null,
       android ? tog('external', T('Użyj zewnętrznego odtwarzacza')) : null,
       tog('subs', T('Napisy domyślnie włączone')),
+      { type: 'text', key: 'osKey', label: T('Klucz OpenSubtitles'), ph: T('Nie ustawiono') },
       tog('retry', T('Ponawiaj połączenie po błędzie')),
       desktop ? { type: 'info', label: T('Na komputerze dźwięk AC3/E-AC3 (Dolby) może być niedostępny – to ograniczenie silnika przeglądarki.') } : null,
     ] }),
@@ -1818,9 +1873,9 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       const meta = [x.y || '', x.r ? '★ ' + x.r.toFixed(1) : '', x.group || ''].filter(Boolean).join(' · ');
       dialog(`<div class="vdet"><div class="vpost">${vodPoster(x)}</div><div class="vinfo"><h2>${esc(x.name)}</h2><p class="muted" id="vmeta">${esc(meta)}</p><p id="vplot" class="vplot"></p></div></div>
         <div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button><button class="btn pri" data-a="play">${T('Odtwórz')}</button></div>`,
-      { close: () => closeDialog(), play: () => vodPlay(x.name, url, '', x.logo, { kind: 'movies', ref: vref(x) }) });
+      { close: () => closeDialog(), play: () => vodPlay(x.name, url, '', x.logo, { kind: 'movies', ref: vref(x), y: +x.y || 0, tmdb }) }); let tmdb = 0;
       if (x.sid && l && l.type === 'xt') getJson(C.xtApi(l, 'get_vod_info', '&vod_id=' + x.sid)).then((d) => {
-        const i = (d && d.info) || {}; const pl = $('#vplot'); if (!pl) return;
+        const i = (d && d.info) || {}; tmdb = parseInt(i.tmdb_id || i.tmdb, 10) || 0; const pl = $('#vplot'); if (!pl) return;
         pl.textContent = i.plot || i.description || '';
         const m = [x.y || (i.releasedate || '').slice(0, 4), x.r ? '★ ' + x.r.toFixed(1) : '', i.genre || x.group, i.duration || ''].filter(Boolean).join(' · ');
         $('#vmeta').textContent = m;
@@ -1830,7 +1885,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     // serial
     const l = listById(x.list);
     dialog(`<h2>${esc(x.name)}</h2><p class="muted">${T('Pobieram odcinki…')}</p>`, { close: () => closeDialog() });
-    const p = x.eps ? Promise.resolve(C.m3uEpisodes(x)) : getJson(C.xtApi(l, 'get_series_info', '&series_id=' + x.sid)).then((d) => C.xtEpisodes(l, d));
+    const p = x.eps ? Promise.resolve(C.m3uEpisodes(x)) : getJson(C.xtApi(l, 'get_series_info', '&series_id=' + x.sid)).then((d) => Object.assign(C.xtEpisodes(l, d), { tmdb: parseInt(d && d.info && (d.info.tmdb || d.info.tmdb_id), 10) || 0 }));
     p.then((d) => seriesDialog(x, d)).catch((e) => { dialog(`<h2>${esc(x.name)}</h2><p>${esc(errorText(e))}</p><div class="dbtns"><button class="btn pri" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }); });
   }
   function seriesDialog(x, d, si) {
@@ -1838,7 +1893,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     si = si || 0; const se = d.seasons[si];
     const meta = [x.y || (d.year || '').slice(0, 4), x.r ? '★ ' + x.r.toFixed(1) : '', d.genre || x.group].filter(Boolean).join(' · ');
     const acts = { close: () => closeDialog(), season: () => seriesDialog(x, d, (si + 1) % d.seasons.length) };
-    se.eps.forEach((e, i) => { acts['e' + i] = () => vodPlay(x.name, e.url, T('Sezon {s}, odcinek {e}', { s: se.n, e: e.num || i + 1 }) + (e.name ? ' · ' + e.name.replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') : ''), x.logo, { kind: 'series', ref: vref(x) }); });
+    se.eps.forEach((e, i) => { acts['e' + i] = () => vodPlay(x.name, e.url, T('Sezon {s}, odcinek {e}', { s: se.n, e: e.num || i + 1 }) + (e.name ? ' · ' + e.name.replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') : ''), x.logo, { kind: 'series', ref: vref(x), tmdb: d.tmdb || 0, s: +se.n || 0, e: +(e.num || i + 1) }); });
     dialog(`<div class="vdet"><div class="vpost">${vodPoster(x)}</div><div class="vinfo"><h2>${esc(x.name)}</h2><p class="muted">${esc(meta)}</p><p class="vplot">${esc(d.plot || x.plot || '')}</p></div></div>
       <div class="dbtns" style="justify-content:flex-start">${d.seasons.length > 1 ? `<button class="btn" data-a="season">${T('Sezon {s}', { s: se.n })} ▸</button>` : `<span class="muted">${T('Sezon {s}', { s: se.n })}</span>`}<span class="sp"></span><button class="btn" data-a="close">${T('Zamknij')}</button></div>
       <div class="mlist vep">${se.eps.map((e, i) => `<button class="mi${vpos['v:' + C.hash(e.url)] ? ' resume' : ''}" data-a="e${i}"><b>${e.num || i + 1}</b><span>${esc((e.name || '').replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') || T('Odcinek {n}', { n: e.num || i + 1 }))}</span>${epMark(e)}${e.dur ? `<small class="muted">${esc(e.dur)}</small>` : ''}</button>`).join('')}</div>`, acts);

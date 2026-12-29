@@ -36,6 +36,7 @@ jobs:
           for d in web desktop/app android/app/src/main/assets; do diff -qr shared "$d"; done
           node tests/test.js
           node tests/privacy-limits.test.js
+          node tests/napisy.test.js
           for f in shared/*.js web/*.js desktop/*.js tests/*.cjs; do node --check "$f"; done
   desktop-linux:
     needs: version
@@ -255,6 +256,7 @@ jobs:
           node tests/nagrywanie-tv.cjs
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           node tests/live-resume.cjs
+          node tests/napisy.cjs
   android-layout:
     needs: version
     runs-on: ubuntu-latest

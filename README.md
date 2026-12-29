@@ -103,6 +103,8 @@ Nowe w wersji 2.1:
 - **Pasek przewijania** w filmach i archiwum: przeciągnij albo dotknij w dowolnym miejscu, przyciski −10 s, pauza, +10 s.
 - Pasek w prawym górnym rogu zgodny ze standardem Paker (motyw, flaga języka) i pasek programów Paker także na telefonie w poziomie.
 
+**Napisy do filmów i seriali**: z pliku (.srt, .sub, .txt, .ass, .vtt, .zip), z telefonu przez kod QR albo z OpenSubtitles (potrzebny darmowy klucz), z przesuwaniem w czasie i rozmiarem.
+
 **Nagrania**: kanał nagrasz z jego menu albo przyciskiem na pełnym ekranie, a przyszły program z przewodnika. Plik .ts w oryginalnej jakości trafia do folderu zapisu. Nagrywany kanał oglądasz z tego samego połączenia. Działa na komputerze i Androidzie, nie w przeglądarce.
 
 ## Pobieranie

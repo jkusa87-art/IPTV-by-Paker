@@ -45,7 +45,7 @@ class PhoneSetup(private val page: String, private val got: (String) -> Unit) : 
                 val path = first.getOrElse(1) { "" }.substringBefore('?')
                 if (path != "/$key") { answer(c, "404 Not Found", "text/plain", ""); return }
                 if (first[0] == "GET") { answer(c, "200 OK", "text/html", page); return }
-                if (first[0] != "POST" || size !in 1..100_000) { answer(c, "400 Bad Request", "text/plain", ""); return }
+                if (first[0] != "POST" || size !in 1..4_000_000) { answer(c, "400 Bad Request", "text/plain", ""); return }
                 val b = ByteArray(size); var n = 0
                 while (n < size) { val k = i.read(b, n, size - n); if (k < 0) return; n += k }
                 got(String(b, Charsets.UTF_8)); answer(c, "200 OK", "text/plain", "ok")

@@ -257,12 +257,13 @@ class MainActivity : Activity() {
             val svg = Uri.parse(target).path?.endsWith(".svg", true) == true
             return answer(if (svg) "image/svg+xml" else "image/png", Later { pictures.open(target, w, ua, svg) })
         }
-        return answer("application/octet-stream", Later { download(target, ua, u.getQueryParameter("h")) }) // pierwsze trzy znaki to kod odpowiedzi serwera
+        return answer("application/octet-stream", Later { download(target, ua, u.getQueryParameter("h"), u.getQueryParameter("b")) }) // pierwsze trzy znaki to kod odpowiedzi serwera
     }
-    private fun download(target: String, ua: String, more: String? = null): java.io.InputStream = try {
+    private fun download(target: String, ua: String, more: String? = null, body: String? = null): java.io.InputStream = try {
         val rb = Request.Builder().url(target)
         if (ua.isNotBlank()) rb.header("User-Agent", ua)
         if (more != null) portalHeaders(rb, more)
+        if (body != null) rb.post(okhttp3.RequestBody.create(null, body.toByteArray())) // OpenSubtitles: prośba o plik
         val r = http.newCall(rb.build()).execute()
         val code = if (r.code in 200..599 && r.code !in 300..399) r.code else 502
         val raw = r.body?.byteStream() ?: "".byteInputStream()
@@ -601,8 +602,8 @@ class MainActivity : Activity() {
     }
 }
 
-/** Portal Stalker rozpoznaje dekoder po nagłówkach, których strona sama nie może ustawić; przepuszczamy tylko te pięć. */
+/** Portal Stalker rozpoznaje dekoder po nagłówkach, których strona sama nie może ustawić; przepuszczamy tylko te; tak samo klucz OpenSubtitles. */
 internal fun portalHeaders(rb: Request.Builder, json: String) {
     val j = try { JSONObject(json) } catch (e: org.json.JSONException) { return }
-    for (k in listOf("User-Agent", "X-User-Agent", "Cookie", "Authorization", "Referer")) j.optString(k).let { if (it.isNotBlank()) rb.header(k, it) }
+    for (k in listOf("User-Agent", "X-User-Agent", "Cookie", "Authorization", "Referer", "Api-Key", "Accept", "Content-Type")) j.optString(k).let { if (it.isNotBlank()) rb.header(k, it) }
 }
