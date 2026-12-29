@@ -5,7 +5,8 @@
   const C = window.PakerIPTV, I = window.PakerI18n, J = window.PakerJobs, DB = J.DB;
   const A = window.PakerAndroid || null, D = window.paker || null;
   const android = !!A, desktop = !!D;
-  const isTv = android && !!(A.isTv && A.isTv());
+  const TV = window.PakerTvApp || null; // program na telewizor Samsung albo LG (tv/)
+  const isTv = !!TV || android && !!(A.isTv && A.isTv());
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,7 +14,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-iptv-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-iptv-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.0.0';
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || (TV && TV.version) || '1.0.0';
   if (android) document.documentElement.classList.add('and');
   if (isTv) document.documentElement.classList.add('tv');
   /* klawiatura zmniejsza ekran: edytowane pole zostaje na widoku */
@@ -45,7 +46,7 @@
   const save = () => { store.set('settings', S); if (NAT) natList(); };
   /* Telewizor: grupy, kanały i przewodnik rysuje program (TvScreen.kt), a nie strona – to dużo szybsze na słabym sprzęcie. */
   let natLT = 0, natET = 0, natER = 0, natST = 0, natSel = false, natLast = '', natPl = '', natMsg = '';
-  const NAT = isTv && S.fastTv !== false && !!A.natData; if (NAT) document.documentElement.classList.add('nat');
+  const NAT = android && isTv && S.fastTv !== false && !!A.natData; if (NAT) document.documentElement.classList.add('nat');
   let lists = store.get('lists', []);
   const unsafeHttp = (u) => !!u && C.httpUrl(u)?.protocol === 'http:';
   const insecureList = (l) => unsafeHttp(l.type === 'xt' ? C.normUrl(l.server) : l.type === 'st' ? l.server : l.url) || unsafeHttp(l.epgUser);
@@ -357,7 +358,7 @@
   const NAV = [
     ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
     ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark], ['sites', T('Serwisy TV'), IC.ext],
-  ];
+  ].filter((x) => !TV || !/^(rec|sites)$/.test(x[0])); // telewizor Samsung i LG nie pozwala nagrywać ani otwierać cudzych stron w programie
   $('#app').innerHTML = `
   <header class="top">
     <img class="logo" id="hlogo" src="icon.png" alt="">
@@ -659,7 +660,7 @@
     } else if (!lists.length) {
       msg = `<h2>${T('Witaj w {n}', { n: esc(NAME) })}</h2><p>${T('Dodaj listę kanałów od swojego dostawcy telewizji internetowej: adres M3U, plik M3U albo dane Xtream Codes.')}</p>`;
       btn = `<button class="btn pri big" id="emptyAdd">${IC.plus} ${T('Dodaj listę')}</button>`;
-      if (!android && !desktop) btn += `<p class="muted small" style="max-width:34rem">${T('Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.')}</p>`;
+      if (!android && !desktop && !TV) btn += `<p class="muted small" style="max-width:34rem">${T('Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.')}</p>`;
     } else if (booting) {
       msg = '<i class="spin big"></i>'; // lista jeszcze się wczytuje: nie straszymy brakiem kanałów
     } else if (!chans.size) {
@@ -697,7 +698,7 @@
     play(ch, opt) {
       opt = opt || {};
       const tee = opt.url || opt.vod ? '' : recTee(ch), url = tee || playUrl(opt.url || ch.url); // nagrywany kanał oglądamy z nagrania: jedno połączenie wystarcza
-      this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod, key: opt.key || '', meta: opt.meta || null, start: opt.start || 0 };
+      this.cur = { ch, url, arch: opt.arch || null, vod: !!opt.vod, key: opt.key || '', meta: opt.meta || null, start: opt.start || 0, want: opt.start || 0 };
       this.retries = 0; this.ast = null; this.atr = null; this.rev = 0; clearTimeout(this.rt); this.rt = 0;
       msg('');
       this.cur.tee = !!tee; this.cur.useFF = !!opt.ff;
@@ -726,7 +727,7 @@
       const was = this.linked; this.destroy(); this.watch(false); this.linked = false;
       /* dostawcy często pozwalają na jedno połączenie: poprzednie musi się zamknąć, zanim zaczniemy następne */
       if (desktop && was) { const cur = this.cur; setTimeout(() => { if (this.cur === cur) this.load(url); }, 400); return; }
-      this.linked = true;
+      this.linked = true; if (TV) { this.tvLoad(url); return; }
       const fk = this.ffKey(); if (D && D.ffOpen && (ffch[fk] === 1 || (this.cur && this.cur.useFF))) { this.viaFF(''); return; }
       const isHls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url);
       const isProg = /\.(mp4|mkv|webm|mov|mp3|aac)(\?|$)/i.test(url);
@@ -750,6 +751,28 @@
         const pr = v.play(); if (pr && pr.catch) pr.catch(() => { /* autoodtwarzanie */ }); this.watch(false);
       } catch (e) { this.fail(errorText(e)); }
     },
+    /* Telewizor Samsung albo LG: najpierw odtwarzacz samego telewizora (zna najwięcej formatów), a gdy kanał w nim nie rusza – następny sposób. Działający sposób pamiętamy. */
+    tvWays(url) {
+      const hls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url), prog = /\.(mp4|mkv|webm|mov|avi|mp3|aac)(\?|$)/i.test(url), w = TV.av ? ['av', 'vid'] : ['vid'];
+      if (hls ? window.Hls && window.Hls.isSupported() : !prog && window.mpegts && window.mpegts.isSupported()) w.push('mse'); return w;
+    },
+    tvLoad(url) {
+      const cur = this.cur, v = $('#vid'), w = this.tvWays(url), st = cur.start; cur.start = 0;
+      if (cur.way == null) { cur.way = Math.max(0, w.indexOf(ffch[this.ffKey()])); cur.tried = 1; }
+      const how = cur.how = w[cur.way % w.length], hls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url), live = !(cur.arch || cur.vod); this.ast = null; this.atr = null;
+      document.documentElement.classList.toggle('and', how === 'av'); // obraz odtwarzacza Samsunga leży pod stroną, więc jej tło musi być przezroczyste
+      try {
+        if (how === 'av') { TV.av.open(url, { ua: uaFor(cur.ch), start: st, live, buffer: S.buffer, aspect: S.aspect }); this.watch(false); return; }
+        if (st) { const f = () => { v.removeEventListener('loadedmetadata', f); try { v.currentTime = st; } catch (e) { /* nie da się przewinąć */ } }; v.addEventListener('loadedmetadata', f); }
+        if (how === 'mse' && hls) {
+          this.hls = new window.Hls({ maxBufferLength: { s: 8, m: 20, l: 45 }[S.buffer] || 20, enableWorker: false }); this.hls.subtitleDisplay = false;
+          this.hls.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) this.fail(d.details || d.type, d.response && d.response.code); }); this.hls.loadSource(url); this.hls.attachMedia(v);
+        } else if (how === 'mse') { this.attachTs(url, live); } else v.src = url;
+        const p = v.play(); if (p && p.catch) p.catch(() => { /* autoodtwarzanie */ }); this.watch(false);
+      } catch (e) { this.fail(String((e && e.name) || 'start')); }
+    },
+    tvNext() { const cur = this.cur; if (!TV || !cur || cur.ran || cur.tried >= this.tvWays(cur.url).length) return false; cur.tried++; cur.way++; clearInterval(this.wt); if (cur.want) cur.start = cur.want; msg(T('Sprawdzam inny sposób odtwarzania…')); setTimeout(() => { if (this.cur === cur) { this.load(cur.url); this.place(); } }, 300); return true; },
+    get av() { return !!(TV && TV.av && this.cur && this.cur.how === 'av'); },
     /* Zapasowy odtwarzacz na komputerze (desktop/ff.js): dla formatów, których silnik okna nie zna. */
     ffKey() { return this.cur ? (this.cur.ch && this.cur.ch.id) || 'u:' + C.hash(this.cur.url) : ''; },
     async viaFF(why) {
@@ -769,10 +792,10 @@
     watch(ff) {
       clearInterval(this.wt); if (android) return; const cur = this.cur, v = $('#vid'); let wait = 0, ran = 0, last = -1;
       this.wt = setInterval(() => {
-        if (this.cur !== cur || !cur) { clearInterval(this.wt); return; } if (v.paused && ran) { wait = 0; return; }
-        if (v.currentTime !== last && v.readyState > 2) { last = v.currentTime; ran++; wait = 0; if (ran === 3) cur.ran = true; if (ran === 20) this.rev = 0; } else wait++;
+        if (this.cur !== cur || !cur) { clearInterval(this.wt); return; } const av = this.av, ps = av ? this.pos() : null; if ((av ? ps.paused && this.ast : v.paused) && ran) { wait = 0; return; }
+        const at = av ? ps.t : v.currentTime; if (at !== last && (av ? at > 0 : v.readyState > 2)) { last = at; ran++; wait = 0; if (ran === 3) { cur.ran = true; if (TV) remFF(this.ffKey(), cur.how); } if (ran === 20) this.rev = 0; } else wait++;
         if (ran && wait >= 8 && this.revive()) return; // kanał stanął w trakcie oglądania
-        if (!ran && wait >= (ff ? 25 : 12)) { clearInterval(this.wt); if (ff || !D || !D.ffOpen || cur.ffTried) this.sorry('timeout'); else this.viaFF('timeout'); return; }
+        if (!ran && wait >= (ff ? 25 : 12)) { clearInterval(this.wt); if (this.tvNext()) return; if (ff || !D || !D.ffOpen || cur.ffTried) this.sorry('timeout'); else this.viaFF('timeout'); return; }
         if (ran === 5) {
           const noV = v.webkitVideoDecodedByteCount === 0, noA = v.webkitAudioDecodedByteCount === 0, k = this.ffKey();
           if (ff) { if (cur.info && (cur.info.audio || cur.info.video)) { const okV = !cur.info.video || cur.info.video === 'h264', okA = /^(aac|mp3)$/.test(cur.info.audio); if (!cur.info.audio && okV) remFF(k, 2); else if (!okV || !okA) remFF(k, 1); } }
@@ -792,7 +815,8 @@
       msg(h ? (/^(401|403|429|45\d|50[39])$/.test(h[1]) ? T('Dostawca odrzucił połączenie ({e}). Mógł zostać przekroczony limit urządzeń oglądających naraz.', { e }) : T('Dostawca nie udostępnia teraz tego kanału ({e}).', { e })) : /^(timeout|network|data)$/.test(e) ? T('Dostawca nie wysyła teraz obrazu tego kanału.') : T('Nie można odtworzyć kanału.') + (/^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(e) ? ' (' + e + ')' : ''));
     },
     fail(why, code) {
-      if (!this.cur || this.revive()) return;
+      if (!this.cur || this.revive()) return; if (TV && this.cur.how !== 'av' && !this.linked) return;
+      if (!/^4\d\d$/.test(code || '') && this.tvNext()) return;
       if (!android && !code && !this.cur.ffTried && D && D.ffOpen && /codec|format|mse|demux|parsing|append/i.test(String(why || 'mse'))) { this.viaFF(why); return; }
       if (code) why = 'HTTP ' + code;
       if (S.retry && this.retries < 3) { this.retries++; msg(T('Ponawiam połączenie… ({n}/3)', { n: this.retries })); const u = this.cur.url; setTimeout(() => { if (this.cur && this.cur.url === u) { if (this.cur.pt || this.cur.tee) this.again(this.cur); else if (android) A.play(u, uaFor(this.cur.ch), JSON.stringify(Object.assign(nativeOpts(), this.cur.vod ? { start: Math.round(this.pos().t * 1000) } : {}))); else { this.cur.ffTried = false; this.load(u); } } }, 2000); return; }
@@ -800,23 +824,23 @@
       if (android) { const detail = typeof why === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,80}$/.test(why) ? why : ''; msg(T('Nie można odtworzyć kanału.') + (detail ? ' (' + detail + ')' : '')); } else this.sorry(why);
     },
     destroy() {
-      const v = $('#vid'); if (this.cur) this.cur.ff = null; if (D && D.ffStop) D.ffStop();
+      const v = $('#vid'); if (this.cur) this.cur.ff = null; if (D && D.ffStop) D.ffStop(); if (TV) { this.linked = false; if (TV.av) TV.av.close(); if (!this.cur) document.documentElement.classList.remove('and'); }
       if (this.hls) { try { this.hls.destroy(); } catch (e) { /* ignoruj */ } this.hls = null; }
       if (this.ts) { try { this.ts.destroy(); } catch (e) { /* ignoruj */ } this.ts = null; }
       v.removeAttribute('src'); try { v.load(); } catch (e) { /* ignoruj */ }
     },
     stop() { clearInterval(this.wt); clearTimeout(this.rt); this.rt = 0; this.cur = null; msg(''); if (android) A.stop(); else this.destroy(); this.place(); },
-    seek(s) { if (android) A.seekBy(s * 1000); else { if (this.cur && this.cur.ff && (this.cur.vod || this.cur.arch)) { this.seekTo(this.pos().t + s); return; } const v = $('#vid'); try { v.currentTime = Math.max(0, v.currentTime + s); } catch (e) { /* strumień na żywo */ } } },
-    pause() { if (android) A.togglePause(); else { const v = $('#vid'); if (v.paused) v.play(); else v.pause(); } },
+    seek(s) { if (android) A.seekBy(s * 1000); else if (this.av) TV.av.seek(Math.max(0, this.pos().t + s)); else { if (this.cur && this.cur.ff && (this.cur.vod || this.cur.arch)) { this.seekTo(this.pos().t + s); return; } const v = $('#vid'); try { v.currentTime = Math.max(0, v.currentTime + s); } catch (e) { /* strumień na żywo */ } } },
+    pause() { if (android) A.togglePause(); else if (this.av) TV.av.pause(); else { const v = $('#vid'); if (v.paused) v.play(); else v.pause(); } },
     /* pozycja i długość w sekundach (na Androidzie z odtwarzacza systemowego, co sekundę) */
     pos() {
-      if (android) return this.ast || { t: 0, d: NaN, paused: false };
+      if (android || this.av) return this.ast || { t: 0, d: NaN, paused: false };
       const v = $('#vid'), f = this.cur && this.cur.ff; return { t: (f ? f.base : 0) + (v.currentTime || 0), d: f ? f.dur || NaN : v.duration, paused: v.paused };
     },
-    seekTo(sec) { sec = Math.max(0, sec); if (android) A.seekTo(Math.round(sec * 1000)); else if (this.cur && this.cur.ff) { this.cur.start = sec; this.cur.ffTried = false; this.viaFF(''); } else { try { $('#vid').currentTime = sec; } catch (e) { /* strumień na żywo */ } } },
+    seekTo(sec) { sec = Math.max(0, sec); if (android) A.seekTo(Math.round(sec * 1000)); else if (this.av) TV.av.seek(sec); else if (this.cur && this.cur.ff) { this.cur.start = sec; this.cur.ffTried = false; this.viaFF(''); } else { try { $('#vid').currentTime = sec; } catch (e) { /* strumień na żywo */ } } },
     /* ścieżki dźwięku i napisy: [{type:'audio'|'text', lang, label, ch, sel, ...}] */
     tracks() {
-      if (android) return (this.atr || []).slice();
+      if (android || this.av) return (this.atr || []).slice();
       const out = [], v = $('#vid');
       if (this.hls) {
         (this.hls.audioTracks || []).forEach((t, i) => out.push({ type: 'audio', lang: t.lang || '', label: t.name || '', ch: parseInt(t.channels, 10) || 0, sel: i === this.hls.audioTrack, i }));
@@ -828,7 +852,7 @@
       return out;
     },
     pickTrack(t) { // t = null: napisy wyłączone
-      if (android) { if (!t) A.selectTrack('text', 0, -1); else A.selectTrack(t.type, t.g, t.i); return; }
+      if (android) { if (!t) A.selectTrack('text', 0, -1); else A.selectTrack(t.type, t.g, t.i); return; } if (this.av) { if (t) { TV.av.track(t.i); for (const x of this.atr || []) x.sel = x.i === t.i; } return; }
       const v = $('#vid');
       if (this.hls) { if (!t) this.hls.subtitleTrack = -1; else if (t.type === 'audio') this.hls.audioTrack = t.i; else { this.subsOn = true; this.hls.subtitleDisplay = true; this.hls.subtitleTrack = t.i; } return; }
       if (!t || t.type === 'text') { const tt = v.textTracks; if (tt) for (let i = 0; i < tt.length; i++) tt[i].mode = t && i === t.i ? 'showing' : 'disabled'; return; }
@@ -848,7 +872,7 @@
         if (r) A.setRect(Math.round(r.x * d), Math.round(r.y * d), Math.round(r.w * d), Math.round(r.h * d)); else A.setRect(0, 0, 0, 0);
         return;
       }
-      const pl = $('#player');
+      const pl = $('#player'); if (this.av) { pl.style.display = 'none'; if (r) TV.av.rect(r, S.aspect); return; }
       if (!r) { pl.style.display = 'none'; $('#vid').muted = true; return; }
       $('#vid').muted = false;
       Object.assign(pl.style, { display: 'block', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
@@ -859,8 +883,11 @@
   function nativeOpts() { return { buffer: S.buffer, decoder: S.decoder, afr: S.afr, passthrough: S.passthrough, tunnel: S.tunnel, aspect: S.aspect, retry: S.retry !== false, subs: !!S.subs, lang: LANG, live: !(P.cur && (P.cur.arch || P.cur.vod)) }; }
   function msg(t) { if (NAT) { natMsg = t || ''; natState(); } $('#pvMsg').textContent = t; $('#pvMsg').hidden = !t; const o = $('#osdMsg'); if (o) o.textContent = t; }
   if ('ResizeObserver' in window) new ResizeObserver(() => P.place()).observe($('#pvHost'));
+  if (TV) window.IPTV_SLEEP = (off) => { // telewizor zabiera obraz programom w tle: po powrocie kanał włącza się od nowa, a film od miejsca przerwania
+    const cur = P.cur; if (!cur) return; if (off) { cur.back = cur.vod || cur.arch ? P.pos().t : 0; clearInterval(P.wt); clearTimeout(P.rt); P.rt = 0; P.destroy(); } else { cur.start = cur.back || 0; cur.ran = false; cur.tried = 1; if (cur.pt || cur.tee) P.again(cur); else P.load(cur.url); P.place(); }
+  };
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
-  $('#vid').addEventListener('error', () => P.fail(''));
+  $('#vid').addEventListener('error', () => { if (!P.av) P.fail(''); });
   $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) exitFull(); else P.revive(); });
   $('#pv').onclick = () => { if (P.cur) goFull(); };
   // zdarzenia odtwarzacza z Androida
@@ -871,7 +898,7 @@
     else if (state === 'reviving') msg(T('Wznawiam kanał…'));
     else if (state === 'expired') { if (P.cur && (P.cur.pt || P.cur.tee)) { P.cur.ran = true; P.again(P.cur); } }
     else if (state === 'error') P.fail(info);
-    else if (state === 'ended' && P.cur && P.cur.vod) { exitFull(); }
+    else if (state === 'ended' && P.cur) { if (P.cur.vod) exitFull(); else if (TV) P.revive(); }
   };
   window.IPTV.onPos = (t, d, playing) => { P.ast = { t: t / 1000, d: d > 0 ? d / 1000 : NaN, paused: !playing, at: performance.now() }; };
   window.IPTV.onTracks = (j) => { try { P.atr = JSON.parse(j); } catch (e) { P.atr = []; } };
@@ -905,7 +932,7 @@
   const subErr = (e) => ({ BAD: T('To nie są napisy albo plik jest uszkodzony.'), ZIP: T('Nie da się otworzyć tego pliku .zip. Rozpakuj go i wybierz sam plik z napisami.'), KEY: T('OpenSubtitles nie przyjął klucza. Sprawdź go w ustawieniach.'), QUOTA: T('Dzienny limit pobrań z OpenSubtitles jest wyczerpany. Spróbuj jutro.'), NET: T('Nie udało się połączyć z OpenSubtitles.') }[e && e.code] || errorText(e));
   function subDraw() {
     const box = $('#subs'), cur = P.cur, s = cur && cur.sub; if (!s) { clearInterval(subT); subT = 0; box.hidden = true; subNow = ''; return; }
-    const p = P.pos(), t = p.t + (android && !p.paused && p.at ? Math.min(2, (performance.now() - p.at) / 1000) : 0) - s.shift, x = fs && p.t >= 0 ? SB.at(s.cues, t) : '';
+    const p = P.pos(), t = p.t + ((android || P.av) && !p.paused && p.at ? Math.min(2, (performance.now() - p.at) / 1000) : 0) - s.shift, x = fs && p.t >= 0 ? SB.at(s.cues, t) : '';
     box.style.bottom = $('#osd').hidden ? '' : ($('#osd').offsetHeight + 6) + 'px'; box.dataset.s = S.subSize || 'm'; if (x === subNow && box.hidden === !x) return; subNow = x; box.hidden = !x;
     box.innerHTML = x ? '<span>' + esc(x).replace(/\u0001/g, '<i>').replace(/\u0002/g, '</i>').replace(/\n/g, '<br>') + '</span>' : '';
   }
@@ -966,7 +993,7 @@
     }
     if (own) {
       acts.sfile = () => { closeDialog(); subPick(); }; acts.sphone = () => { closeDialog(); subPhone(); }; acts.snet = () => { closeDialog(); subSearch(); };
-      h += `<h3 class="trh">${T('Dodaj napisy')}</h3><div class="mlist">${btn('snet', false, T('Szukaj w OpenSubtitles'))}${isTv && A.phoneStart ? btn('sphone', false, T('Z telefonu (kod QR)')) : ''}${btn('sfile', false, T('Z pliku'))}</div>`;
+      h += `<h3 class="trh">${T('Dodaj napisy')}</h3><div class="mlist">${btn('snet', false, T('Szukaj w OpenSubtitles'))}${android && isTv && A.phoneStart ? btn('sphone', false, T('Z telefonu (kod QR)')) : ''}${TV ? '' : btn('sfile', false, T('Z pliku'))}</div>`;
     }
     h += `<div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button></div>`;
     dialog(h, acts);
@@ -1220,7 +1247,7 @@
 
   /* ---------- szukanie głosem ----------
      Na Androidzie mowę zamienia na tekst usługa systemu (Speech.kt), w przeglądarce sama przeglądarka. */
-  const WebSpeech = !desktop && !android && (window.SpeechRecognition || window.webkitSpeechRecognition), canTalk = android ? typeof A.voice === 'function' : !!WebSpeech;
+  const WebSpeech = !desktop && !android && !TV && (window.SpeechRecognition || window.webkitSpeechRecognition), canTalk = android ? typeof A.voice === 'function' : !!WebSpeech;
   const TAG = { pl: 'pl-PL', en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-PT', nl: 'nl-NL', cs: 'cs-CZ', sk: 'sk-SK', uk: 'uk-UA', ru: 'ru-RU', tr: 'tr-TR', zh: 'zh-CN' };
   const MIC = ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>');
   const micBtn = () => (canTalk ? `<button type="button" class="btn mic" title="${T('Szukaj głosem')}" aria-label="${T('Szukaj głosem')}">${MIC}</button>` : '');
@@ -1264,7 +1291,7 @@
   /* ---------- dodawanie listy ---------- */
   /* ---------- lista z telefonu (telewizor) ----------
      Telewizor sam podaje telefonowi stronę w sieci domowej (PhoneSetup.kt), a jej adres pokazuje jako kod QR. */
-  const canPhone = isTv && !!A.phoneStart;
+  const canPhone = android && isTv && !!A.phoneStart;
   const lib = (src) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.head.append(e); });
   function qrSvg(text) { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let p = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += `M${x + 4} ${y + 4}h1v1h-1z`; return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges" role="img" aria-label="QR"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#000" d="${p}"/></svg>`; }
   function phonePage() {
@@ -1294,7 +1321,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     let type = l.type;
     const d = dialog(`<h2 class="lform">${edit ? T('Edytuj listę') : T('Dodaj listę')}</h2>
       ${canPhone && !edit && !given ? `<button type="button" class="btn pri" id="lPhone" autofocus>${T('Dodaj telefonem (kod QR)')}</button>` : ''}
-      <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ['file', T('Plik M3U')], ['xt', 'Xtream Codes'], ...(android || desktop || (edit && edit.type === 'st') ? [['st', 'Stalker (MAC)']] : [])].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
+      <div class="seg" id="lType">${[['m3u', T('Adres M3U')], ...(TV ? [] : [['file', T('Plik M3U')]]), ['xt', 'Xtream Codes'], ...(android || desktop || (edit && edit.type === 'st') ? [['st', 'Stalker (MAC)']] : [])].map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join('')}</div>
       <label class="fl half">${T('Nazwa')}<input id="lName" value="${esc(l.name)}" placeholder="${T('np. Moja telewizja')}"></label>
       <div data-for="m3u"><label class="fl">${T('Adres listy (URL)')}<input id="lUrl" value="${esc(l.url)}" placeholder="https://…/playlist.m3u" inputmode="url"></label></div>
       <div data-for="file"><label class="fl">${T('Plik .m3u / .m3u8')}<input id="lFile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></label>${edit && l.type === 'file' ? `<small class="muted">${T('Zostaw puste, aby zachować obecny plik.')}</small>` : ''}</div>
@@ -1402,14 +1429,14 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     general: () => ({ title: T('Ogólne'), items: [
       android || desktop ? tog('autostart', T('Uruchom aplikację po starcie systemu'), android ? T('Może nie działać na wszystkich urządzeniach') : '', () => { if (A && A.setAutostart) A.setAutostart(S.autostart); if (D && D.setAutostart) D.setAutostart(S.autostart); }) : null,
       tog('lastOnStart', T('Włącz ostatnio oglądany kanał po uruchomieniu aplikacji'), '', () => { if (!S.lastOnStart && A && A.remember) A.remember(''); }),
-      android ? tog('confirmExit', T('Potwierdź wyjście ponownym naciśnięciem Wstecz')) : null,
+      android || TV ? tog('confirmExit', T('Potwierdź wyjście ponownym naciśnięciem Wstecz')) : null,
       canCook() ? opt('cookies', T('Okna o plikach cookie'), COOK) : null,
       { type: 'text', key: 'ua', label: 'User-Agent', ph: T('Nie ustawiono') },
       { type: 'text', key: 'udpProxy', label: T('UDP proxy (adres:port)'), ph: T('Nie ustawiono') },
       isTv && FOLD ? act(T('Folder zapisu'), () => FOLD.pick(), String(FOLD.dir())) : null,
       isTv && FOLD && !FOLD.standard() ? act(T('Przywróć domyślny folder zapisu'), () => { FOLD.reset(); renderPanel(); }) : null,
-      act(T('Zapisz dane'), exportData, T('Listy, ulubione i ustawienia do pliku')),
-      act(T('Wczytaj dane'), importData, T('Z pliku zapisanego wcześniej')),
+      TV ? null : act(T('Zapisz dane'), exportData, T('Listy, ulubione i ustawienia do pliku')),
+      TV ? null : act(T('Wczytaj dane'), importData, T('Z pliku zapisanego wcześniej')),
     ] }),
     lists: () => ({ title: T('Listy kanałów'), items: [
       ...sortedLists().map((l) => ({ type: 'list', l })),
@@ -1485,7 +1512,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       opt('font', T('Rozmiar czcionki'), [['s', T('Mała')], ['m', T('Średnia')], ['l', T('Duża')], ['xl', T('Bardzo duża')]], null, () => { applyLook(); renderRows(); }),
       opt('alpha', T('Przezroczystość interfejsu, %'), [0, 10, 15, 25, 40, 60].map((n) => [n, String(n)]), null, applyLook),
       head(T('Przewodnik TV')),
-      isTv && A.natData ? tog('fastTv', T('Szybki ekran kanałów'), T('Listę i przewodnik rysuje program, a nie strona. Wyłącz, gdy coś źle wygląda.'), () => location.reload()) : null,
+      android && isTv && A.natData ? tog('fastTv', T('Szybki ekran kanałów'), T('Listę i przewodnik rysuje program, a nie strona. Wyłącz, gdy coś źle wygląda.'), () => location.reload()) : null,
       tog('showPreview', T('Pokaż podgląd wideo'), '', () => { applyLook(); P.place(); }),
       tog('showNum', T('Pokaż numery kanałów'), '', renderRows),
       S.showNum ? tog('numList', T('Numery z listy dostawcy'), T('Wyłączone: w każdej grupie od 1'), renderRows) : null,
@@ -1578,7 +1605,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     return `<span class="lcard"><b>${esc(l.name)}</b><span class="tags">${tags.join('')}</span>${n.length ? `<small class="nums">${esc(n.join(' · '))}</small>` : ''}${d.length ? `<small>${esc(d.join('\n'))}</small>` : ''}${er.map((x) => `<small class="er">${esc(x)}</small>`).join('')}</span>`;
   }
   function moveList(l, d) { const i = lists.indexOf(l), j = i + d; if (j < 0 || j >= lists.length) return; lists.splice(i, 1); lists.splice(j, 0, l); saveLists(); rebuild(); renderPanel(); }
-  function openUrl(u) { if (A && A.openUrl) A.openUrl(u); else if (D && D.openUrl) D.openUrl(u); else window.open(u, '_blank', 'noopener'); }
+  function openUrl(u) { if (A && A.openUrl) A.openUrl(u); else if (D && D.openUrl) D.openUrl(u); else if (TV) toast(u.split('?')[0], 8000); /* adres do wpisania w telefonie */ else window.open(u, '_blank', 'noopener'); }
   let pSel = 0;
   async function openSettings() {
     if (S.pinOn && S.pinSettings && !(await askPin())) return;
@@ -2073,7 +2100,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
   function setView(v) {
     activeNav = v;
     view = v === 'fav' ? 'live' : v;
-    clearTimeout(vodFree); if (android && !isVodView()) vodFree = setTimeout(() => { if (!isVodView()) { vodDrop(); $('#vgrid').innerHTML = ''; } }, 600000); // po 10 minutach oglądania telewizji filmy oddają pamięć
+    clearTimeout(vodFree); if ((android || TV) && !isVodView()) vodFree = setTimeout(() => { if (!isVodView()) { vodDrop(); $('#vgrid').innerHTML = ''; } }, 600000); // po 10 minutach oglądania telewizji filmy oddają pamięć
     $$('#rail .ri').forEach(b => {
       const current = b.dataset.nav === activeNav;
       b.classList.toggle('cur', current);
@@ -2178,9 +2205,9 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       if (zone === 'empty') { toRail(); return true; }
       if (zone === 'cells') { zone = 'rows'; renderRows(); showInfo(); return true; }
       if (zone !== 'rail') { zone = 'rail'; zoneIdx = Math.max(0, $$('#rail .ri').findIndex((b) => b.classList.contains('cur'))); paintFocus(); return true; }
-      if (android) {
+      if (android || TV) {
         if (S.confirmExit && Date.now() - lastBack > 2500) { lastBack = Date.now(); toast(T('Naciśnij Wstecz ponownie, aby wyjść.'), 2500); return true; }
-        A.exit(); return true;
+        (A || TV).exit(); return true;
       }
       return true;
     }

@@ -1,0 +1,24 @@
+/* Telewizor: ekran zawsze 1280 × 720, bez motywu i języka w rogu (są w ustawieniach) */
+body{overflow:hidden}
+#paker-bar{display:none!important}
+html.paker-bar #app>header.top{padding-right:14px!important}
+/* obraz odtwarzacza Samsunga leży pod stroną: na pełnym ekranie nic go nie zasłania */
+html.and.fsmode #app,html.and.fsmode body{background:transparent!important}
+html.nogap #paker-set .ps-seg>*+*{margin-left:6px}
+@supports not (aspect-ratio:1/1){
+  #pv{width:408px;height:229px}
+  .vp{height:0;padding-bottom:150%}
+  .vp>:not(img){position:absolute;top:44%}
+  .vpost{height:12.75rem}
+}
+/* 2018 rok (Chromium 53 i 56) nie zna siatki: to samo rozłożenie zwykłymi wierszami */
+@supports not (display:grid){
+  #vgrid{display:flex;flex-wrap:wrap;align-content:flex-start}
+  #vgrid>.vc{flex:none;width:8.5rem;margin:0 12px 14px 0}
+  html.tv .lbox,html.tv #dlg.srch .sres:not(:empty){display:flex;flex-wrap:wrap;align-content:flex-start}
+  html.tv .lbox>*{flex:0 0 100%;margin-bottom:8px}
+  html.tv .lbox>.fl.half{flex:0 0 48%;margin-right:2%}
+  html.tv .lbox>[data-for="xt"]:not([hidden]){display:flex;flex-wrap:wrap}
+  html.tv .lbox>[data-for="xt"]>.fl{flex:0 0 48%;margin:0 2% 8px 0}
+  html.tv #dlg.srch .sres>*{flex:0 0 48%;margin:0 2% 4px 0}
+}
