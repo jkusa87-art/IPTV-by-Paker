@@ -1156,10 +1156,11 @@
     const r = await recCmd('add', a); if (r.error || !r.items) { toast(T('Tego kanału nie da się nagrać.'), 5000); return; }
     if (!soon) toast(T('Zaplanowano nagranie: {n}', { n: o.title || c.name }) + '. ' + (android ? T('Urządzenie musi być wtedy włączone.') : T('Program musi być wtedy włączony, a komputer nie może spać.')), 7000);
   }
+  const recNote = () => T('Nagrywaj tylko na własny użytek. Nie publikuj nagrań bez zgody.');
   function recDialog(c) {
     const x = recOf(c); if (x) { recCmd('stop', { id: x.id }); return; }
     const now = Date.now(), p = progAt(c, now).p, t = p ? p[2] : '', add = (end) => () => recAdd(c, { title: t, end });
-    menu(T('Nagraj') + ': ' + c.name, [...(p ? [[T('Do końca programu: {t} ({h})', { t: p[2], h: hm(p[1]) }), add(p[1] + 300000)]] : []), ...[[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h']].map(([m, n]) => [n, add(now + m * 60000)]), [T('Aż zatrzymam (najwyżej 8 godzin)'), add(now + 8 * 3600000)]]);
+    menu(T('Nagraj') + ': ' + c.name, [...(p ? [[T('Do końca programu: {t} ({h})', { t: p[2], h: hm(p[1]) }), add(p[1] + 300000)]] : []), ...[[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h']].map(([m, n]) => [n, add(now + m * 60000)]), [T('Aż zatrzymam (najwyżej 8 godzin)'), add(now + 8 * 3600000)]], recNote());
   }
   const recMB = (b) => (b >= 1e9 ? new Intl.NumberFormat(LANG, { maximumFractionDigits: 1 }).format(b / 1e9) + ' GB' : new Intl.NumberFormat(LANG).format(Math.round(b / 1e6)) + ' MB');
   function recRender(first) {
@@ -1171,8 +1172,8 @@
       return `<button class="rcrow" data-id="${esc(x.id)}">${logoTag({ name: x.chan, logo: x.logo }, 'cl')}<span class="rct"><b>${esc(x.title || x.chan)}</b><small>${x.title ? esc(x.chan) + ' · ' : ''}${esc(when)}</small></span><span class="rcs">${st}</span></button>`;
     };
     const info = [recs.dir ? esc(recs.dir) : '', recs.free >= 0 ? T('Wolne miejsce: {n}', { n: recMB(recs.free) }) : ''].filter(Boolean).join(' · '), dirB = desktop ? `<button class="btn" data-id="@dir">${T('Otwórz folder')}</button>` : '';
-    const h = l.length ? `<div class="recs"><div class="rchd"><h2>${T('Nagrania')}</h2><span class="muted">${info}</span>${dirB}</div>${l.map(row).join('')}</div>`
-      : `<div class="recs empty-content"><img class="anim" src="icon-anim.webp" alt=""><h2>${T('Nie masz jeszcze nagrań')}</h2><p>${isTv ? T('Aby nagrać kanał, przytrzymaj na nim OK i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.') : android ? T('Przytrzymaj kanał palcem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.') : T('Aby nagrać kanał, przytrzymaj OK albo kliknij go prawym przyciskiem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.')}</p>${info ? `<p class="small">${info}</p>` : ''}<div class="empty-actions">${dirB}</div></div>`;
+    const h = l.length ? `<div class="recs"><div class="rchd"><h2>${T('Nagrania')}</h2><span class="muted">${info}</span>${dirB}</div><p class="muted small">${recNote()}</p>${l.map(row).join('')}</div>`
+      : `<div class="recs empty-content"><img class="anim" src="icon-anim.webp" alt=""><h2>${T('Nie masz jeszcze nagrań')}</h2><p>${isTv ? T('Aby nagrać kanał, przytrzymaj na nim OK i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.') : android ? T('Przytrzymaj kanał palcem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.') : T('Aby nagrać kanał, przytrzymaj OK albo kliknij go prawym przyciskiem i wybierz „Nagraj”. Przyszły program nagrasz, wybierając go w przewodniku.')}</p>${info ? `<p class="small">${info}</p>` : ''}<p class="muted small">${recNote()}</p><div class="empty-actions">${dirB}</div></div>`;
     if (!first && box._rec === h && box.querySelector('.recs')) return; const a = document.activeElement, id = a && a.closest('#empty') ? a.dataset.id : '', top = box.scrollTop; box._rec = h; box.innerHTML = h; box.scrollTop = top;
     if (id) { const b = $$('#empty button').find((q) => q.dataset.id === id) || $('#empty button'); if (b) b.focus({ preventScroll: true }); else if (zone === 'empty') toRail(); }
   }
@@ -1225,8 +1226,8 @@
     if (e.target.id === 'dlg') { closeDialog(); return; }
     const b = e.target.closest('[data-a]'); if (b && dlgActs && dlgActs[b.dataset.a]) dlgActs[b.dataset.a](b);
   });
-  function menu(title, items) {
-    dialog(`<h2>${esc(title)}</h2><div class="mlist">${items.map((it, i) => `<button class="mi" data-a="m${i}">${esc(it[0])}</button>`).join('')}</div>`,
+  function menu(title, items, note) {
+    dialog(`<h2>${esc(title)}</h2>${note ? `<p class="muted small">${esc(note)}</p>` : ''}<div class="mlist">${items.map((it, i) => `<button class="mi" data-a="m${i}">${esc(it[0])}</button>`).join('')}</div>`,
       Object.fromEntries(items.map((it, i) => ['m' + i, () => { closeDialog(); it[1](); }])));
   }
   function confirmDlg(text, yes) {

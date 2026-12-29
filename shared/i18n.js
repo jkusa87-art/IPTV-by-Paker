@@ -6307,6 +6307,21 @@
 "Каналы вашего провайдера воспроизводятся в программе. Добавьте список M3U или Xtream.",
 "Sağlayıcınızın kanalları programın içinde oynar. Bir M3U veya Xtream listesi ekleyin.",
 "您的服务商频道可在程序内播放。请添加 M3U 或 Xtream 列表。"
+],
+"Nagrywaj tylko na własny użytek. Nie publikuj nagrań bez zgody.": [
+"Record for personal use only. Do not publish recordings without permission.",
+"Nur für den eigenen Gebrauch aufnehmen. Aufnahmen nicht ohne Erlaubnis veröffentlichen.",
+"Enregistrez uniquement pour votre usage personnel. Ne publiez pas les enregistrements sans autorisation.",
+"Graba solo para uso personal. No publiques las grabaciones sin permiso.",
+"Registra solo per uso personale. Non pubblicare le registrazioni senza permesso.",
+"Grave apenas para uso pessoal. Não publique gravações sem autorização.",
+"Neem alleen op voor eigen gebruik. Publiceer opnames niet zonder toestemming.",
+"Nahrávejte jen pro vlastní potřebu. Nahrávky nezveřejňujte bez souhlasu.",
+"Nahrávajte len pre vlastnú potrebu. Nahrávky nezverejňujte bez súhlasu.",
+"Записуйте лише для особистого користування. Не публікуйте записи без дозволу.",
+"Записывайте только для личного пользования. Не публикуйте записи без разрешения.",
+"Yalnızca kişisel kullanım için kaydedin. Kayıtları izinsiz yayınlamayın.",
+"仅供个人使用。未经许可请勿发布录音。"
 ]
 };
   function pick(saved, system) {

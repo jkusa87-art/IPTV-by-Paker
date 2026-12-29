@@ -1,4 +1,9 @@
-## IPTV by Paker 2.12.1
+## IPTV by Paker 2.12.2
+
+- **Przy nagrywaniu jest informacja**, że nagrywać można tylko na własny użytek, a nagrań nie wolno publikować bez zgody.
+- **Recording now shows a note** that it is for personal use only and that recordings must not be published without permission.
+
+Z wersji 2.12.1 / From version 2.12.1:
 
 - **„Serwisy TV” są teraz na końcu menu** i jest przy nich jasno napisane, że to skróty do oficjalnych stron.
 - Jeśli nie masz jeszcze listy kanałów, dodasz ją od razu z tej zakładki.
