@@ -32,12 +32,14 @@ function plain(v) {
 function css(text) {
   text = text.replace(/\/\*[^]*?\*\//g, '').replace(/([^{}]+)\{([^{}]*)\}/g, (all, sel, body) => {
     if (/^\s*(@|from|to|\d+%)/.test(sel)) return all;
-    const list = [].concat(...split(sel.trim()).map(flat)), old = list.filter((s) => !/:has\(|:focus-visible/.test(s)), fresh = list.filter((s) => !old.includes(s));
+    const list = [].concat(...split(sel.trim()).map(flat)), old = list.filter((s) => !/:has\(|:focus-visible/.test(s)); let fresh = list.filter((s) => !old.includes(s));
     body = body.split(';').map((x) => { const m = /^\s*([\w-]+)\s*:([^]*)$/.exec(x); if (!m || !/\b(min|max|clamp)\(/.test(m[2])) return x; const v = plain(m[2]); return m[1].startsWith('--') || /calc\(/.test(m[2]) ? `${m[1]}:${v}` : `${m[1]}:${v};${x}`; }).join(';');
     body = body.replace(/display:\s*grid;\s*place-items:\s*center/, 'display: flex; align-items: center; justify-content: center').replace(/hsl\(((?:[^,%])+?) ([\d.]+%) ([\d.]+%)\)/g, 'hsl($1, $2, $3)');
     const g = body.match(/(?:^|;)\s*gap:\s*(\d+px)/), flex = /display:\s*(inline-)?flex/.test(body), grid = /display:\s*grid/.test(body);
     let r = '';
     if (old.length) r += `${old.join(', ')} {${body}}\n`;
+    /* :focus-visible zna dopiero Chromium 86 (Samsung od 2022 roku), a na telewizorze jest tylko pilot, więc wystarcza :focus */
+    fresh = fresh.map((s) => s.replace(/:focus-visible/g, ':focus'));
     for (const s of fresh) r += `${s} {${body}}\n`; // osobno, bo nieznany selektor unieważnia całą listę
     if (g && !grid && old.length) { const col = /flex-direction:\s*column/.test(body); r += old.map((s) => `${/^html\b/.test(s) ? s.replace(/^html/, 'html.nogap') : 'html.nogap ' + s} > * + *`).join(', ') + ` { ${col ? 'margin-top' : 'margin-left'}: ${g[1]}; }\n`; }
     return r;

@@ -1,4 +1,13 @@
-## IPTV by Paker 2.12.2
+## IPTV by Paker 2.12.3
+
+- **Samsung:** z filmu i kanału na pełnym ekranie zniknęła pionowa kreska (pasek przewijania grup).
+- **Klawiatura na telewizorze ma strzałki kursora** obok spacji: literę w środku adresu poprawisz bez kasowania reszty.
+- **Samsung i LG:** widać, na którym polu i przycisku stoi pilot, np. „Anuluj” albo „Dodaj” przy dodawaniu listy.
+- **Samsung:** the vertical line (the groups scrollbar) no longer shows over full-screen video.
+- **The TV keyboard has cursor arrows** next to the space bar, so you can fix a letter in the middle without deleting the rest.
+- **Samsung and LG:** the field or button selected with the remote is now clearly highlighted.
+
+Z wersji 2.12.2 / From version 2.12.2:
 
 - **Przy nagrywaniu jest informacja**, że nagrywać można tylko na własny użytek, a nagrań nie wolno publikować bez zgody.
 - **Recording now shows a note** that it is for personal use only and that recordings must not be published without permission.

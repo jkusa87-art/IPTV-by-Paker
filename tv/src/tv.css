@@ -3,6 +3,9 @@ body{overflow:hidden}
 #paker-bar{display:none!important}
 html.paker-bar #app>header.top{padding-right:14px!important}
 /* obraz odtwarzacza Samsunga leży pod stroną: na pełnym ekranie nic go nie zasłania */
+/* Samsung rysował na filmie pasek przewijania listy grup, choć lista jest ukryta: na pełnym ekranie listy nie mają pasków */
+html.fsmode #rail,html.fsmode #glist,html.fsmode #rows,html.fsmode #vclist,html.fsmode #vgrid,html.fsmode #empty,html.fsmode #sites,html.fsmode #pBody{overflow:hidden!important}
+html.fsmode #body ::-webkit-scrollbar{display:none}
 html.and.fsmode #app,html.and.fsmode body{background:transparent!important}
 html.nogap #paker-set .ps-seg>*+*{margin-left:6px}
 @supports not (aspect-ratio:1/1){

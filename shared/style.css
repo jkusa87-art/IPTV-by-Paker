@@ -99,6 +99,7 @@ b.nl{display:inline-flex;align-items:center;justify-content:center;background:va
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:.5rem 1rem;cursor:pointer;min-height:2.3rem}
 .btn:hover,.btn:focus-visible{border-color:var(--acc);outline:none}
 .btn:focus-visible{box-shadow:0 0 0 2px var(--acc)}
+html.tv .btn:focus-visible,html.tv .seg button:focus-visible{outline:3px solid var(--txt);outline-offset:2px} /* z kanapy widać, na którym przycisku stoi pilot */
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#04101f;font-weight:600}
 .btn.big{margin-top:14px;font-size:1.1rem;padding:.7rem 1.4rem}
 
@@ -106,7 +107,7 @@ b.nl{display:inline-flex;align-items:center;justify-content:center;background:va
 #player{position:fixed;display:none;background:#000;z-index:2}
 #player.fs{z-index:40}
 #player video{width:100%;height:100%;display:block;background:#000}
-html.fsmode header.top,html.fsmode #body{visibility:hidden}
+html.fsmode header.top,html.fsmode #body{visibility:hidden;opacity:0} /* opacity: stare telewizory rysują pasek przewijania ukrytej listy */
 html.fsmode #paker-ad,html.fsmode #paker-fb,html.fsmode [class^="paker-fb"],html.fsmode #paker-bar,html.fsmode #paker-lang-pop,html.fsmode #paker-set{display:none!important}
 .langsel[hidden]{display:none}
 html.fsmode body{padding-bottom:0!important}

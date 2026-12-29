@@ -29,6 +29,12 @@ const live = Array.from({ length: 12 }, (_, i) => ({ num: i + 1, name: 'Kanał '
     const cdp = await ctx.newCDPSession(p), key = async (c) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, windowsVirtualKeyCode: c, key: 'Unidentified' }); await p.waitForTimeout(150); }, back = kind === 'lg' ? 461 : 10009, press = async (k) => { await p.keyboard.press(k); await p.waitForTimeout(150); };
     const ev = (fn, a) => p.evaluate(fn, a), av = (n) => ev((x) => window.__av.filter((c) => c[0] === x).map((c) => c.slice(1)), n), full = () => ev(() => document.documentElement.classList.contains('fsmode'));
     assert.equal(await p.locator('#rail [data-nav=sites]').count(), 0); assert.equal(await p.locator('#rail [data-nav=rec]').count(), 0);
+    { // uwagi z prawdziwego Samsunga: na pełnym ekranie nic nie zostaje z list (pasek przewijania grup), a przycisk pod pilotem jest wyraźnie zaznaczony
+      const seen = await ev(() => { const h = document.documentElement, st = (q) => getComputedStyle(document.querySelector(q)); h.classList.add('fsmode'); const r = [st('#body').opacity, ...['#rail', '#glist', '#rows', '#vclist', '#vgrid'].map((q) => st(q).overflowY)]; h.classList.remove('fsmode'); return r.concat(st('#body').opacity, st('#glist').overflowY); });
+      assert.deepEqual(seen, ['0', 'hidden', 'hidden', 'hidden', 'hidden', 'hidden', '1', 'auto']); assert.ok(!/:focus-visible/.test(fs.readFileSync(out + '/app/style.css', 'utf8')));
+      const ring = await ev(() => { const x = document.createElement('div'); x.innerHTML = '<button class="btn">a</button><button class="btn pri">b</button>'; document.querySelector('#app').append(x); const o = [...x.children].map((e) => { const was = getComputedStyle(e).outlineStyle; e.focus(); return [was, getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineWidth]; }); x.remove(); return o; });
+      assert.deepEqual(ring, [['none', 'solid', '3px'], ['none', 'solid', '3px']]);
+    }
     await press('ArrowDown'); await press('Enter'); await p.waitForTimeout(300); // OK na kanale: podgląd
     if (kind === 'samsung') {
       assert.ok((await ev(() => window.__keys)).includes('MediaPlayPause')); assert.match((await av('open'))[0][0], /\/u\/p\/2\.ts$/); assert.equal((await av('play')).length, 1);
