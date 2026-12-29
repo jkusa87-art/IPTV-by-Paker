@@ -67,6 +67,13 @@ class ResponsiveLayoutTest {
                     instrumentation.sendKeyDownUpSync(if (horizontal) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT)
                 }
                 await(scenario, "document.activeElement?.id==='emptyAdd'")
+                val prefs = instrumentation.targetContext.getSharedPreferences("iptv", android.content.Context.MODE_PRIVATE)
+                if (!prefs.getBoolean("askedTv", false)) { // pierwsze OK z pilota: jednorazowe pytanie, czy to telewizor
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                    await(scenario, "!!document.querySelector('#dlg [data-a=yes]')&&!document.querySelector('#dlg').hidden")
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); await(scenario, "document.querySelector('#dlg').hidden")
+                    assertTrue(prefs.getBoolean("askedTv", false)); eval(scenario, "document.querySelector('#emptyAdd').focus();true"); await(scenario, "document.activeElement?.id==='emptyAdd'")
+                }
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
                 await(scenario, "!!document.querySelector('#lType')&&!document.querySelector('#dlg').hidden")
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
