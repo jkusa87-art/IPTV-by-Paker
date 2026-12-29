@@ -7,7 +7,7 @@
   <a href="https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest"><img src="https://img.shields.io/github/v/release/jkusa87-art/IPTV-by-Paker?label=pobierz&style=for-the-badge&color=f08a24" alt="Najnowsza wersja"></a>
   <a href="https://github.com/jkusa87-art/IPTV-by-Paker/releases"><img src="https://img.shields.io/github/downloads/jkusa87-art/IPTV-by-Paker/total?label=pobrania&style=for-the-badge" alt="Liczba pobrań"></a>
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/licencja-GPL%20v3-green?style=for-the-badge" alt="GPL v3"></a>
-  <img src="https://img.shields.io/badge/działa%20na-Windows%20%7C%20Android%20%7C%20Linux%20%7C%20macOS-blue?style=for-the-badge" alt="Windows | Android | Linux | macOS">
+  <img src="https://img.shields.io/badge/działa%20na-Windows%20%7C%20Android%20%7C%20Linux-blue?style=for-the-badge" alt="Windows | Android | Linux">
   <a href="https://pakersoft.com/pomoc/?app=iptv&lang=pl"><img src="https://img.shields.io/badge/instrukcja-jak%20to%20działa-7c3aed?style=for-the-badge" alt="Instrukcja: jak to działa"></a>
   <a href="https://pakersoft.com/?app=iptv"><img src="https://img.shields.io/badge/strona-pakersoft.com-c2410c?style=for-the-badge" alt="pakersoft.com"></a>
 </p>
@@ -16,7 +16,7 @@
 
 **Telewizja internetowa z przewodnikiem TV.**
 
-Dodaj listę od swojego dostawcy (adres lub plik M3U, Xtream Codes albo portal Stalker z adresem MAC) i przełączaj kanały jak w telewizorze: grupy, przewodnik TV z podglądem, pełny ekran z paskiem informacji, cyfry i Kanał+/−. Działa na Android TV, telefonach, Windows, Linux i macOS. Filmy i seriale są już dostępne, nagrywanie pojawi się w kolejnej wersji.
+Dodaj listę od swojego dostawcy (adres lub plik M3U, Xtream Codes albo portal Stalker z adresem MAC) i przełączaj kanały jak w telewizorze: grupy, przewodnik TV z podglądem, pełny ekran z paskiem informacji, cyfry i Kanał+/−. Działa na Android TV, telefonach, Windows i Linux. Filmy i seriale są już dostępne, nagrywanie pojawi się w kolejnej wersji.
 
 ## 📥 Pobierz
 
@@ -28,8 +28,6 @@ Zawsze najnowsza wersja. Za darmo i bez konta.
 | **Windows 7, 8.1 i komputery 32-bitowe** (wersja testowa) | [`IPTV-Windows7.exe`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Windows7.exe) – niesprawdzone na prawdziwym Windows 7 |
 | **Android** | [`IPTV-Android.apk`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Android.apk) |
 | **Linux** | [`IPTV-Linux.AppImage`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Linux.AppImage) |
-| **macOS** | [`IPTV-macOS-AppleSilicon.dmg`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-macOS-AppleSilicon.dmg) |
-| **macOS** | [`IPTV-macOS-Intel.dmg`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-macOS-Intel.dmg) |
 
 Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego podpisu cyfrowego. Sumy kontrolne są w pliku `SHA256SUMS.txt` przy wydaniu.
 
@@ -80,13 +78,13 @@ Coś nie działa albo czegoś brakuje? **[Napisz albo nagraj wiadomość głosow
 
 ---
 
-**Telewizja internetowa z przewodnikiem TV** — darmowy odtwarzacz IPTV z rodziny programów Paker dla **Android TV, Androida, Windows, Linuxa i macOS**. Bez konta i bez opłat. [English](README.en.md)
+**Telewizja internetowa z przewodnikiem TV** — darmowy odtwarzacz IPTV z rodziny programów Paker dla **Android TV, Androida, Windows i Linuxa**. Bez konta i bez opłat. [English](README.en.md)
 
 Program nie hostuje ani nie retransmituje kanałów. Odtwarza listy M3U/Xtream, które dodasz. Dostępność i logowanie zależą od nadawcy.
 
 ## Co potrafi
 
-- **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS), **Stalker** (adres portalu i MAC; kanały na żywo i przewodnik, w programie na Windows, Linux, Mac i Android). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
+- **Listy kanałów**: adres M3U/M3U8, plik M3U, **Xtream Codes** (serwer, użytkownik, hasło; format TS lub HLS), **Stalker** (adres portalu i MAC; kanały na żywo i przewodnik, w programie na Windows, Linux i Android). Kilka list naraz, włączanie/wyłączanie, kolejność, aktualizacja przy starcie.
 - **TV na żywo** jak w telewizorze: menu po lewej, grupy kanałów, **podgląd wideo** z opisem programu, **przewodnik TV (EPG)** z osią czasu i linią „teraz”.
 - **Przewodnik TV z XMLTV** (także `.xml.gz`) – adres z listy (`url-tvg`) albo własny; dopasowanie po `tvg-id` i nazwie kanału.
 - **Archiwum (catch-up)**: wybierz miniony program w przewodniku (Xtream Codes, `catchup`/`catchup-source` z list M3U).
@@ -118,7 +116,6 @@ Najnowsza wersja: **[Releases](https://github.com/jkusa87-art/IPTV-by-Paker/rele
 | Windows 10/11 (64-bit) | `IPTV-Windows.exe` |
 | Android / Android TV | `IPTV-Android.apk` |
 | Linux | `IPTV-Linux.AppImage` |
-| macOS | `IPTV-macOS-AppleSilicon.dmg`, `IPTV-macOS-Intel.dmg` |
 
 Program jest też dostępny w **Menedżerze Paker**.
 

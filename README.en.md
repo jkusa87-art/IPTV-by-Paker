@@ -7,7 +7,7 @@
   <a href="https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest"><img src="https://img.shields.io/github/v/release/jkusa87-art/IPTV-by-Paker?label=download&style=for-the-badge&color=f08a24" alt="Latest version"></a>
   <a href="https://github.com/jkusa87-art/IPTV-by-Paker/releases"><img src="https://img.shields.io/github/downloads/jkusa87-art/IPTV-by-Paker/total?label=downloads&style=for-the-badge" alt="Downloads"></a>
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-GPL%20v3-green?style=for-the-badge" alt="GPL v3"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Linux%20%7C%20macOS-blue?style=for-the-badge" alt="Windows | Android | Linux | macOS">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Linux-blue?style=for-the-badge" alt="Windows | Android | Linux">
   <a href="https://pakersoft.com/pomoc/?app=iptv&lang=en"><img src="https://img.shields.io/badge/guide-how%20it%20works-7c3aed?style=for-the-badge" alt="Guide: how it works"></a>
   <a href="https://pakersoft.com/?app=iptv"><img src="https://img.shields.io/badge/website-pakersoft.com-c2410c?style=for-the-badge" alt="pakersoft.com"></a>
 </p>
@@ -16,7 +16,7 @@
 
 **Internet TV with a TV guide.**
 
-Add the playlist from your provider (M3U address or file, or Xtream Codes) and zap like on a TV: groups, TV guide with preview, full screen with an info bar, number keys and Channel+/−. Works on Android TV, phones, Windows, Linux and macOS. Movies and series are available now; recording is coming in a later version.
+Add the playlist from your provider (M3U address or file, or Xtream Codes) and zap like on a TV: groups, TV guide with preview, full screen with an info bar, number keys and Channel+/−. Works on Android TV, phones, Windows and Linux. Movies and series are available now; recording is coming in a later version.
 
 ## 📥 Download
 
@@ -28,8 +28,6 @@ Always the latest version. Free, no account needed.
 | **Windows 7, 8.1 and 32-bit computers** (test version) | [`IPTV-Windows7.exe`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Windows7.exe) – not checked on a real Windows 7 |
 | **Android** | [`IPTV-Android.apk`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Android.apk) |
 | **Linux** | [`IPTV-Linux.AppImage`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-Linux.AppImage) |
-| **macOS** | [`IPTV-macOS-AppleSilicon.dmg`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-macOS-AppleSilicon.dmg) |
-| **macOS** | [`IPTV-macOS-Intel.dmg`](https://github.com/jkusa87-art/IPTV-by-Paker/releases/latest/download/IPTV-macOS-Intel.dmg) |
 
 Windows may show a SmartScreen warning because the files have no paid digital signature. Checksums are in `SHA256SUMS.txt` next to the release.
 
@@ -80,7 +78,7 @@ Something not working or missing? **[Write or record a voice message](https://pa
 
 ---
 
-**Internet TV with a TV guide** — a free IPTV player from the Paker family for **Android TV, Android, Windows, Linux and macOS**. No account, no fees. [Polski](README.md)
+**Internet TV with a TV guide** — a free IPTV player from the Paker family for **Android TV, Android, Windows and Linux**. No account, no fees. [Polski](README.md)
 
 The program does not host or rebroadcast channels. It plays the M3U/Xtream playlists you add.
 
