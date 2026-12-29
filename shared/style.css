@@ -452,3 +452,4 @@ html.tv .lbox>[data-for="st"]:not([hidden]){display:contents}
 #subs[data-s=s]{font-size:clamp(14px,4vh,64px)}#subs[data-s=l]{font-size:clamp(21px,6.8vh,104px)}html:not(.fsmode) #subs{display:none}
 .subr{max-height:52vh;overflow:auto}.subr .mi span{display:block;overflow-wrap:anywhere}.subr small{display:block;opacity:.8}
 @media (orientation:portrait){#subs{font-size:clamp(16px,2.6vh,40px)}#subs[data-s=s]{font-size:clamp(13px,2vh,32px)}#subs[data-s=l]{font-size:clamp(20px,3.4vh,52px)}}
+.tvown{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.tvown span{flex:1;min-width:14rem}

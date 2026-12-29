@@ -351,11 +351,12 @@
     rw: ic('<path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/>', 22), ff: ic('<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z" fill="currentColor"/>', 22),
     cc: ic('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 10.5a2.5 2.5 0 1 0 0 3M17 10.5a2.5 2.5 0 1 0 0 3"/>', 22),
     help: ic('<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2.9-1.2 1.9M12 17.2v.1"/>'),
+    ext: ic('<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>'),
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
   };
   const NAV = [
-    ['sites', T('Serwisy TV'), IC.series], ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
-    ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark],
+    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
+    ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark], ['sites', T('Serwisy TV'), IC.ext],
   ];
   $('#app').innerHTML = `
   <header class="top">
@@ -2022,11 +2023,12 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
   async function openSites() { if (S.pinOn && !(await askPin())) return; setView('sites'); zone = 'sites'; paintFocus(); const f = $('#sites .tvgo'); if (f) f.focus(); }
   function renderSites() {
     const own = store.get('sites', []).filter((x) => x && siteUrl(x.u)), all = SITES.concat(own), d = $('#sites');
-    d.innerHTML = `<div id="tvSites"><h2>${T('Serwisy TV')}</h2><p class="muted small">${T('Oglądaj na swoich kontach. Serwis otwiera się w osobnym oknie i pamięta logowanie.')}</p>
-      <div class="tvs">${all.map((x, i) => `<div class="tvsite"><button type="button" class="tvgo" data-s="${i}"><b data-h="${i}">${esc(x.n.slice(0, 1))}</b><span>${esc(x.n)}${x.free ? `<small>${T('są darmowe kanały')}</small>` : ''}</span></button>${i >= SITES.length ? `<button type="button" class="tvrm" data-r="${i - SITES.length}" aria-label="${T('Usuń')}: ${esc(x.n)}">${IC.x}</button>` : ''}</div>`).join('')}
+    d.innerHTML = `<div id="tvSites"><h2>${T('Serwisy TV')}</h2><p class="muted small">${T('To skróty do oficjalnych stron. Otwierają się w osobnym oknie, a oglądasz tam na swoim koncie danego serwisu.')}</p>${lists.length ? '' : `<div class="tvown"><span>${T('Kanały od Twojego dostawcy grają w programie. Aby je zobaczyć, dodaj listę M3U albo Xtream.')}</span><button type="button" class="btn pri" data-own>${IC.plus} ${T('Dodaj listę')}</button></div>`}
+      <div class="tvs">${all.map((x, i) => `<div class="tvsite"><button type="button" class="tvgo" data-s="${i}"><b data-h="${i}">${esc(x.n.slice(0, 1))}</b><span>${esc(x.n)}<small>${x.free ? T('strona serwisu, część kanałów za darmo') : T('strona serwisu')}</small></span></button>${i >= SITES.length ? `<button type="button" class="tvrm" data-r="${i - SITES.length}" aria-label="${T('Usuń')}: ${esc(x.n)}">${IC.x}</button>` : ''}</div>`).join('')}
         <div class="tvsite"><button type="button" class="tvgo" data-s="add"><b>${IC.plus}</b><span>${T('Dodaj serwis')}</span></button></div></div>
       <p class="muted small">${T('Darmowe kanały i ich lista zależą od serwisu i mogą się zmieniać.')}</p></div>`;
     d.onclick = async (e) => {
+      if (e.target.closest('[data-own]')) { if (!S.pinOn || !S.pinLists || await askPin()) { $('#rail [data-nav=live]').click(); addListDialog(); } return; }
       const g = e.target.closest('[data-s]'), x = e.target.closest('[data-r]'); zone = 'sites'; paintFocus();
       if (x) { own.splice(+x.dataset.r, 1); store.set('sites', own); renderSites(); return; } if (!g) return;
       if (g.dataset.s === 'add') await addSite(); else await openSite(all[+g.dataset.s]);

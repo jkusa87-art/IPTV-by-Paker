@@ -1,4 +1,11 @@
-## IPTV by Paker 2.12.0
+## IPTV by Paker 2.12.1
+
+- **„Serwisy TV” są teraz na końcu menu** i jest przy nich jasno napisane, że to skróty do oficjalnych stron.
+- Jeśli nie masz jeszcze listy kanałów, dodasz ją od razu z tej zakładki.
+- **“TV services” is now at the end of the menu**, with a clear note that these are shortcuts to official websites.
+- If you have no playlist yet, you can add one right from that tab.
+
+Z wersji 2.12.0 / From version 2.12.0:
 
 - **Własne napisy do filmów, seriali i nagrań:** w czasie filmu wybierz „Dźwięk i napisy” → „Dodaj napisy”.
 - **Z pliku:** .srt, .sub, .txt, .ass, .vtt, także spakowane w .zip. Polskie znaki rozpoznaje sam program.

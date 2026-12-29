@@ -3713,36 +3713,6 @@
 "TV hizmetleri",
 "电视服务"
 ],
-"Oglądaj na swoich kontach. Serwis otwiera się w osobnym oknie i pamięta logowanie.": [
-"Watch with your own accounts. The service opens in its own window and remembers your login.",
-"Mit eigenen Konten ansehen. Der Dienst öffnet sich in einem eigenen Fenster und merkt sich die Anmeldung.",
-"Regardez avec vos propres comptes. Le service s’ouvre dans sa fenêtre et se souvient de votre connexion.",
-"Mira con tus propias cuentas. El servicio se abre en su ventana y recuerda la sesión.",
-"Guarda con i tuoi account. Il servizio si apre in una finestra propria e ricorda l’accesso.",
-"Veja com as suas contas. O serviço abre numa janela própria e memoriza a sessão.",
-"Kijk met uw eigen accounts. De dienst opent in een eigen venster en onthoudt uw aanmelding.",
-"Sledujte se svými účty. Služba se otevře ve vlastním okně a pamatuje si přihlášení.",
-"Sledujte so svojimi účtami. Služba sa otvorí vo vlastnom okne a pamätá si prihlásenie.",
-"Дивіться зі своїми акаунтами. Сервіс відкривається в окремому вікні й пам’ятає вхід.",
-"Смотрите со своими аккаунтами. Сервис открывается в отдельном окне и помнит вход.",
-"Kendi hesaplarınızla izleyin. Hizmet ayrı pencerede açılır ve oturumu hatırlar.",
-"用您自己的帐号观看。服务会在独立窗口中打开并记住登录。"
-],
-"są darmowe kanały": [
-"has free channels",
-"kostenlose Sender",
-"chaînes gratuites",
-"tiene canales gratis",
-"canali gratuiti",
-"tem canais grátis",
-"gratis zenders",
-"má kanály zdarma",
-"má kanály zadarmo",
-"є безкоштовні канали",
-"есть бесплатные каналы",
-"ücretsiz kanallar var",
-"有免费频道"
-],
 "Dodaj serwis": [
 "Add service",
 "Dienst hinzufügen",
@@ -6277,6 +6247,66 @@
 "Машинный перевод",
 "Makine çevirisi",
 "机器翻译"
+],
+"strona serwisu, część kanałów za darmo": [
+"service website, some channels free",
+"Website des Dienstes, einige Sender kostenlos",
+"site du service, certaines chaînes gratuites",
+"web del servicio, algunos canales gratis",
+"sito del servizio, alcuni canali gratis",
+"site do serviço, alguns canais grátis",
+"website van de dienst, sommige zenders gratis",
+"web služby, některé kanály zdarma",
+"web služby, niektoré kanály zadarmo",
+"сайт сервісу, частина каналів безкоштовно",
+"сайт сервиса, часть каналов бесплатно",
+"servisin sitesi, bazı kanallar ücretsiz",
+"服务官网，部分频道免费"
+],
+"strona serwisu": [
+"service website",
+"Website des Dienstes",
+"site du service",
+"web del servicio",
+"sito del servizio",
+"site do serviço",
+"website van de dienst",
+"web služby",
+"web služby",
+"сайт сервісу",
+"сайт сервиса",
+"servisin sitesi",
+"服务官网"
+],
+"To skróty do oficjalnych stron. Otwierają się w osobnym oknie, a oglądasz tam na swoim koncie danego serwisu.": [
+"These are shortcuts to official websites. They open in a separate window, where you watch with your own account.",
+"Das sind Verknüpfungen zu offiziellen Websites. Sie öffnen sich in einem eigenen Fenster, wo du mit deinem Konto schaust.",
+"Ce sont des raccourcis vers les sites officiels. Ils s’ouvrent dans une autre fenêtre, où vous regardez avec votre compte.",
+"Son accesos directos a webs oficiales. Se abren en otra ventana, donde ves con tu propia cuenta.",
+"Sono collegamenti ai siti ufficiali. Si aprono in una finestra separata, dove guardi con il tuo account.",
+"São atalhos para sites oficiais. Abrem noutra janela, onde vê com a sua conta.",
+"Dit zijn snelkoppelingen naar officiële websites. Ze openen in een apart venster, waar je met je eigen account kijkt.",
+"Jsou to zkratky na oficiální weby. Otevřou se v samostatném okně, kde sledujete se svým účtem.",
+"Sú to skratky na oficiálne weby. Otvoria sa v samostatnom okne, kde sledujete so svojím účtom.",
+"Це ярлики на офіційні сайти. Вони відкриваються в окремому вікні, де ви дивитеся зі своїм обліковим записом.",
+"Это ярлыки на официальные сайты. Они открываются в отдельном окне, где вы смотрите со своей учётной записью.",
+"Bunlar resmî sitelere kısayollardır. Ayrı pencerede açılır; orada kendi hesabınızla izlersiniz.",
+"这些是官方网站的快捷方式，会在单独窗口中打开，您需用自己的账号观看。"
+],
+"Kanały od Twojego dostawcy grają w programie. Aby je zobaczyć, dodaj listę M3U albo Xtream.": [
+"Channels from your provider play inside the program. To see them, add an M3U or Xtream playlist.",
+"Die Sender deines Anbieters laufen im Programm. Füge dafür eine M3U- oder Xtream-Liste hinzu.",
+"Les chaînes de votre fournisseur s’affichent dans le programme. Ajoutez une liste M3U ou Xtream.",
+"Los canales de tu proveedor se ven dentro del programa. Añade una lista M3U o Xtream.",
+"I canali del tuo fornitore si vedono nel programma. Aggiungi una lista M3U o Xtream.",
+"Os canais do seu fornecedor são vistos no programa. Adicione uma lista M3U ou Xtream.",
+"Zenders van je aanbieder spelen in het programma. Voeg een M3U- of Xtream-lijst toe.",
+"Kanály od vašeho poskytovatele hrají přímo v programu. Přidejte seznam M3U nebo Xtream.",
+"Kanály od vášho poskytovateľa hrajú priamo v programe. Pridajte zoznam M3U alebo Xtream.",
+"Канали вашого постачальника відтворюються в програмі. Додайте список M3U або Xtream.",
+"Каналы вашего провайдера воспроизводятся в программе. Добавьте список M3U или Xtream.",
+"Sağlayıcınızın kanalları programın içinde oynar. Bir M3U veya Xtream listesi ekleyin.",
+"您的服务商频道可在程序内播放。请添加 M3U 或 Xtream 列表。"
 ]
 };
   function pick(saved, system) {
