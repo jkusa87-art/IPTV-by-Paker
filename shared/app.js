@@ -37,7 +37,7 @@
   const S = Object.assign({
     lastOnStart: true, confirmExit: false, autostart: false, ua: '', udpProxy: '',
     listsOnStart: true, listSort: 'custom',
-    epgPast: 2, epgDesc: true, epgEvery: 24, epgOnStart: true, epgOnLists: true, epgOff: [], epgExtra: [], epgFree: false, numList: false, cookies: '',
+    epgPast: 2, epgDesc: true, epgEvery: 24, epgOnStart: true, epgOnLists: true, epgOff: [], epgExtra: [], epgFree: false, autoNext: true, numList: false, cookies: '',
     accent: 'blue', font: 'm', alpha: 15, showNum: true, showLogo: true, showPreview: true, showAll: true, showCount: true, catsOnly: false,
     buffer: 'm', decoder: 'hw', afr: true, passthrough: true, tunnel: false, external: false, aspect: 'fit', retry: true, subs: false,
     rcChan: true, rcInvert: false, rcSeek: true, rcList: true,
@@ -190,7 +190,7 @@
     for (const u of S.epgExtra) if (src.indexOf(u) < 0) src.push(u);
     return src;
   }
-  let epgBusy = false; const EPGV = TV ? 5 : 4; // 5: na Samsungu i LG przewodnik jest krótszy, więc duży z poprzedniej wersji pobieramy jeszcze raz
+  let epgBusy = false; const EPGV = TV ? 6 : 5; // nowszy numer = przewodnik z poprzedniej wersji pobieramy jeszcze raz (teraz ma też rodzaj programu)
   async function updateEpg(quiet) {
     if (epgBusy) return;
     const src = epgSources().filter((u) => S.epgOff.indexOf(u) < 0);
@@ -242,7 +242,7 @@
   }
   function progs(ch) {
     const k = epgKey(ch), a = k ? epg.get(k) : null, x = short.get(ch.id); if (x && C.epgScore(a, Date.now()) < C.epgScore(x, Date.now())) return x; if (!a || !ch.shift) return a || [];
-    let v = shiftCache.get(ch.id); if (!v || v.a !== a) { const s = ch.shift * 3600000; v = { a, p: a.map((q) => [q[0] + s, q[1] + s, q[2], q[3]]) }; shiftCache.set(ch.id, v); } return v.p;
+    let v = shiftCache.get(ch.id); if (!v || v.a !== a) { const s = ch.shift * 3600000; v = { a, p: a.map((q) => { const y = q.slice(); y[0] += s; y[1] += s; return y; }) }; shiftCache.set(ch.id, v); } return v.p;
   }
   function progAt(ch, t) { const a = progs(ch); let lo = 0, hi = a.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][1] <= t) lo = m + 1; else if (a[m][0] > t) hi = m - 1; else return { p: a[m], i: m, a }; } return { p: null, i: lo, a }; }
 
@@ -340,6 +340,7 @@
   const IC = {
     search: ic('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
     tv: ic('<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>'),
+    now: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'),
     film: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4l2 5M14 4l2 5"/>'),
     series: ic('<rect x="6" y="3" width="15" height="13" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M11 7l5 2.5L11 12z"/>'),
     rec: ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M13 10h5M13 14h5"/>'),
@@ -358,7 +359,7 @@
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
   };
   const NAV = [
-    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
+    ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['now', T('Teraz w TV'), IC.now], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
     ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark], ['sites', T('Serwisy TV'), IC.ext],
   ].filter((x) => !TV || !/^(rec|sites)$/.test(x[0])); // telewizor Samsung i LG nie pozwala nagrywać ani otwierać cudzych stron w programie
   $('#app').innerHTML = `
@@ -397,7 +398,7 @@
     </section>
   </div>
   <div id="player"><video id="vid" playsinline></video></div>
-  <div id="subs" hidden></div><div id="osd" hidden></div>
+  <div id="subs" hidden></div><div id="osd" hidden></div><div id="next" hidden></div>
   <div id="fsList" hidden></div>
   <aside id="panel" hidden><div class="ph"><button type="button" class="btn" id="pBack" title="${esc(T('Wróć'))}" aria-label="${esc(T('Wróć'))}" hidden>${IC.left}</button><h2 id="pTitle"></h2><button type="button" class="btn" id="pClose" aria-label="${esc(T('Zamknij'))}">${IC.x}</button></div><div id="pBody"></div></aside>
   <div id="dlg" hidden></div>
@@ -896,7 +897,7 @@
   };
   $('#vid').addEventListener('playing', () => { P.retries = 0; msg(''); });
   $('#vid').addEventListener('error', () => { if (!P.av) P.fail(''); });
-  $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) exitFull(); else P.revive(); });
+  $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) vodEnd(); else P.revive(); });
   $('#pv').onclick = () => { if (P.cur) goFull(); };
   // zdarzenia odtwarzacza z Androida
   window.IPTV = window.IPTV || {};
@@ -906,7 +907,7 @@
     else if (state === 'reviving') msg(T('Wznawiam kanał…'));
     else if (state === 'expired') { if (P.cur && (P.cur.pt || P.cur.tee)) { P.cur.ran = true; P.again(P.cur); } }
     else if (state === 'error') P.fail(info);
-    else if (state === 'ended' && P.cur) { if (P.cur.vod) exitFull(); else if (TV) P.revive(); }
+    else if (state === 'ended' && P.cur) { if (P.cur.vod) vodEnd(); else if (TV) P.revive(); }
   };
   window.IPTV.onPos = (t, d, playing) => { P.ast = { t: t / 1000, d: d > 0 ? d / 1000 : NaN, paused: !playing, at: performance.now() }; };
   window.IPTV.onTracks = (j) => { try { P.atr = JSON.parse(j); } catch (e) { P.atr = []; } };
@@ -1034,7 +1035,7 @@
   /* lista otwiera się na grupie kanału, który gra */
   const homeOf = (c) => { const x = groups.find((y) => !y.head && !y.special && y.chans.includes(c)) || groups.find((y) => y.id === '@all'); if (x && x.id !== curGroup) selectGroup(x.id); };
   function exitFull() {
-    clearTimeout(scrT); scr = null; osdSel = '';
+    clearTimeout(scrT); scr = null; osdSel = ''; nxHide();
     fs = false; if (askLater) setTimeout(askFreeEpg, 900); document.documentElement.classList.remove('fsmode');
     $('#osd').hidden = true; $('#fsList').hidden = true;
     if (D && D.setFullScreen) D.setFullScreen(false);
@@ -1043,6 +1044,27 @@
     if (P.cur) { if (NAT && !groupChans.includes(P.cur.ch)) homeOf(P.cur.ch); const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
     setTimeout(() => { P.place(); scrollToRow(); showInfo(); }, 50);
   }
+  /* ---------- następny odcinek ----------
+     Pół minuty przed końcem odcinka pojawia się okienko; bez reakcji następny włącza się sam, gdy ten się skończy. */
+  let nxSel = 1;
+  const nxOn = () => !$('#next').hidden;
+  function nxHide(no) { if (no && P.cur) P.cur.noNext = true; $('#next').hidden = true; }
+  function nxGo() { const f = P.cur && P.cur.next; if (!f) return; nxHide(); const k = P.cur.key; if (k && vpos[k]) { delete vpos[k]; store.set('vpos', vpos); vodVer++; } f.go(); }
+  function nxTick() {
+    const cur = P.cur, box = $('#next'); if (!fs || !cur || !cur.vod || !cur.next || cur.noNext || S.autoNext === false || scr || !$('#dlg').hidden) { box.hidden = true; return; }
+    const p = P.pos(), left = Math.ceil(p.d - p.t); if (!(p.d > 120) || !(left <= 30)) { box.hidden = true; return; }
+    if (box.hidden) { nxSel = 1; box.innerHTML = `<small></small><b>${esc(cur.next.sub)}</b><div class="dbtns"><button type="button" class="btn" tabindex="-1" data-n="0">${T('Zamknij')}</button><button type="button" class="btn pri" tabindex="-1" data-n="1">${T('Włącz teraz')}</button></div>`; box.hidden = false; }
+    $('small', box).textContent = T('Następny odcinek za {n} s', { n: Math.max(0, left) }); $$('.btn', box).forEach((b, i) => b.classList.toggle('sel', i === nxSel));
+  }
+  function nxKey(k) {
+    if (k === 'left' || k === 'right') { nxSel = k === 'left' ? 0 : 1; nxTick(); return true; }
+    if (k === 'ok') { if (nxSel) nxGo(); else nxHide(true); return true; }
+    if (k === 'back') { nxHide(true); return true; } return false;
+  }
+  $('#next').onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; e.stopPropagation(); if (b.dataset.n === '1') nxGo(); else nxHide(true); };
+  setInterval(nxTick, 1000);
+  /* koniec filmu; odcinek urwany w połowie (zerwane połączenie) nie włącza następnego */
+  function vodEnd() { const cur = P.cur, p = P.pos(); if (fs && cur.next && !cur.noNext && S.autoNext !== false && p.t > 60 && (!(p.d > 0) || p.t >= p.d - 60)) nxGo(); else exitFull(); }
   function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; osdSel = ''; }, ms || 4500); }
   function osdUpdate() {
     if (!fs || !P.cur) return;
@@ -1559,6 +1581,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       return { title: x.name, items };
     },
     play: () => ({ title: T('Odtwarzanie'), items: [
+      tog('autoNext', T('Włączaj następny odcinek'), T('Pół minuty przed końcem odcinka pokaże się okienko z odliczaniem')),
       opt('buffer', T('Rozmiar bufora'), [['s', T('Mały')], ['m', T('Średni')], ['l', T('Duży')]]),
       opt('aspect', T('Proporcje obrazu'), [['fit', T('Dopasuj')], ['fill', T('Rozciągnij')], ['zoom', T('Powiększ')]], null, () => { P.place(); if (android && A.setOpts) A.setOpts(JSON.stringify(nativeOpts())); }),
       android ? opt('decoder', T('Dekoder wideo'), [['hw', T('Sprzętowy')], ['sw', T('Programowy')]]) : null,
@@ -1785,6 +1808,40 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     });
   }
 
+  /* ====================== teraz w TV ======================
+     Co leci w tej chwili, z podziałem na rodzaje. Rodzaj podaje przewodnik, a gdy milczy – grupa i nazwa kanału. */
+  let nowOnly = '';
+  function nowDialog() {
+    let off = false; const d = dialog(`<h2>${T('Teraz w TV')}</h2><div id="nFil" class="sfil" hidden></div><div id="nRes" class="mlist sres"><div class="vempty"><i class="spin" style="display:inline-block"></i></div></div><div class="dbtns"><button class="btn" data-a="close">${T('Zamknij')}</button></div>`, { close: () => closeDialog() }, () => { off = true; clearInterval(tm); }); d.classList.add('srch');
+    const KIND = [['', T('Wszystko')], ['fav', T('Ulubione')], ['m', T('Filmy')], ['e', T('Seriale')], ['s', T('Sport')], ['n', T('Wiadomości')], ['k', T('Dla dzieci')]]; let all = [], res = [];
+    const draw = (first) => {
+      const now = Date.now(), live = all.filter((x) => x.p[1] > now), sum = { '': live.length }; for (const x of live) { if (x.k) sum[x.k] = (sum[x.k] || 0) + 1; if (x.f) sum.fav = (sum.fav || 0) + 1; }
+      if (nowOnly && !sum[nowOnly]) nowOnly = ''; res = live.filter((x) => !nowOnly || (nowOnly === 'fav' ? x.f : x.k === nowOnly)).slice(0, isTv ? 200 : 400);
+      const was = document.activeElement && $('#nRes', d).contains(document.activeElement) ? document.activeElement.dataset.c : '';
+      $('#nFil', d).hidden = !live.length; $('#nFil', d).innerHTML = KIND.filter(([k]) => !k || sum[k]).map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${k === nowOnly}" class="${k === nowOnly ? 'on' : ''}">${esc(t)} <b>${sum[k]}</b></button>`).join('');
+      $('#nRes', d).innerHTML = res.map((x, i) => `<button class="mi sr" data-i="${i}" data-c="${esc(x.c.id)}">${logoTag(x.c, 'cl')}<span><b>${esc(x.p[2])}</b><small>${esc(x.c.name)} · ${hm(x.p[0])} – ${hm(x.p[1])}</small><i class="nbar"><i style="width:${Math.min(100, (now - x.p[0]) / (x.p[1] - x.p[0]) * 100).toFixed(0)}%"></i></i></span></button>`).join('')
+        || `<p class="muted">${T('Przewodnik TV nie ma teraz programu dla Twoich kanałów.')}</p>`;
+      if (first) setTimeout(() => { const b = !off && $('#nFil .on', d); if (b) b.focus(); }, 40); /* po dialog(), które zaznacza pierwszy przycisk */
+      else if (was) { const b = $$('#nRes .mi', d).find((y) => y.dataset.c === was); if (b) b.focus({ preventScroll: true }); }
+    };
+    (async () => {
+      const now = Date.now(), seen = new Set(), out = [], a = wanted().filter(openCh), list = a.filter((c) => favs.has(c.id)).concat(a.filter((c) => !favs.has(c.id))); let n = 0;
+      for (const c of list) {
+        if (++n % 200 === 0) { await breathe(); if (off) return; }
+        const p = progAt(c, now).p; if (!p) continue; const key = epgKey(c) || c.id; if (seen.has(key)) continue; seen.add(key); // ten sam kanał w kilku jakościach pokazujemy raz
+        out.push({ c, p, f: favs.has(c.id), k: p[4] || C.progKind([c.group || '', c.name]) });
+      }
+      if (off) return; all = out; draw(true);
+    })();
+    const tm = setInterval(() => { if (all.length) draw(); }, 60000);
+    $('#nFil', d).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; nowOnly = b.dataset.k; draw(); $('#nRes', d).scrollTop = 0; const x = $('#nFil .on', d); if (x) x.focus(); };
+    $('#nRes', d).onclick = (e) => {
+      const b = e.target.closest('[data-i]'); if (!b) return; const c = res[+b.dataset.i].c; closeDialog(); setView('live');
+      const g = groups.find((x) => !x.head && !x.special && x.chans.indexOf(c) >= 0) || groups.find((x) => x.id === '@all') || groups.find((x) => !x.head && x.chans.indexOf(c) >= 0);
+      if (g) selectGroup(g.id); selRow = Math.max(0, groupChans.indexOf(c)); zone = 'rows'; play(c); if (P.cur && !(android && S.external)) goFull(); scrollToRow(); showInfo();
+    };
+  }
+
   /* ====================== szybki ekran telewizora ======================
      Strona zostaje właścicielem danych i czynności (odtwarzanie, PIN, menu, ulubione), a program rysuje i chodzi po liście sam.
      natData(rodzaj, json): list – grupy, kanały i wygląd; ep0, ep, ep1 – przewodnik w częściach; state – co wybrane i co gra; place – miejsca na ekranie. */
@@ -1940,20 +1997,27 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     si = si || 0; const se = d.seasons[si];
     const meta = [x.y || (d.year || '').slice(0, 4), x.r ? '★ ' + x.r.toFixed(1) : '', d.genre || x.group].filter(Boolean).join(' · ');
     const acts = { close: () => closeDialog(), season: () => seriesDialog(x, d, (si + 1) % d.seasons.length) };
-    se.eps.forEach((e, i) => { acts['e' + i] = () => vodPlay(x.name, e.url, T('Sezon {s}, odcinek {e}', { s: se.n, e: e.num || i + 1 }) + (e.name ? ' · ' + e.name.replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') : ''), x.logo, { kind: 'series', ref: vref(x), tmdb: d.tmdb || 0, s: +se.n || 0, e: +(e.num || i + 1) }); });
+    se.eps.forEach((e, i) => { acts['e' + i] = () => epPlay(x, d, si, i); });
     dialog(`<div class="vdet"><div class="vpost">${vodPoster(x)}</div><div class="vinfo"><h2>${esc(x.name)}</h2><p class="muted">${esc(meta)}</p><p class="vplot">${esc(d.plot || x.plot || '')}</p></div></div>
       <div class="dbtns" style="justify-content:flex-start">${d.seasons.length > 1 ? `<button class="btn" data-a="season">${T('Sezon {s}', { s: se.n })} ▸</button>` : `<span class="muted">${T('Sezon {s}', { s: se.n })}</span>`}<span class="sp"></span><button class="btn" data-a="close">${T('Zamknij')}</button></div>
       <div class="mlist vep">${se.eps.map((e, i) => `<button class="mi${vpos['v:' + C.hash(e.url)] ? ' resume' : ''}" data-a="e${i}"><b>${e.num || i + 1}</b><span>${esc((e.name || '').replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') || T('Odcinek {n}', { n: e.num || i + 1 }))}</span>${epMark(e)}${e.dur ? `<small class="muted">${esc(e.dur)}</small>` : ''}</button>`).join('')}</div>`, acts);
     const b = $('#dlg .vep .mi.resume') || $('#dlg .vep .mi'); if (b) setTimeout(() => { b.focus(); b.scrollIntoView({ block: 'nearest' }); }, 40);
   }
+  /* Odcinek i jego następca: kolejny w sezonie, a po ostatnim pierwszy z następnego sezonu. */
+  function epSub(d, si, i) { const se = d.seasons[si], e = se.eps[i]; return T('Sezon {s}, odcinek {e}', { s: se.n, e: e.num || i + 1 }) + (e.name ? ' · ' + e.name.replace(C.SE_RE, '').replace(/^[\s\-–:._]+/, '') : ''); }
+  function epPlay(x, d, si, i, now) {
+    const se = d.seasons[si], e = se.eps[i], ni = i + 1 < se.eps.length ? [si, i + 1] : d.seasons[si + 1] && d.seasons[si + 1].eps.length ? [si + 1, 0] : null;
+    vodPlay(x.name, e.url, epSub(d, si, i), x.logo, { kind: 'series', ref: vref(x), tmdb: d.tmdb || 0, s: +se.n || 0, e: +(e.num || i + 1) }, { now, next: ni && { sub: epSub(d, ni[0], ni[1]), go: () => epPlay(x, d, ni[0], ni[1], true) } });
+  }
   function epMark(e) { const p = vpos['v:' + C.hash(e.url)]; return p ? `<small class="epres">▶ ${fmtDur(p.t)}</small>` : ''; }
-  function vodPlay(title, url, sub, logo, meta) {
+  function vodPlay(title, url, sub, logo, meta, more) {
     const key = 'v:' + C.hash(url), sp = vpos[key];
     const go = (start) => {
       closeDialog();
-      P.play({ id: 'vod:' + C.hash(url), name: title, url, logo: logo || '', vodSub: sub || '' }, { vod: true, start, key, meta: Object.assign({ title, sub: sub || '' }, meta || {}) });
+      P.play({ id: 'vod:' + C.hash(url), name: title, url, logo: logo || '', vodSub: sub || '' }, { vod: true, start, key, meta: Object.assign({ title, sub: sub || '' }, meta || {}) }); if (P.cur && more) P.cur.next = more.next;
       goFull();
     };
+    if (more && more.now) { go(sp && sp.t >= 30 ? sp.t : 0); return; } // następny odcinek włącza się bez pytania
     if (sp && sp.t >= 30) {
       dialog(`<h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}<p>${T('Obejrzano {t} z {d}.', { t: fmtDur(sp.t), d: fmtDur(sp.d) })}</p>
         <div class="dbtns"><button class="btn" data-a="start">${T('Od początku')}</button><button class="btn pri" data-a="resume">${T('Wznów od {t}', { t: fmtDur(sp.t) })}</button></div>`,
@@ -2142,6 +2206,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     if (k === 'settings') return openSettings();
     if (k === 'guide') return howTo();
     if (k === 'search') return searchDialog();
+    if (k === 'now') return nowDialog();
     setView(k); if (k === 'rec' && recOK) recCmd('state');
     if (!$('#empty').hidden) { zone = 'rail'; zoneIdx = activeRailIndex(); }
     else if (k === 'live' || k === 'fav') { zone = 'groups'; zoneIdx = Math.max(0, groups.findIndex(g => g.id === curGroup)); }
@@ -2290,6 +2355,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     return false;
   }
   function fsKey(k) {
+    if (nxOn() && nxKey(k)) return true;
     const L = $('#fsList');
     if (!L.hidden) {
       if (k === 'up' || k === 'down') { fsSel = Math.max(0, Math.min(groupChans.length - 1, fsSel + (k === 'up' ? -1 : 1))); fsListRender(); return true; }
@@ -2363,6 +2429,22 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       key('ok', e); e.preventDefault();
     }
   });
+  /* ---------- pad od konsoli ----------
+     Komputer, przeglądarka oraz Samsung i LG; na Androidzie pada obsługuje sam system. Krzyżak i gałka = strzałki, A = OK, B = Wstecz, X = pauza, Y albo Start = menu, LB i RB = kanał. */
+  if (!android && navigator.getGamepads) {
+    const MAP = { 0: 'Enter', 1: 'Escape', 2: 'MediaPlayPause', 3: 'ContextMenu', 4: 'ChannelDown', 5: 'ChannelUp', 9: 'ContextMenu', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
+    let on = false, held = new Map(), real = 0; document.addEventListener('keydown', (e) => { if (e.isTrusted) real = Date.now(); }, true);
+    const send = (type, name, repeat) => { if (Date.now() - real < 150) return; (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(type, { key: name, repeat: !!repeat, bubbles: true, cancelable: true })); }; // gdy urządzenie samo zamienia pada na klawisze, nie robimy tego drugi raz
+    const press = (name) => { const t = document.activeElement; if (name === 'Enter' && t && /^(BUTTON|A)$/.test(t.tagName) && (!fs || !$('#dlg').hidden)) { if (Date.now() - real >= 150) t.click(); return 'click'; } send('keydown', name); return 'key'; };
+    const loop = () => {
+      const pads = Array.from(navigator.getGamepads()).filter(Boolean); if (!pads.length) { on = false; held.clear(); return; } const now = Date.now(), down = new Set();
+      if (!document.hidden && document.hasFocus()) for (const p of pads) { p.buttons.forEach((b, i) => { if (MAP[i] && b.pressed) down.add(MAP[i]); }); const x = p.axes[0] || 0, y = p.axes[1] || 0; if (Math.abs(y) > 0.55 && Math.abs(y) >= Math.abs(x)) down.add(y < 0 ? 'ArrowUp' : 'ArrowDown'); else if (Math.abs(x) > 0.55) down.add(x < 0 ? 'ArrowLeft' : 'ArrowRight'); }
+      for (const [k, h] of held) if (!down.has(k)) { held.delete(k); if (h.how === 'key') send('keyup', k); }
+      for (const k of down) { const h = held.get(k); if (!h) held.set(k, { how: press(k), next: now + (k === 'Enter' ? 550 : 420) }); else if (now >= h.next && h.how === 'key' && /^(Arrow|Enter)/.test(k)) { h.next = k === 'Enter' ? Infinity : now + 130; send('keydown', k, true); } }
+      setTimeout(loop, 40);
+    };
+    const begin = () => { if (!on) { on = true; loop(); } }; window.addEventListener('gamepadconnected', begin); if (Array.from(navigator.getGamepads()).some(Boolean)) begin();
+  }
   // klawisze przekazane z Androida (Wstecz, Kanał+/-, Menu, Info, Pauza)
   window.IPTV.key = (k) => { key(k); if (NAT) natSync(); return 'ok'; };
   document.addEventListener('focusin', (e) => {

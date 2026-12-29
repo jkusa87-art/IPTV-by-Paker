@@ -317,6 +317,21 @@
     const re = TAGS[name] || (TAGS[name] = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i')); const m = re.exec(body);
     return m ? unesc(m[1]).trim() : '';
   }
+  /* Rodzaj programu albo kanału do ekranu „Teraz w TV”: m film, e serial, s sport, n wiadomości, k dla dzieci, '' nie wiadomo. Kolejność ma znaczenie: „serial animowany dla dzieci” to dzieci, a „film sportowy” to film. */
+  const KIND_RE = [
+    ['k', /(^|[^a-z])(?:dzieci|dziec|dla dzieci|bajk|kresk|kids?|children|cartoons?|kinder|enfants?|jeunesse|infantil|ninos|bambini|ragazzi|criancas|kinderen|jeugd|deti|detsk|dets?ki|cocuk|junior|baby)|дет(?:ск|и)|дит[яи]ч|мульт|少儿|儿童/],
+    ['e', /(^|[^a-z])(?:serial|serien|series?\b(?! [ab]\b)|telenowel|telenovel|sitcom|soap|seifenoper|feuilleton|dizi|episod)|сериал|серіал|电视剧/],
+    ['m', /(^|[^a-z])(?:film|movies?\b|kino|cinema|cine\b|spielfilm|pelicula|filme|sinema|box office|vod\b)|фильм|фільм|кино|кіно|电影/],
+    ['s', /(^|[^a-z])(?:sport|pilka nozna|pilkarsk|football|fussball|soccer|futbol|calcio|eurosport|tennis|tenis|boks\b|boxing|mma\b|ufc\b|nba\b|nfl\b|nhl\b|formula 1|zuzel|deportes|deportivo|desporto|mecz)|спорт|体育/],
+    ['n', /(^|[^a-z])(?:wiadomosc|informacyjn|informacje|serwis informac|news|nachrichten|actualites|journal|noticias|noticiario|notizie|telegiornale|nieuws|zpravy|zpravodaj|spravy|spravodaj|haber|publicystyk|current affairs)|новост|новин|新闻/],
+  ];
+  const kindSeen = new Map();
+  function progKind(list) {
+    const k = list.join('|'); let v = kindSeen.get(k); if (v != null) return v; v = ''; const f = list.map((x) => fold(x)).join(' | ');
+    let at = 0; for (const [id, re] of KIND_RE) { const m = re.exec(f); if (!m) continue; if (!v) { v = id; at = m.index; if (id !== 'e') break; } else { if (id === 'm' && m.index < at) v = id; break; } } // „Filmy i seriale” to filmy, „Serial filmowy” to serial
+    if (kindSeen.size > 5000) kindSeen.clear(); kindSeen.set(k, v); return v;
+  }
+  function cats(block) { const out = []; let i = 0; for (;;) { const a = block.indexOf('<category', i); if (a < 0) return out; const b = block.indexOf('>', a), e = b < 0 ? -1 : block.indexOf('</category>', b); if (e < 0) return out; out.push(unesc(block.slice(b + 1, e)).trim()); i = e + 11; } }
   /* Parser przyrostowy: push(tekst) wiele razy, potem end(). Woła onChannel({id,names,icon}) i onProg(id,[start,stop,tytuł,opis]). */
   function XmlTv(onChannel, onProg, opt) {
     opt = opt || {};
@@ -338,7 +353,8 @@
           const block = buf.slice(a, e);
           const st = xmltvTime(at.start), sp = xmltvTime(at.stop) || st + 3600000;
           if (sp < from || st > to) continue;
-          onProg(ch, [st, sp, tag(block, 'title'), desc ? tag(block, 'desc').slice(0, 600) : '']);
+          const pr = [st, sp, tag(block, 'title'), desc ? tag(block, 'desc').slice(0, 600) : ''], kind = block.indexOf('<category') < 0 ? '' : progKind(cats(block)); if (kind) pr.push(kind);
+          onProg(ch, pr);
         } else if (buf.startsWith('<channel', a) && /^<channel[\s>]/.test(buf.slice(a, a + 9))) {
           const e = buf.indexOf('</channel>', a);
           if (e < 0) { buf = buf.slice(a); return; }
@@ -377,7 +393,7 @@
     const a = (have || []).slice(), n = a.length, src = add.slice().sort((x, y) => x[0] - y[0] || y[1] - x[1]);
     let i = 0; for (const x of src) { while (i < n && a[i][1] <= x[0] + 60000) i++; if (i < n && a[i][0] < x[1] - 60000) continue; a.push(x); }
     a.sort((x, y) => x[0] - y[0]); const out = [];
-    for (const x of a) { const l = out[out.length - 1]; if (l && x[0] - l[0] < 60000) continue; if (l && l[1] > x[0]) out[out.length - 1] = [l[0], x[0], l[2], l[3]]; out.push(x); }
+    for (const x of a) { const l = out[out.length - 1]; if (l && x[0] - l[0] < 60000) continue; if (l && l[1] > x[0]) { const y = l.slice(); y[1] = x[0]; out[out.length - 1] = y; } out.push(x); }
     return out;
   }
   /* Kanały przewodnika pasujące do kanałów z listy. left: Map (nazwa epgName -> nazwa z listy) jednego kraju. cc ustawiony = źródło z wielu krajów,
@@ -513,5 +529,5 @@
   const agc = new Map(), adultGroup = (g) => { g = String(g || ''); let v = agc.get(g); if (v == null) { if (agc.size > 5000) agc.clear(); agc.set(g, v = ADULT.test(g) || ADULT_GROUP.test(g)); } return v; };
   const adultItem = (x, film) => !!x.xx || adultGroup(x.group) || ADULT.test(x.name) || (film ? ADULT_FILM : ADULT_CHAN).test(x.name);
 
-  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, MAG_UA, normMac, stApis, stHeaders, stBuild, stLink, stProgs, stExp, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
+  return { adultGroup, adultItem, epgFar, epgScore, epgGood, epgDummy, epgMatcher, epgCc, homeCc, epgFind, freshIn, xtShort, groupCountry, countryName, hash, attrs, MAG_UA, normMac, stApis, stHeaders, stBuild, stLink, stProgs, stExp, parseM3U, M3uParser, xtFromUrl, MAX_M3U, MAX_FILE, xtVodUrl, catMap, xtMovies, xtSeriesList, xtEpisodes, m3uEpisodes, SE_RE, xtApi, xtEpgUrl, xtBuild, catchupUrl, xmltvTime, progKind, XmlTv, jsonItems, epgName, epgLoose, mergeProgs, freeEpg, normName, normUrl, fixUrl, httpUrl, safeSource, networkError, textStream, MAX_LIST, MAX_EPG, MAX_XML_RECORD, fold, VOD_RE };
 });
