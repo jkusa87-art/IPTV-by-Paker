@@ -24,7 +24,7 @@ function* big() {
   const add = async (url) => {
     const ctx = await br.newContext({ locale: 'pl-PL', viewport: { width: 1100, height: 700 } }), p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.route((u) => u.hostname !== 'localhost', (r) => r.abort());
     await p.addInitScript(() => { localStorage.setItem('paker-iptv-lang', '"pl"'); localStorage.setItem('paker-lang', 'pl'); localStorage.setItem('paker-iptv-freeEpgAsked', 'true'); });
-    await p.goto(at + '/'); await p.click('#emptyAdd'); await p.fill('#lUrl', at + url); await p.check('#lAllowHttp'); const t = Date.now(); await p.click('#dlg [data-a=ok]');
+    await p.goto(at + '/'); await p.click('#emptyAdd'); await p.waitForTimeout(400); await p.fill('#lUrl', at + url); await p.check('#lAllowHttp'); const t = Date.now(); await p.click('#dlg [data-a=ok]');
     await p.waitForFunction(() => { const l = JSON.parse(localStorage.getItem('paker-iptv-lists') || '[]')[0]; return l && (l.at || l.err); }, null, { timeout: 240000 });
     const l = await p.evaluate(() => JSON.parse(localStorage.getItem('paker-iptv-lists'))[0]); await ctx.close(); return Object.assign(l, { ms: Date.now() - t });
   };
