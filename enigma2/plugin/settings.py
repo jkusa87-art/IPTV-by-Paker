@@ -1,3 +1,5 @@
+# -*- coding: utf-8 -*-
+from __future__ import unicode_literals
 APP = 'iptv'
 TITLE = 'IPTV by Paker'
 ACCENT = '#3b9eff'
