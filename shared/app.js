@@ -1061,13 +1061,15 @@
   }
   setInterval(() => { if (P.cur && P.cur.vod && !P.pos().paused) vposSave(); }, 5000);
   setInterval(() => { if (fs && P.cur && (P.cur.vod || P.cur.arch) && !$('#osd').hidden) osdUpdate(); }, 1000);
-  function goFull() {
+  function goFull(inWindow) { // inWindow === true: obraz wypełnia okno programu, a samo okno zostaje zwykłe
     if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); if (!P.cur) return; }
     fs = true; document.documentElement.classList.add('fsmode');
-    if (D && D.setFullScreen) D.setFullScreen(true); else if (MOUSE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { /* bez kliknięcia przeglądarka nie pozwala: obraz wypełnia okno */ });
+    if (inWindow === true) { /* rozmiar okna wybiera użytkownik */ } else if (D && D.setFullScreen) D.setFullScreen(true); else if (MOUSE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { /* bez kliknięcia przeglądarka nie pozwala: obraz wypełnia okno */ });
     if (A && A.fullScreen) A.fullScreen(true);
     P.place(); osdShow();
   }
+  /* Kanał włączony razem z programem: na telewizorze i Androidzie od razu cały ekran, na komputerze zwykłe okno z obrazem w podglądzie. */
+  function startView() { if (!MOUSE) goFull(); else if (!S.showPreview) goFull(true); }
   /* lista otwiera się na grupie kanału, który gra */
   const homeOf = (c) => { const x = groups.find((y) => !y.head && !y.special && y.chans.includes(c)) || groups.find((y) => y.id === '@all'); if (x && x.id !== curGroup) selectGroup(x.id); };
   function exitFull() {
@@ -1804,6 +1806,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     let tm = 0, res = [], only = ''; // only: wybrana zakładka wyników
     const KIND = [['', T('Wszystko')], ['movies', T('Filmy')], ['series', T('Seriale')], ['live', T('TV na żywo')], ['prog', T('Programy')]];
     const run = () => {
+      if (!$('#sIn', d)) return; // okno zamknięte tuż po wpisaniu tekstu
       const q = C.fold($('#sIn', d).value.trim());
       if (q.length < 2) { $('#sRes', d).innerHTML = ''; $('#sFil', d).hidden = true; res = []; return; }
       /* każda lista osobno, a w niej: filmy, seriale i TV na żywo; najpierw nazwy zaczynające się od szukanego tekstu */
@@ -2578,14 +2581,15 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     setView('live'); setTimeout(checkUpdate, 5000);
     /* ostatni kanał gra od razu, zanim wczyta się cała lista */
     const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
-    if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); goFull(); await new Promise((ok) => setTimeout(ok, 50)); }
+    if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); startView(); await new Promise((ok) => setTimeout(ok, 50)); }
     else if (A && A.playing && A.playing()) { A.stop(); if (last && !openCh(last) && A.remember) A.remember(''); }
     await loadStored(); booting = false; if (recOK) recCmd('state', { texts: { name: T('Nagrywanie'), rec: T('Nagrywanie'), wait: T('Nagrania') + ': ' + T('Zaplanowane') } });
     rebuild(); if (NAT) { natEpg(); A.natData('ready', '{}'); }
     if (quick && P.cur && P.cur.ch === quick) { const c = chans.get(quick.id); if (c) { P.cur.ch = c; const i = groupChans.indexOf(c); if (i >= 0) selRow = i; renderRows(); } else if (chans.size) { P.stop(); exitFull(); } }
     zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
     const guide = loadEpg().catch(() => { /* brak */ }); loadVodMeta();
-    if (S.lastOnStart && !safe && !quick) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); goFull(); } }
+    if (S.lastOnStart && !safe && !quick) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); startView(); } }
+    if (MOUSE && P.cur && !fs) { P.place(); scrollToRow(); showInfo(); }
     if (android && chans.size) await new Promise((ok) => setTimeout(ok, 6000)); // najpierw obraz i menu, potem pobieranie
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000 || (l.type === 'xt' && !l.vod && l.vodv !== 2)));
     if (store.get('needUpdate', false) || ((S.listsOnStart || lists.some((l) => l.on !== false && l.type === 'xt' && !l.vod && l.vodv !== 2)) && stale)) { store.set('needUpdate', false); await updateLists(null, true); }

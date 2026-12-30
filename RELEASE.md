@@ -1,5 +1,5 @@
-## iptv 2.15.2
+## iptv 2.15.3
 
-Animacja ikony w programie i w instalatorze pokazuje już tylko własną ikonę. Wcześniej wplatały się w nią ikony innych programów.
+Na komputerze program otwiera się w zwykłym oknie. Ostatnio oglądany kanał gra w podglądzie obok listy i nie zajmuje już od razu całego ekranu. Cały ekran włącza podwójne kliknięcie obrazu albo klawisz F11.
 
-The animated icon in the app and the installer now shows only its own artwork. Icons of other apps were mixed into it before.
+On a computer the app now opens in a regular window. The last watched channel plays in the preview next to the list instead of taking over the whole screen. Double-click the picture or press F11 for full screen.
