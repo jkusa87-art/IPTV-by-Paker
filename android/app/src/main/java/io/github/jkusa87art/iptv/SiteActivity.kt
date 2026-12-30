@@ -41,6 +41,8 @@ class SiteActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var where: TextView
     private var custom: View? = null
+    /** Telewizor bez dotyku: po stronie i po pasku u góry chodzi się kulką jak w Przeglądarce by Paker. */
+    private var cursor: PakerCursor? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -85,6 +87,7 @@ class SiteActivity : Activity() {
             i
         }
         setContentView(root)
+        if (PakerCursor.tv(this)) cursor = PakerCursor(this)
         web.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -111,18 +114,24 @@ class SiteActivity : Activity() {
                 if (custom != null) { callback.onCustomViewHidden(); return }
                 custom = view; customCb = callback
                 root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                page.visibility = View.GONE; bars(false)
+                page.visibility = View.GONE; bars(false); cursor?.let { it.film = true; view.requestFocus() }
             }
             override fun onHideCustomView() = hideFull()
         }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
+        cursor?.let { web.requestFocus(); it.show() }
+    }
+
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (e.keyCode == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_DOWN && e.isLongPress && cursor != null) { finish(); return true }
+        return cursor?.page(e, web) == true || super.dispatchKeyEvent(e)
     }
 
     private fun hideFull() {
         custom?.let { root.removeView(it) }
         custom = null; customCb?.onCustomViewHidden(); customCb = null
-        page.visibility = View.VISIBLE; bars(true)
+        page.visibility = View.VISIBLE; bars(true); cursor?.let { it.film = false; web.requestFocus() }
     }
 
     @Suppress("DEPRECATION")
