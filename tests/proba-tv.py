@@ -1,6 +1,6 @@
 import subprocess,sys,time,json,urllib.request,websocket
 PKG='io.github.jkusa87art.iptv'; KIND=sys.argv[1]
-def sh(*a): return subprocess.run(['adb']+list(a),capture_output=True,timeout=120).stdout
+def sh(*a): r=subprocess.run(['adb']+list(a),capture_output=True,timeout=120); r.stderr and print(r.stderr.decode()[-300:]); return r.stdout
 def shot(n): open(f'z/{n}.png','wb').write(sh('exec-out','screencap','-p'))
 def keys(*k): sh('shell','input','keyevent',*[str(x) for x in k])
 def js(code,host):
