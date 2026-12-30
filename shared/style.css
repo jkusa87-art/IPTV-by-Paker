@@ -458,3 +458,14 @@ html.tv .lbox>[data-for="st"]:not([hidden]){display:contents}
 #next small{display:block;font-size:.95rem;color:#c3cfe2}#next b{display:block;margin:4px 0 12px;font-size:1.1rem;overflow-wrap:anywhere}#next .dbtns{margin:0}#next .btn{background:#26334d;color:#fff;border-color:transparent}#next .btn.sel{background:var(--acc);color:#04101f;outline:3px solid #fff;outline-offset:2px}
 #nRes .mi>span:last-child{flex:1;min-width:0}.mi:focus-visible .nbar{background:rgba(4,16,31,.28)}.mi:focus-visible .nbar i{background:#04101f}.sres .mi:focus-visible b{color:inherit}#nRes .mi>span:last-child>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}html.tv #dlg.nowd{padding:0;background:var(--bg)}html.tv #dlg.nowd .dbox{width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;padding:18px 28px}html.tv #dlg.nowd .sres{align-content:start}.nbar{display:block;height:3px;margin-top:5px;border-radius:2px;background:var(--line);overflow:hidden}.nbar i{display:block;height:100%;background:var(--acc)}
 #dlg.srch h2{margin-bottom:0}#dlg.srch .dbtns{flex:none}
+
+/* przyciski na obrazie (komputer i przeglądarka) oraz duży obraz na miejscu programu TV */
+html.mouse #player{cursor:pointer}html.mouse #pvMsg{top:8px;bottom:auto;pointer-events:none}
+#pvc{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:4px;padding:26px 8px 6px;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);opacity:0;visibility:hidden;transition:opacity .15s}
+#player.hov #pvc,#player.stopped #pvc{opacity:1;visibility:visible}#player.fs #pvc{display:none}
+#pvc .sp{flex:1}#pvc button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:9px;background:none;color:#fff;cursor:pointer}
+#pvc button:hover,#pvc button:focus-visible{background:rgba(255,255,255,.22);outline:none}#pvc svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+#pvc [data-p=prev],#pvc [data-p=next]{display:none}html.bigpv #pvc [data-p=prev],html.bigpv #pvc [data-p=next]{display:grid}
+html.bigpv #top{height:100%!important;max-height:none!important;flex:1;border-bottom:0}html.bigpv #pv{width:100%;max-width:none;aspect-ratio:auto}html.bigpv #info,html.bigpv #epg{display:none!important}
+html.bigpv #pvc button{width:46px;height:46px}html.bigpv #pvc svg{width:24px;height:24px}
+@media (max-width:640px){#pvc{padding:20px 4px 2px}}

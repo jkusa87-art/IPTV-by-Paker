@@ -1,0 +1,43 @@
+// Myszka na obrazie (komputer i przeglądarka): pauza kanału na żywo, duży obraz na miejscu programu TV, cały ekran. Prawdziwy Chrome i serwer z tests/film-server.cjs.
+const assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), path = require('node:path'), { spawn, execFileSync } = require('node:child_process'), { chromium } = require('playwright');
+const root = path.resolve(__dirname, '../shared'), srvFile = path.join(__dirname, 'film-server.cjs'), types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+(async () => {
+  execFileSync(process.execPath, [srvFile, 'make'], { stdio: 'ignore' }); const film = spawn(process.execPath, [srvFile], { stdio: 'ignore' }), L = 'http://127.0.0.1:8099/zywo/';
+  const srv = http.createServer((q, r) => { try { const p = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); r.setHeader('content-type', types[path.extname(p)] || 'application/octet-stream'); r.end(fs.readFileSync(p)); } catch (e) { r.statusCode = 404; r.end(); } });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); const br = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ['--autoplay-policy=no-user-gesture-required'] });
+  const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+  for (const host of ['komputer', 'przeglądarka']) {
+    const errors = [], p = await (await br.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
+    await p.addInitScript((h) => { for (const [k, v] of [['paker-iptv-lang', '"pl"'], ['paker-lang', 'pl'], ['paker-iptv-welcomed', 'true'], ['paker-iptv-freeEpgAsked', 'true'], ['paker-iptv-settings', '{"lastOnStart":false,"epgOnStart":false,"listsOnStart":false}']]) localStorage.setItem(k, v); window.FULL = []; if (h === 'komputer') window.paker = { version: () => '9.9.9', platform: () => 'win32', setUA() {}, setLang() {}, setFullScreen(v) { window.FULL.push(v); }, openUrl() {} }; }, host);
+    await p.goto('http://127.0.0.1:' + srv.address().port); await p.waitForFunction(() => window.IPTV && document.querySelector('#emptyAdd')); await p.click('#emptyAdd'); await p.click('#lType [data-t=file]').catch(() => {});
+    await p.setInputFiles('#dlg input[type=file]', { name: 'k.m3u', mimeType: 'audio/x-mpegurl', buffer: Buffer.from('#EXTM3U\n' + ['Pierwszy', 'Drugi', 'Trzeci'].map((n, i) => `#EXTINF:-1 group-title="T",${n}\n${L}dobry.ts?${i}\n`).join('')) }); await p.click('#dlg [data-a=ok]');
+    const t = () => p.evaluate(() => { const v = document.querySelector('#vid'); return [v.currentTime, v.videoWidth, v.paused]; }), hits = async () => (await (await fetch(L + 'licznik')).json()).dobry || 0;
+    const plays = async () => { const a = await t(); await p.waitForTimeout(900); const b = await t(); return b[1] > 0 && b[0] > a[0] + 0.4; }, wait = async (what, s, ok) => { const e = Date.now() + s * 1000; while (Date.now() < e) { if (await ok()) return; await p.waitForTimeout(150); } throw new Error(host + ': ' + what + ' ' + JSON.stringify(await t())); };
+    const has = (c) => p.evaluate((x) => document.documentElement.classList.contains(x), c), box = (s) => p.locator(s).boundingBox(), b = (o) => p.locator(`#pvc [data-p=${o}]`), playing = () => p.locator('.row.playing, .ch.playing').first().textContent().catch(() => '');
+    const over = async () => { const r = await box('#player'); await p.mouse.move(r.x + r.width / 2, r.y + 40); await p.mouse.move(r.x + r.width / 2 + 5, r.y + 44); };
+    await p.locator('#rows .row', { hasText: 'Pierwszy' }).locator('.ch').click(); await wait('nie ruszył', 30, plays);
+    // przyciski widać dopiero po najechaniu
+    await p.mouse.move(5, 5); await p.waitForTimeout(300); assert.equal(await b('pause').isVisible(), false); await over(); assert.ok(await b('pause').isVisible()); assert.equal(await b('next').isVisible(), false); await p.waitForTimeout(250); await shot(p, host + '-1-male');
+    // krótka pauza gra dalej od tego samego miejsca, na tym samym połączeniu
+    const n = await hits(); await b('pause').click(); await p.waitForTimeout(400); const a = await t(); assert.ok(a[2]); await p.mouse.move(5, 5); await p.waitForTimeout(3300); assert.ok(await b('pause').isVisible(), 'przy zatrzymanym obrazie przycisk zostaje'); assert.equal((await t())[0], a[0]);
+    await b('pause').click(); await wait('nie wznowił', 5, plays); assert.equal(await hits(), n);
+    // dłuższa pauza: połączenie od nowa, czyli od razu to, co leci teraz
+    const r = await box('#player'); await p.mouse.click(r.x + 60, r.y + 60); await p.waitForTimeout(600); assert.ok((await t())[2], 'kliknięcie obrazu zatrzymuje'); await p.waitForTimeout(10500); assert.equal(await hits(), n, 'na pauzie nic się samo nie łączy'); await p.mouse.click(r.x + 60, r.y + 60); await wait('nie wrócił na żywo', 15, plays); assert.equal(await hits(), n + 1);
+    // duży obraz: zajmuje miejsce programu TV, a menu i grupy zostają po lewej
+    await over(); await b('big').click(); await p.waitForTimeout(500); assert.ok(await has('bigpv')); { const v = await box('#player'), m = await box('#main'), g = await box('#gcol'); assert.ok(Math.abs(v.width - m.width) < 3 && Math.abs(v.height - m.height) < 3, JSON.stringify([v, m])); assert.ok(g.width > 100 && g.x + g.width <= v.x + 1); } assert.equal(await p.locator('#epg').isVisible(), false); await over(); await p.waitForTimeout(250); await shot(p, host + '-2-duzy');
+    await b('next').click(); await wait('następny kanał', 15, plays); assert.ok(await has('bigpv')); await p.keyboard.press('Escape'); await p.waitForTimeout(400); assert.ok(!(await has('bigpv'))); assert.ok(await p.locator('#epg').isVisible()); assert.match(await playing(), /Drugi/);
+    // cały ekran: przycisk, pauza na pasku i powrót do dużego obrazu
+    await over(); await b('big').click(); await p.waitForTimeout(300); await over(); await b('full').click(); await p.waitForTimeout(700); assert.ok(await has('fsmode')); { const v = await box('#player'); assert.ok(v.x === 0 && v.y === 0 && v.width >= 1280 && v.height >= 720, JSON.stringify(v)); }
+    if (host === 'komputer') assert.deepEqual(await p.evaluate(() => window.FULL), [true]); else assert.ok(await p.evaluate(() => !!document.fullscreenElement), 'prawdziwy pełny ekran w przeglądarce');
+    await p.locator('#osd [data-o=pause]').click(); await p.waitForTimeout(300); assert.ok((await t())[2]); await shot(p, host + '-3-caly'); await p.locator('#osd [data-o=pause]').click(); await wait('pauza na całym ekranie', 6, plays);
+    await p.waitForTimeout(8600); assert.equal(await p.locator("#osd").isVisible(), false); await p.mouse.move(300, 300); await p.mouse.move(330, 330); await p.waitForTimeout(100); assert.ok(await p.locator('#osd').isVisible(), 'ruch myszy pokazuje pasek');
+    if (host === 'komputer') await p.locator('#osd [data-o=exit]').click(); else await p.evaluate(() => document.exitFullscreen()); await p.waitForTimeout(600); assert.ok(!(await has('fsmode')) && await has('bigpv'));
+    // podwójne kliknięcie: cały ekran bez zatrzymania; wybór grupy wraca do listy kanałów
+    { const v = await box('#player'); await p.mouse.dblclick(v.x + 200, v.y + 200); await p.waitForTimeout(600); assert.ok(await has('fsmode')); assert.ok(!(await t())[2]); await p.mouse.dblclick(400, 200); await p.waitForTimeout(600); assert.ok(!(await has('fsmode'))); }
+    await p.locator('#glist .gi', { hasText: 'T' }).last().click(); await p.waitForTimeout(400); assert.ok(!(await has('bigpv'))); assert.ok(await p.locator('#rows .row').count() >= 3); assert.ok(await plays());
+    // małe okno: przyciski mieszczą się w obrazie
+    for (const [width, height] of [[1024, 600], [720, 400], [390, 780]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(400); await over(); const v = await box('#player'); for (const o of ['pause', 'big', 'full']) { const x = await box(`#pvc [data-p=${o}]`); assert.ok(x && x.x >= v.x && x.x + x.width <= v.x + v.width + 1 && x.y >= v.y && x.y + x.height <= v.y + v.height + 1, `${width}x${height} ${o} ` + JSON.stringify([x, v])); } await shot(p, `${host}-${width}`); }
+    assert.deepEqual(errors, []); await p.context().close(); console.log('✓', host);
+  }
+  await br.close(); film.kill(); srv.close(); console.log('PASS myszka na obrazie'); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

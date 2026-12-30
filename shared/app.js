@@ -358,11 +358,14 @@
     help: ic('<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2.9-1.2 1.9M12 17.2v.1"/>'),
     ext: ic('<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>'),
     x: ic('<path d="M18 6 6 18M6 6l12 12"/>', 20), full: ic('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>', 20),
+    big: ic('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M11 12h7M15 9l3 3-3 3"/>', 20), small: ic('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M7 12h15M13 4v8"/>', 20),
+    prev: ic('<path d="M19 5v14L9 12zM5 5v14" fill="currentColor"/>', 20), next: ic('<path d="M5 5v14l10-7zM19 5v14" fill="currentColor"/>', 20),
   };
   const NAV = [
     ['search', T('Szukaj'), IC.search], ['live', T('TV na żywo'), IC.tv], ['now', T('Teraz w TV'), IC.now], ['movies', T('Filmy'), IC.film], ['series', T('Seriale'), IC.series],
     ['rec', T('Nagrania'), IC.rec], ['fav', T('Ulubione'), IC.mark], ['sites', T('Serwisy TV'), IC.ext],
   ].filter((x) => !TV || !/^(rec|sites)$/.test(x[0])); // telewizor Samsung i LG nie pozwala nagrywać ani otwierać cudzych stron w programie
+  const MOUSE = !android && !TV; if (MOUSE) document.documentElement.classList.add('mouse'); // komputer i przeglądarka: przyciski na obrazie
   $('#app').innerHTML = `
   <header class="top">
     <img class="logo" id="hlogo" src="icon.png" alt="">
@@ -398,7 +401,7 @@
       </div>
     </section>
   </div>
-  <div id="player"><video id="vid" playsinline></video></div>
+  <div id="player"><video id="vid" playsinline></video>${MOUSE ? `<div id="pvc"><button type="button" tabindex="-1" data-p="pause"></button><button type="button" tabindex="-1" data-p="prev" title="${esc(T('Poprzedni kanał'))}" aria-label="${esc(T('Poprzedni kanał'))}">${IC.prev}</button><button type="button" tabindex="-1" data-p="next" title="${esc(T('Następny kanał'))}" aria-label="${esc(T('Następny kanał'))}">${IC.next}</button><span class="sp"></span><button type="button" tabindex="-1" data-p="big"></button><button type="button" tabindex="-1" data-p="full" title="${esc(T('Pełny ekran'))}" aria-label="${esc(T('Pełny ekran'))}">${IC.full}</button></div>` : ''}</div>
   <div id="subs" hidden></div><div id="osd" hidden></div><div id="next" hidden></div>
   <div id="fsList" hidden></div>
   <aside id="panel" hidden><div class="ph"><button type="button" class="btn" id="pBack" title="${esc(T('Wróć'))}" aria-label="${esc(T('Wróć'))}" hidden>${IC.left}</button><h2 id="pTitle"></h2><button type="button" class="btn" id="pClose" aria-label="${esc(T('Zamknij'))}">${IC.x}</button></div><div id="pBody"></div></aside>
@@ -445,6 +448,7 @@
   $('#glist').onclick = (e) => { const li = e.target.closest('.gi'); if (li) { focusZone('groups', +li.dataset.i); openGroup(groups[+li.dataset.i]); } };
   $('#glist').oncontextmenu = (e) => { const li = e.target.closest('.gi'); if (li) { e.preventDefault(); groupMenu(groups[+li.dataset.i]); } };
   async function openGroup(g, after) {
+    setBig(false);
     if (!g || g.head) return;
     if (locked.has(g.id) && !(await askPin())) return;
     okGroup = g.id;
@@ -693,7 +697,9 @@
   }
 
   /* ====================== odtwarzacz ====================== */
-  let fs = false;
+  let fs = false, big = store.get('bigpv', false) === true; // big: obraz zajmuje też miejsce programu TV, a listy zostają obok
+  const bigOn = () => MOUSE && big && !!P.cur && view === 'live' && !$('#top').hidden && !!S.showPreview;
+  function setBig(on) { if (big === on) return; big = on; store.set('bigpv', on); P.place(); pvcDraw(); if (!on) { renderRows(); scrollToRow(); showInfo(); } }
   /* co wiemy o kanałach na tym komputerze: 1 = potrzebuje zapasowego odtwarzacza, 2 = nadaje bez dźwięku */
   const ffch = store.get('ffch', {}) || {};
   function remFF(k, v) { if (!k || ffch[k] === v) return; ffch[k] = v; const ks = Object.keys(ffch); if (ks.length > 3000) for (const x of ks.slice(0, 500)) delete ffch[x]; store.set('ffch', ffch); }
@@ -809,7 +815,8 @@
     },
     /* Kanał, który już grał, a stanął (serwer urwał nadawanie albo zamilkł): łączymy się od nowa, coraz rzadziej, aż wróci. Na Androidzie robi to LiveGuard.kt. */
     revive() {
-      const cur = this.cur; if (android || !cur || !cur.ran || cur.vod || cur.arch || !S.retry) return false; if (this.rt) return true;
+      const cur = this.cur; if (cur && cur.held) { cur.lost = true; clearInterval(this.wt); return true; } // zatrzymany przez widza: połączymy się, gdy naciśnie „graj”
+      if (android || !cur || !cur.ran || cur.vod || cur.arch || !S.retry) return false; if (this.rt) return true;
       clearInterval(this.wt); if (this.rev > 0) msg(T('Wznawiam kanał…'));
       this.rt = setTimeout(() => { this.rt = 0; if (this.cur === cur) { if (cur.pt || cur.tee) { this.again(cur); return; } cur.ffTried = false; this.load(cur.url); } }, [300, 1000, 2000, 4000, 8000, 15000, 30000][Math.min(this.rev++, 6)]); return true;
     },
@@ -835,7 +842,13 @@
     },
     stop() { clearInterval(this.wt); clearTimeout(this.rt); this.rt = 0; this.cur = null; msg(''); if (android) A.stop(); else this.destroy(); this.place(); },
     seek(s) { if (android) A.seekBy(s * 1000); else if (this.av) TV.av.seek(Math.max(0, this.pos().t + s)); else { if (this.cur && this.cur.ff && (this.cur.vod || this.cur.arch)) { this.seekTo(this.pos().t + s); return; } const v = $('#vid'); try { v.currentTime = Math.max(0, v.currentTime + s); } catch (e) { /* strumień na żywo */ } } },
-    pause() { if (android) A.togglePause(); else if (this.av) TV.av.pause(); else { const v = $('#vid'); if (v.paused) v.play(); else v.pause(); } },
+    pause() { if (android) A.togglePause(); else if (this.av) TV.av.pause(); else {
+      /* Kanał na żywo: krótka pauza gra dalej od tego samego miejsca, a po dłuższej łączymy się od nowa, czyli od razu z tym, co leci teraz. */
+      const v = $('#vid'), cur = this.cur, go = () => { const p = v.play(); if (p && p.catch) p.catch(() => { /* bez zgody przeglądarki */ }); }; if (!cur) return;
+      if (cur.vod || cur.arch) { if (v.paused) go(); else v.pause(); return; }
+      if (cur.held) { const anew = cur.lost || Date.now() - cur.held > 10000; cur.held = 0; cur.lost = false; if (!anew) { go(); return; } msg(T('Wznawiam kanał…')); if (cur.pt || cur.tee) this.again(cur); else { cur.ffTried = false; this.load(cur.url); } return; }
+      if (v.paused) go(); else { cur.held = Date.now(); v.pause(); }
+    } },
     /* pozycja i długość w sekundach (na Androidzie z odtwarzacza systemowego, co sekundę) */
     pos() {
       if (android || this.av) return this.ast || { t: 0, d: NaN, paused: false };
@@ -866,7 +879,7 @@
       if (NAT) natPlace();
       // ustawia obraz w okienku podglądu albo na cały ekran
       const showPv = !fs && view === 'live' && !$('#top').hidden && S.showPreview && !$('#panel').classList.contains('wide');
-      const el = $('#pvHost');
+      const el = $('#pvHost'); if (MOUSE) document.documentElement.classList.toggle('bigpv', bigOn());
       let r = null;
       if (fs) r = { x: 0, y: 0, w: innerWidth, h: innerHeight };
       else if (showPv && this.cur && NAT) r = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // panele leżą na obrazie, więc nie zmienia on rozmiaru
@@ -900,6 +913,28 @@
   $('#vid').addEventListener('error', () => { if (!P.av) P.fail(''); });
   $('#vid').addEventListener('ended', () => { if (P.cur && P.cur.vod) vodEnd(); else P.revive(); });
   $('#pv').onclick = () => { if (P.cur) goFull(); };
+  /* Przyciski na obrazie dla myszy: pojawiają się po najechaniu, a przy zatrzymanym obrazie zostają. Kliknięcie obrazu zatrzymuje i puszcza, podwójne otwiera cały ekran. */
+  let pvcT = 0, clickT = 0, touch = false;
+  function pvcDraw() {
+    if (!MOUSE) return; const v = $('#vid'), b = $('#pvc [data-p=pause]'), g = $('#pvc [data-p=big]'), set = (e, i, t) => { if (e.title === t) return; e.innerHTML = i; e.title = t; e.setAttribute('aria-label', t); };
+    set(b, v.paused ? IC.play : IC.pause, v.paused ? T('Odtwórz') : T('Pauza')); set(g, big ? IC.small : IC.big, big ? T('Pokaż program TV') : T('Duży obraz z listą obok'));
+    $('#player').classList.toggle('stopped', !!(P.cur && P.cur.held));
+  }
+  function pvcShow() { const pl = $('#player'); pl.classList.add('hov'); clearTimeout(pvcT); pvcT = setTimeout(() => pl.classList.remove('hov'), 3000); }
+  if (MOUSE) {
+    pvcDraw(); const pl = $('#player'); for (const n of ['play', 'pause', 'playing']) $('#vid').addEventListener(n, () => { pvcDraw(); if (fs && !$('#osd').hidden) osdUpdate(); });
+    pl.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; });
+    pl.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pvcShow(); }); pl.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') { clearTimeout(pvcT); pl.classList.remove('hov'); } });
+    $('#pvc').onclick = (e) => {
+      e.stopPropagation(); const b = e.target.closest('[data-p]'); pvcShow(); if (!b || !P.cur) return; const o = b.dataset.p;
+      if (o === 'pause') P.pause(); else if (o === 'big') setBig(!big); else if (o === 'full') goFull(); else zap(S.rcInvert ? (o === 'prev' ? 1 : -1) : o === 'prev' ? -1 : 1); pvcDraw();
+    };
+    $('#pvc').ondblclick = (e) => e.stopPropagation();
+    pl.addEventListener('click', () => { if (fs || !P.cur) return; if (touch) { if (pl.classList.contains('hov')) pl.classList.remove('hov'); else pvcShow(); return; } clearTimeout(clickT); clickT = setTimeout(() => { if (!fs) P.pause(); }, 230); });
+    pl.addEventListener('dblclick', (e) => { clearTimeout(clickT); if (!fs && P.cur) { e.stopImmediatePropagation(); goFull(); } });
+    document.addEventListener('pointermove', (e) => { if (!fs || e.pointerType === 'touch' || !(e.movementX || e.movementY)) return; if ($('#osd').hidden) osdShow(); else { clearTimeout(osdT); osdT = setTimeout(osdOff, 4500); } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fs) exitFull(); }); // Esc w przeglądarce
+  }
   // zdarzenia odtwarzacza z Androida
   window.IPTV = window.IPTV || {};
   window.IPTV.onPlayer = (state, info) => {
@@ -1029,7 +1064,7 @@
   function goFull() {
     if (!P.cur) { const c = groupChans[selRow]; if (!c) return; play(c); if (!P.cur) return; }
     fs = true; document.documentElement.classList.add('fsmode');
-    if (D && D.setFullScreen) D.setFullScreen(true);
+    if (D && D.setFullScreen) D.setFullScreen(true); else if (MOUSE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { /* bez kliknięcia przeglądarka nie pozwala: obraz wypełnia okno */ });
     if (A && A.fullScreen) A.fullScreen(true);
     P.place(); osdShow();
   }
@@ -1039,7 +1074,7 @@
     clearTimeout(scrT); scr = null; osdSel = ''; nxHide();
     fs = false; if (askLater) setTimeout(askFreeEpg, 900); document.documentElement.classList.remove('fsmode');
     $('#osd').hidden = true; $('#fsList').hidden = true;
-    if (D && D.setFullScreen) D.setFullScreen(false);
+    if (D && D.setFullScreen) D.setFullScreen(false); else if (MOUSE && document.fullscreenElement) document.exitFullscreen().catch(() => { /* już zamknięty */ });
     if (A && A.fullScreen) A.fullScreen(false);
     if (P.cur && P.cur.vod) { vposSave(); P.stop(); if (isVodView()) vodRender(true); return; }
     if (P.cur) { if (NAT && !groupChans.includes(P.cur.ch)) homeOf(P.cur.ch); const i = groupChans.indexOf(P.cur.ch); if (i >= 0) { selRow = i; zone = 'rows'; } } if (NAT) natState(true);
@@ -1066,7 +1101,8 @@
   setInterval(nxTick, 1000);
   /* koniec filmu; odcinek urwany w połowie (zerwane połączenie) nie włącza następnego */
   function vodEnd() { const cur = P.cur, p = P.pos(); if (fs && cur.next && !cur.noNext && S.autoNext !== false && p.t > 60 && (!(p.d > 0) || p.t >= p.d - 60)) nxGo(); else exitFull(); }
-  function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(() => { $('#osd').hidden = true; osdSel = ''; }, ms || 4500); }
+  function osdShow(ms) { if (!fs) return; osdUpdate(); $('#osd').hidden = false; clearTimeout(osdT); osdT = setTimeout(osdOff, ms || 4500); }
+  function osdOff() { $('#osd').hidden = true; osdSel = ''; }
   function osdUpdate() {
     if (!fs || !P.cur) return;
     if (P.cur.vod) {
@@ -1089,7 +1125,7 @@
   }
   function osdCtl(seekable, paused) {
     const tv = isTv ? `<span class="ohint">${seekable ? T('Przytrzymaj OK: dźwięk i napisy') : osdSel ? '' : '◀ ▶'}</span>` : '';
-    return `<div class="octl">${seekable ? `<button class="obtn${osdSel === 'rw' ? ' sel' : ''}" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn${osdSel === 'pause' ? ' sel' : ''}" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn${osdSel === 'ff' ? ' sel' : ''}" data-o="ff" title="+10 s">${IC.ff}</button>` : ''}<span class="sp"></span>${tv}${!seekable && recOK && P.cur && !P.cur.vod ? `<button class="obtn wide recb${osdSel === 'rec' ? ' sel' : ''}" data-o="rec"><i></i><span>${recOf(P.cur.ch) ? T('Zatrzymaj nagrywanie') : T('Nagraj')}</span></button>` : ''}<button class="obtn wide${osdSel === 'tracks' ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
+    return `<div class="octl">${seekable ? `<button class="obtn${osdSel === 'rw' ? ' sel' : ''}" data-o="rw" title="−10 s">${IC.rw}</button><button class="obtn${osdSel === 'pause' ? ' sel' : ''}" data-o="pause" title="${T('Pauza')}">${paused ? IC.play : IC.pause}</button><button class="obtn${osdSel === 'ff' ? ' sel' : ''}" data-o="ff" title="+10 s">${IC.ff}</button>` : MOUSE ? `<button class="obtn" data-o="pause" title="${paused ? T('Odtwórz') : T('Pauza')}">${paused ? IC.play : IC.pause}</button>` : ''}<span class="sp"></span>${tv}${!seekable && recOK && P.cur && !P.cur.vod ? `<button class="obtn wide recb${osdSel === 'rec' ? ' sel' : ''}" data-o="rec"><i></i><span>${recOf(P.cur.ch) ? T('Zatrzymaj nagrywanie') : T('Nagraj')}</span></button>` : ''}<button class="obtn wide${osdSel === 'tracks' ? ' sel' : ''}" data-o="tracks">${IC.cc}<span>${T('Dźwięk i napisy')}</span></button>${isTv ? '' : `<button class="obtn" data-o="exit" title="${T('Zamknij')}">${IC.x}</button>`}</div>`;
   }
   /* Przewijanie pilotem: najpierw wybieramy miejsce na pasku (przytrzymanie przyspiesza), a film skacze dopiero po chwili bez naciskania albo po OK. */
   let scr = null, scrT = 0;
@@ -2301,6 +2337,10 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       if (k === 'long') { panelActivate(pSel, true); return true; }
       if (k === 'back' || k === 'left') { panelBack(); return true; }
       return true;
+    }
+    if (bigOn() && $('#panel').hidden) { // duży obraz: Esc wraca do programu TV, strzałki zmieniają kanał
+      if (k === 'back') { setBig(false); return true; }
+      if (zone === 'rows' || zone === 'cells') { if (k === 'up' || k === 'down') { zap(k === 'up' ? -1 : 1); return true; } if (k === 'ok') { goFull(); return true; } }
     }
     if (k === 'back') {
       if (zone === 'empty') { toRail(); return true; }
