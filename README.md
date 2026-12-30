@@ -20,6 +20,8 @@ Dodaj listę od swojego dostawcy (adres lub plik M3U, Xtream Codes albo portal S
 
 ## 📥 Pobierz
 
+**Enigma2 (Python 3):** [wersja testowa 0.1.0 beta.1, plik IPK i instalacja przez terminal](enigma2/README.md). Wymaga testu na dekoderze.
+
 Zawsze najnowsza wersja. Za darmo i bez konta.
 
 | System | Plik |
