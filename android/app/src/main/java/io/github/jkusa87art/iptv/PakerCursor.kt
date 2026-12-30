@@ -22,14 +22,17 @@ import android.webkit.WebView
  * Użycie: `cursor = PakerCursor(this)` po setContentView i `if (cursor.key(e)) return true` w dispatchKeyEvent.
  * Okno z obcą stroną (WebView): twórz tylko, gdy `PakerCursor.tv(this)`, po otwarciu wywołaj `show()`, a klawisze podawaj przez `page(e, web)`.
  * @param center punkt, nad którym ma się przewijać (np. środek strony); null = środek ekranu.
+ * @param roll własne przewijanie (piksele, dodatnie = w górę), gdy strona nie przyjmuje kółka myszy; zob. `roll(web, px)`.
  */
-class PakerCursor(private val act: Activity, private val center: () -> FloatArray? = { null }) {
+class PakerCursor(private val act: Activity, private val center: () -> FloatArray? = { null }, private val roll: ((Float) -> Unit)? = null) {
     companion object {
         /** Telewizor albo inny ekran bez dotyku. Telefon, tablet i radio w samochodzie mają dotyk, więc kulki nie dostają. */
         fun tv(a: Activity): Boolean {
             val c = a.resources.configuration
             return !a.packageManager.hasSystemFeature("android.hardware.touchscreen") || c.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH || (c.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
         }
+        /** Przewija to, co leży na środku strony. */
+        fun roll(web: WebView, px: Float) = web.evaluateJavascript("(d=>{let e=document.elementFromPoint(innerWidth/2,innerHeight/2);while(e&&e!==document.body&&e!==document.documentElement){const s=getComputedStyle(e).overflowY;if((s==='auto'||s==='scroll')&&e.scrollHeight>e.clientHeight+1){const t=e.scrollTop;e.scrollBy({top:d,behavior:'instant'});if(e.scrollTop!==t)return}e=e.parentElement}scrollBy({top:d,behavior:'instant'})})(" + -px / web.resources.displayMetrics.density + ")", null)
         private const val PLAY = "(()=>{const v=[...document.querySelectorAll('video')].sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];if(!v)return false;v.paused?v.play():v.pause();return true})()"
     }
     private val dp = act.resources.displayMetrics.density
@@ -126,6 +129,7 @@ class PakerCursor(private val act: Activity, private val center: () -> FloatArra
     }
     private fun hover() { val e = event(MotionEvent.ACTION_HOVER_MOVE, x, y, InputDevice.SOURCE_MOUSE, SystemClock.uptimeMillis()); act.dispatchGenericMotionEvent(e); e.recycle() }
     private fun scroll(px: Float) {
+        if (roll != null) { roll.invoke(px); return }
         val c = center(); val e = event(MotionEvent.ACTION_SCROLL, c?.get(0) ?: x, c?.get(1) ?: (root.height / 2f), InputDevice.SOURCE_MOUSE, SystemClock.uptimeMillis(), px / (64 * dp)); act.dispatchGenericMotionEvent(e); e.recycle()
     }
 }
