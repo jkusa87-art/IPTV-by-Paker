@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "iptv",
+  "title": "IPTV by Paker",
+  "publisher": "PakerSoft.com",
+  "platform": "enigma2",
+  "version": "0.1.1-beta.1",
+  "channel": "beta",
+  "prerelease": true,
+  "hardwareVerified": false,
+  "releaseTag": "enigma2-v0.1.1-beta.1",
+  "releaseUrl": "https://github.com/jkusa87-art/IPTV-by-Paker/releases/tag/enigma2-v0.1.1-beta.1",
+  "packages": [
+    {
+      "pythonMajor": 2,
+      "pythonMinimum": "2.7",
+      "architecture": "all",
+      "packageName": "enigma2-plugin-extensions-pakeriptv",
+      "filename": "enigma2-plugin-extensions-pakeriptv_0.1.1-beta.1_py2_all.ipk",
+      "sha256": "753112d14f2aff38e17f5f7a6960151905bd20393bef816e33d0d331040a4c2f",
+      "downloadUrl": "https://github.com/jkusa87-art/IPTV-by-Paker/releases/download/enigma2-v0.1.1-beta.1/enigma2-plugin-extensions-pakeriptv_0.1.1-beta.1_py2_all.ipk"
+    },
+    {
+      "pythonMajor": 3,
+      "pythonMinimum": "3.5",
+      "architecture": "all",
+      "packageName": "enigma2-plugin-extensions-pakeriptv",
+      "filename": "enigma2-plugin-extensions-pakeriptv_0.1.1-beta.1_py3_all.ipk",
+      "sha256": "4d765d9ddd65799f869ca6bf82c50fb2f3d735169c0a681cbfafde63ad628aa4",
+      "downloadUrl": "https://github.com/jkusa87-art/IPTV-by-Paker/releases/download/enigma2-v0.1.1-beta.1/enigma2-plugin-extensions-pakeriptv_0.1.1-beta.1_py3_all.ipk"
+    }
+  ]
+}
