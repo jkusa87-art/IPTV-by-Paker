@@ -28,7 +28,8 @@ class ChannelWidgetTest {
                 sc.onActivity { a -> val box = FrameLayout(a); box.setBackgroundColor(0xFF777777.toInt()); all.add(box); a.addContentView(box, FrameLayout.LayoutParams(-1, -1)); for ((i, v) in listOf(none, low, high).withIndex()) { val x = v.apply(a, box); made.add(x); box.addView(x, FrameLayout.LayoutParams((300 * d).toInt(), (listOf(80, 130, 210)[i] * d).toInt()).apply { leftMargin = (10 * d).toInt(); topMargin = (listOf(40, 130, 270)[i] * d).toInt() }) } }
                 Thread.sleep(900); sh("mkdir -p /sdcard/Pictures/paker"); sh("screencap -p /sdcard/Pictures/paker/widzet.png")
                 sc.onActivity { a ->
-                    fun text(i: Int, id: Int) = made[i].findViewById<TextView>(id).text.toString(); fun seen(i: Int, id: Int) = made[i].findViewById<View>(id).visibility
+                    fun text(i: Int, id: Int) = made[i].findViewById<TextView>(id).text.toString()
+                    fun seen(i: Int, id: Int) = made[i].findViewById<View>(id).visibility
                     assertEquals(ctx.getString(R.string.w_empty), text(0, R.id.w_sub)); assertEquals(View.GONE, seen(0, R.id.w_row1))
                     assertEquals("Polsat Sport Premium 1 HD", text(1, R.id.w_name)); assertEquals(View.VISIBLE, seen(1, R.id.w_row1)); assertEquals(View.GONE, seen(1, R.id.w_row2)); assertEquals(View.VISIBLE, seen(2, R.id.w_row2))
                     assertEquals("TVP Sport", made[2].findViewById<View>(R.id.w_f7).contentDescription); assertEquals(View.INVISIBLE, seen(2, R.id.w_f8))
