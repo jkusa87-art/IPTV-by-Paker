@@ -95,6 +95,14 @@ fs.writeFileSync(path.join(vi, 'app.js'), js(code));
 /* nowa zawartość = nowy adres pliku, bo telewizory długo trzymają stare */
 fs.writeFileSync(path.join(vi, 'index.html'), read(path.join(vi, 'index.html')).replace(/((?:src|href)=")([\w./-]+\.(?:js|css))"/g, (m, a, f) => `${a}${f}?v=${require('crypto').createHash('sha1').update(fs.readFileSync(path.join(vi, f))).digest('hex').slice(0, 8)}"`).replace('<title>', '<meta name="robots" content="noindex"><title>'));
 
+/* ten sam program podawany w domu z komputera (desktop/telewizor.js): bez https, a listy i strumienie pobiera komputer spod /p?u= */
+const pc = path.join(root, 'desktop/telewizor'); fs.rmSync(pc, { recursive: true, force: true }); fs.cpSync(app, pc, { recursive: true }); fs.copyFileSync(path.join(__dirname, 'src/vidaa.js'), path.join(pc, 'vidaa.js'));
+const MOST = read(path.join(__dirname, 'src/komputer.js')); fs.writeFileSync(path.join(pc, 'komputer.js'), MOST);
+{ const x = "{ type: 'mpegts', isLive: live, url }", t = read(path.join(shared, 'app.js')); if (t.split(x).length !== 2) throw new Error('app.js: ' + x); fs.writeFileSync(path.join(pc, 'app.js'), js(t.replace(x, "{ type: 'mpegts', isLive: live, url: window.PakerKomputer(url) }"))); } // mpegts.js pobiera w swoim wątku, do którego zamiana adresów nie sięga
+fs.writeFileSync(path.join(pc, 'worker.js'), MOST + '\n;' + watek); fs.writeFileSync(path.join(pc, 'watek.js'), ''); // wątek zawsze z pliku, bo z adresu blob: nie dałoby się pytać komputera
+fs.writeFileSync(path.join(pc, 'index.html'), read(path.join(pc, 'index.html')).replace('<script src="$WEBAPIS/webapis/webapis.js"></script>', '<script src="komputer.js"></script>').replace('<script src="start.js">', '<script src="vidaa.js"></script><script src="start.js">'));
+if (process.argv.includes('--komputer')) { console.log('OK komputer', version); process.exit(0); }
+
 const sam = path.join(out, 'samsung'), lg = path.join(out, 'lg');
 for (const d of [sam, lg]) fs.cpSync(app, d, { recursive: true });
 fs.writeFileSync(path.join(lg, 'index.html'), html.replace('<script src="$WEBAPIS/webapis/webapis.js"></script>', '')); // to jest tylko w telewizorach Samsung

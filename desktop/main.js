@@ -10,6 +10,8 @@ const I18N = () => require(path.join(__dirname, 'app', 'i18n.js'));
 
 let win = null, ua = '', lang = '';
 const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
+/* przekazywanie na telewizor z przeglądarką (Hisense VIDAA) */
+const tv = require('./telewizor.js')({ root: path.join(__dirname, 'telewizor'), file: () => path.join(app.getPath('userData'), 'telewizor.json'), ua: () => ua }); let tvAwake = 0;
 /* nagrywanie: działa także przy schowanym oknie */
 let rec = null, tray = null, quitting = false, askN = 0; const asks = new Map();
 const T = (s) => { try { const I = I18N(); return I.translator(lang || I.pick('', [app.getLocale()]))(s); } catch { return s; } };
@@ -95,8 +97,12 @@ else {
   ipcMain.on('autostart', (e, on) => { try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch { /* brak uprawnień */ } });
   ipcMain.handle('ffOpen', (e, o) => (win && e.sender === win.webContents ? ff.open(o) : { error: 'stop' }));
   ipcMain.on('ffStop', () => ff.stop());
+  ipcMain.handle('tv', async (e, op) => {
+    if (!win || e.sender !== win.webContents) return {}; const r = op === 'on' ? await tv.start() : op === 'off' ? tv.stop() : op === 'code' ? tv.newCode() : tv.state();
+    if (r.on && !tvAwake) tvAwake = powerSaveBlocker.start('prevent-app-suspension') + 1; if (!r.on && tvAwake) { powerSaveBlocker.stop(tvAwake - 1); tvAwake = 0; } return r; // komputer nie zasypia w trakcie oglądania
+  });
   app.on('before-quit', (e) => { if (process.platform === 'darwin' && win && win.isVisible() && !mayClose()) e.preventDefault(); else quitting = true; });
-  app.on('will-quit', () => { ff.close(); if (rec) rec.close(); });
+  app.on('will-quit', () => { ff.close(); tv.stop(); if (rec) rec.close(); });
   ipcMain.handle('rec', async (e, op, a) => { if (!win || e.sender !== win.webContents || !rec) return {}; const r = await rec.cmd(op, a); if (r.items) r.dir = saveDir.current(); return r; });
   ipcMain.on('recUrl', (e, n, u) => { const f = asks.get(n); asks.delete(n); if (f) f(String(u).slice(0, 4096)); });
   ipcMain.on('openSite', (e, u, mode) => { if (win && e.sender === win.webContents) { siteMode = ['accept', 'reject'].includes(mode) ? mode : 'ask'; openSite(u); } });

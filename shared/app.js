@@ -1490,6 +1490,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
   /* Telewizor: jedne ustawienia, te z menu po lewej. Motyw, język i folder zapisu z okna pod zębatką u góry są tutaj, a zębatka jest ukryta. */
   const FOLD = window.PakerFolderAndroid || null;
   if (isTv && FOLD) for (const [o, n] of [[document, 'visibilitychange'], [window, 'focus']]) o.addEventListener(n, () => { const p = pStack[pStack.length - 1]; if (!document.hidden && p && p[0] === 'general') renderPanel(); }); // powrót z wyboru folderu
+  let tvSt = { on: false, urls: [] }; if (D && D.tv && S.tvShare) D.tv('on').then((r) => { tvSt = r; }, () => { /* przekazywanie nie ruszyło */ });
   const PAGES = {
     root: () => ({ title: T('Ustawienia'), items: [
       act(T('Ogólne'), () => openPage('general')),
@@ -1503,7 +1504,18 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
       act(T('Odtwarzanie'), () => openPage('play')),
       act(T('Pilot'), () => openPage('remote')),
       act(T('Kontrola rodzicielska'), async () => { if (S.pin && !(await askPin(true))) return; openPage('parent'); }, T('Treści dla dorosłych') + ': ' + (adultOn() ? T('Widoczne') : T('Ukryte')).toLowerCase()),
+      D && D.tv ? act(T('Oglądaj na telewizorze Hisense'), async () => { tvSt = await D.tv('state'); openPage('tvshare'); }, T('Telewizor z przeglądarką (VIDAA) odbiera kanały z tego komputera')) : null,
       act(T('O aplikacji'), () => openPage('about')),
+    ] }),
+    tvshare: () => ({ title: T('Oglądaj na telewizorze Hisense'), items: [
+      tog('tvShare', T('Przekazuj kanały na telewizor'), T('Działa też z listami http i Xtream Codes, których przeglądarka telewizora sama nie otworzy.'), async () => { tvSt = await D.tv(S.tvShare ? 'on' : 'off'); if (S.tvShare && !tvSt.on) { S.tvShare = false; save(); toast(T('Nie udało się uruchomić przekazywania. Zamknij inne programy i spróbuj ponownie.'), 5000); } renderPanel(); }),
+      ...(tvSt.on ? [
+        { type: 'info', label: tvSt.urls.length ? T('Na telewizorze otwórz przeglądarkę i wpisz ten adres:') : T('Ten komputer nie jest połączony z siecią domową.') },
+        ...tvSt.urls.map((u) => ({ type: 'info', label: u, cls: 'tvurl' })),
+        { type: 'info', label: T('Ostatnie sześć cyfr to kod dostępu. Nie podawaj go obcym.') },
+        { type: 'info', label: T('Telewizor musi być w tej samej sieci domowej, a program na komputerze włączony. Gdy Windows zapyta o dostęp do sieci, zezwól dla sieci prywatnych.') },
+        act(T('Zmień kod'), async () => { tvSt = await D.tv('code'); renderPanel(); }, T('Telewizory trzeba będzie połączyć jeszcze raz')),
+      ] : []),
     ] }),
     general: () => ({ title: T('Ogólne'), items: [
       android || desktop ? tog('autostart', T('Uruchom aplikację po starcie systemu'), android ? T('Może nie działać na wszystkich urządzeniach') : '', () => { if (A && A.setAutostart) A.setAutostart(S.autostart); if (D && D.setAutostart) D.setAutostart(S.autostart); }) : null,

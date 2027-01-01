@@ -155,6 +155,7 @@ html.paker-ad-on #panel{bottom:var(--paker-ad-h,48px)}
 .pi.info{color:var(--mut);font-size:.9rem}
 .pi.info span{color:var(--txt)}
 .pi.bad,.pi.bad span{color:var(--bad)}
+.pi.tvurl span{font-size:1.5rem;font-weight:700;color:var(--acc);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .pi.accent{color:var(--acc)}.pi.sel.accent{color:#04101f}
 .pi .url{word-break:break-all;font-size:.9rem}
 .sw{width:2.6rem;height:1.4rem;border-radius:1rem;background:var(--line);position:relative;flex:none}

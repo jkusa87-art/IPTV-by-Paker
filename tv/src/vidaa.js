@@ -2,7 +2,7 @@
    Ten sam plik leży w IPTV-by-Paker (tv/src), Radio-by-Paker (tv/src) i na stronie (scripts/wideo-tv/src). GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 (function () {
   'use strict';
-  var menu = /[?&]menu=1/.test(location.search), last = 0, back = null, MENU = '/vidaa/';
+  var menu = /[?&]menu=1/.test(location.search), last = 0, back = null, MENU = location.hostname === 'pakersoft.com' ? '/vidaa/' : 'https://pakersoft.com/vidaa/'; // z komputera w domu też wraca do wyboru programów
   function exit() {
     if (menu) { location.replace(MENU); return; } // otwarty z naszej strony: wraca do wyboru programów
     window.close(); // zainstalowany: tak telewizor zamyka program

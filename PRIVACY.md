@@ -45,3 +45,9 @@ After it starts, the program asks GitHub for the latest version number, and down
 PakerSoft, pakersoft@gmail.com. Gdy do nas napiszesz, używamy Twojego adresu i treści wiadomości tylko do odpowiedzi i naprawy zgłoszonego problemu. Możesz poprosić o wgląd w te dane albo ich usunięcie.
 
 PakerSoft, pakersoft@gmail.com. If you write to us, we use your address and message only to reply and to fix the reported problem. You can ask to see this data or have it deleted.
+
+## Oglądanie na telewizorze Hisense / Watching on a Hisense TV
+
+Funkcja w programie na komputer, domyślnie wyłączona. Po włączeniu program odpowiada na połączenia w sieci domowej, tylko z kodem dostępu, i pobiera dla telewizora listy oraz strumienie od Twojego dostawcy. Połączenie telewizora z komputerem nie jest szyfrowane, więc używaj go w zaufanej sieci. PakerSoft nie dostaje żadnych danych.
+
+A desktop feature, off by default. When on, the program answers connections on your home network, only with the access code, and fetches playlists and streams from your provider for the TV. The link between the TV and the computer is not encrypted, so use it on a trusted network. PakerSoft receives no data.

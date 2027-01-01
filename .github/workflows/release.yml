@@ -228,6 +228,8 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome)"
           test -x "$CHROME_BIN"
           node tests/browser-layout.cjs
+          node desktop/sync.js
+          node tests/telewizor.cjs
           node tests/groups.cjs
           node tests/odcinki.cjs
           node tests/epg-free.cjs
