@@ -47,8 +47,8 @@
     "sk": "Prehrávač internetovej televízie: zoznamy M3U a Xtream Codes, TV sprievodca (EPG) s náhľadom, archív (catch-up), obľúbené, hľadanie a rodičovská kontrola. Ovládanie diaľkovým ovládačom na Android TV. Bez účtu; program neobsahuje kanály.",
     "uk": "Програвач інтернет-телебачення: списки M3U і Xtream Codes, телепрограма (EPG) з попереднім переглядом, архів, обране, пошук і батьківський контроль. Керування пультом на Android TV. Без облікового запису; програма не містить каналів.",
     "ru": "Плеер интернет-телевидения: списки M3U и Xtream Codes, телепрограмма (EPG) с предпросмотром, архив, избранное, поиск и родительский контроль. Управление пультом на Android TV. Без учётной записи; программа не содержит каналов.",
-    "tr": "TiviMate tarzında bir internet TV oynatıcısı: M3U ve Xtream Codes listeleri, önizlemeli TV rehberi (EPG), geçmiş yayın, favoriler, arama ve ebeveyn denetimi. Android TV’de kumandayla kullanılır. Hesap gerekmez; program kanal içermez.",
-    "zh": "TiviMate 风格的网络电视播放器:支持 M3U 和 Xtream Codes 列表、带预览的电视指南(EPG)、回看、收藏、搜索和家长控制。Android TV 上可用遥控器操作。无需账户,程序不包含任何频道。"
+    "tr": "İnternet TV oynatıcısı: M3U ve Xtream Codes listeleri, önizlemeli TV rehberi (EPG), geçmiş yayın, favoriler, arama ve ebeveyn denetimi. Android TV’de kumandayla kullanılır. Hesap gerekmez; program kanal içermez.",
+    "zh": "网络电视播放器:支持 M3U 和 Xtream Codes 列表、带预览的电视指南(EPG)、回看、收藏、搜索和家长控制。Android TV 上可用遥控器操作。无需账户,程序不包含任何频道。"
   },
   "repo": "jkusa87-art/IPTV-by-Paker",
   "asset": "IPTV-Windows.exe",
