@@ -287,7 +287,7 @@ jobs:
           disable-animations: true
           heap-size: 192M
           ram-size: 2048M
-          script: adb shell svc wifi disable && adb shell svc data disable && adb reverse tcp:8099 tcp:8099 && adb shell getprop | grep dalvik.vm.heap && cd android && (gradle connectedDebugAndroidTest --no-daemon; e=$?; mkdir -p app/build/reports/androidTests/connected; adb pull /sdcard/Pictures/paker app/build/reports/androidTests/connected/ekrany || true; exit $e)
+          script: adb shell svc wifi disable && adb shell svc data disable && adb reverse tcp:8099 tcp:8099 && adb shell getprop | grep dalvik.vm.heap && cd android && (gradle connectedDebugAndroidTest --no-daemon; e=$?; mkdir -p app/build/reports/androidTests/connected; adb pull /sdcard/Pictures/paker app/build/reports/androidTests/connected/ekrany || true; [ -f app/build/reports/androidTests/connected/ekrany/widzet.png ] && echo "EKRAN widzet $(base64 -w0 app/build/reports/androidTests/connected/ekrany/widzet.png)"; exit $e)
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: android-layout-results, path: android/app/build/reports/androidTests/connected, if-no-files-found: warn}
