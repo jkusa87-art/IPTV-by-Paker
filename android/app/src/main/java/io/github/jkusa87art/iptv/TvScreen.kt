@@ -53,8 +53,8 @@ class TvScreen(ctx: Context, private val pics: () -> Pictures, private val send:
         fun at(time: Long): Int { var lo = 0; var hi = s.size - 1; while (lo <= hi) { val m = (lo + hi) ushr 1; if (e[m] <= time) lo = m + 1 else if (s[m] > time) hi = m - 1 else return m }; return -lo - 1 }
     }
     private class Look(j: JSONObject) {
-        val bg = col(j, "bg", "#0d1526"); val bg2 = col(j, "bg2", "#13203a"); val panel2 = col(j, "panel2", "#1e3154"); val line = col(j, "line", "#263b63")
-        val txt = col(j, "txt", "#e8eef9"); val mut = col(j, "mut", "#93a3c3"); val acc = col(j, "acc", "#3b9eff"); val cell = col(j, "cell", "rgba(255,255,255,.07)"); val past = col(j, "past", "rgba(255,255,255,.04)")
+        val bg = col(j, "bg", "#0b101b"); val bg2 = col(j, "bg2", "#141b2a"); val panel2 = col(j, "panel2", "#1f283a"); val line = col(j, "line", "#263147")
+        val txt = col(j, "txt", "#f3f6fb"); val mut = col(j, "mut", "#b3bfd3"); val acc = col(j, "acc", "#f97316"); val cell = col(j, "cell", "rgba(255,255,255,.07)"); val past = col(j, "past", "rgba(255,255,255,.04)")
         val fs = j.optDouble("fs", 1.0).toFloat(); val num = j.optBoolean("num", true); val numList = j.optBoolean("numList"); val logo = j.optBoolean("logo", true); val count = j.optBoolean("count", true)
         val ov = j.optDouble("ov", .85).toFloat().coerceIn(.2f, 1f); private fun see(c: Int) = Color.argb((255 * ov).toInt(), Color.red(c), Color.green(c), Color.blue(c)); val glass = see(bg)
         val lang: Locale = Locale.forLanguageTag(j.optString("lang", "pl")); private val t = j.optJSONObject("t") ?: JSONObject()

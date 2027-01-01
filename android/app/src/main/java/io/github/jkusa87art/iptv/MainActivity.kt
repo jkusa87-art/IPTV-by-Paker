@@ -110,12 +110,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isTv) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        window.statusBarColor = Color.parseColor("#0D1526")
-        window.navigationBarColor = Color.parseColor("#0D1526")
+        window.statusBarColor = Color.parseColor("#0B101B")
+        window.navigationBarColor = Color.parseColor("#0B101B")
         immersive()
 
         root = FrameLayout(this)
-        root.setBackgroundColor(Color.parseColor("#0D1526"))
+        root.setBackgroundColor(Color.parseColor("#0B101B"))
         pv = PlayerView(this).apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT

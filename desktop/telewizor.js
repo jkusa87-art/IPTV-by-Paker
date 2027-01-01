@@ -36,7 +36,7 @@ module.exports = function telewizor({ root, file, ua, check, ff }) {
   const same = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
   const logged = (q) => { const m = /(?:^|;\s*)paker_tv=([0-9a-f]{48})(?:;|$)/.exec(q.headers.cookie || ''); return !!m && same(m[1], conf.token); };
   function end(r, code, t, h) { if (r.headersSent) { r.destroy(); return; } r.writeHead(code, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, h)); r.end(t || ''); }
-  const note = (t) => `<!doctype html><meta charset="utf-8"><title>IPTV by Paker</title><body style="font:28px sans-serif;background:#0d1526;color:#eef3fb;text-align:center;padding-top:18vh"><p>IPTV by Paker</p><p>${t}</p></body>`;
+  const note = (t) => `<!doctype html><meta charset="utf-8"><title>IPTV by Paker</title><body style="font:28px sans-serif;background:#0b101b;color:#eef3fb;text-align:center;padding-top:18vh"><p>IPTV by Paker</p><p>${t}</p></body>`;
   /* kod: 5 prób na minutę z jednego urządzenia i 30 na minutę razem */
   function enter(q, r, ip, code) {
     const now = Date.now(), f = fails.get(ip) || { n: 0, at: now }; if (now - f.at > 60000) { f.n = 0; f.at = now; } if (now - all.at > 60000) all = { n: 0, at: now };

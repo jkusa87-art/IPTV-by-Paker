@@ -37,7 +37,7 @@ function appTitle() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 780, minWidth: 720, minHeight: 480, backgroundColor: '#0d1526',
+    width: 1280, height: 780, minWidth: 720, minHeight: 480, backgroundColor: '#0b101b',
     title: appTitle(), icon: path.join(__dirname, 'icon.png'), show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
   });

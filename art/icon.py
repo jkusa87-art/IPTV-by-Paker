@@ -125,6 +125,6 @@ if __name__ == '__main__':
     d = ImageDraw.Draw(ban)
     try: f1 = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 34); f2 = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 18)
     except Exception: f1 = f2 = ImageFont.load_default()
-    d.text((168, 58), 'IPTV', font=f1, fill=(240, 138, 36)); d.text((170, 102), 'by Paker', font=f2, fill=(220, 226, 238))
+    d.text((168, 58), 'IPTV', font=f1, fill=(249, 115, 22)); d.text((170, 102), 'by Paker', font=f2, fill=(220, 226, 238))
     ban.convert('RGB').save(os.path.join(OUT, 'banner.png'))
     print('ok')

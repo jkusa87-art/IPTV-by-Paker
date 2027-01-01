@@ -1,5 +1,5 @@
-## iptv 2.17.1
+## iptv 2.17.2
 
-Kody QR tworzy teraz nasz własny generator, napisany od zera. Działają tak samo i nadal powstają bez internetu.
+Program ma teraz te same kolory co strona PakerSoft.com, Menedżer Paker i Launcher: wspólne tło, karty i pomarańczowe wyróżnienie, w jasnym i ciemnym wyglądzie. Napisy są czytelniejsze.
 
-QR codes are now made by our own generator, written from scratch. They work the same and are still created offline.
+The program now uses the same colours as PakerSoft.com, Paker Manager and the Launcher: a shared background, cards and orange accent, in both the light and dark look. Text is easier to read.

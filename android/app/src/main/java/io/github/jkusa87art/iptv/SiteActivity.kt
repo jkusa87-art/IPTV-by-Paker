@@ -49,7 +49,7 @@ class SiteActivity : Activity() {
 
     private fun key(sign: String, act: () -> Unit) = TextView(this).apply {
         text = sign; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; isFocusable = true; isClickable = true
-        setOnFocusChangeListener { v, f -> v.setBackgroundColor(if (f) Color.parseColor("#3B9EFF") else Color.TRANSPARENT) }
+        setOnFocusChangeListener { v, f -> v.setBackgroundColor(if (f) Color.parseColor("#F97316") else Color.TRANSPARENT) }
         setOnClickListener { act() }
     }
 
@@ -58,9 +58,9 @@ class SiteActivity : Activity() {
         super.onCreate(savedInstanceState)
         val start = address(intent.getStringExtra("url")) ?: run { finish(); return }
         val name = intent.getStringExtra("name") ?: ""
-        window.statusBarColor = Color.parseColor("#13203A")
-        window.navigationBarColor = Color.parseColor("#0D1526")
-        root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#13203A")) }
+        window.statusBarColor = Color.parseColor("#141B2A")
+        window.navigationBarColor = Color.parseColor("#0B101B")
+        root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#141B2A")) }
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         web = WebView(this)
         where = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#9AA7C0")); isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; text = start.host }
