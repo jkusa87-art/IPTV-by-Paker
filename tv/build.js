@@ -79,6 +79,17 @@ swap('<script src="paker-theme.js"></script>', '<script src="$WEBAPIS/webapis/we
 swap('<script src="paker-ads.js" data-app="iptv" data-compact data-wersja="nie" defer></script>', '<script src="pilot.js"></script>');
 fs.writeFileSync(path.join(app, 'index.html'), html);
 
+/* Hisense i inne telewizory z systemem VIDAA otwierają program ze strony: tv/out/vidaa → pakersoft.com/vidaa/iptv/ */
+const vi = path.join(out, 'vidaa'), fix = (f, x, y) => { const p = path.join(vi, f), t = read(p); if (t.split(x).length !== 2) throw new Error(`vidaa ${f}: ${x}`); fs.writeFileSync(p, t.replace(x, () => y)); };
+fs.cpSync(app, vi, { recursive: true }); fs.copyFileSync(path.join(__dirname, 'src/vidaa.js'), path.join(vi, 'vidaa.js'));
+fix('index.html', '<script src="$WEBAPIS/webapis/webapis.js"></script>', ''); fix('index.html', '<script src="start.js">', '<script src="vidaa.js"></script><script src="start.js">');
+/* strona https nie otworzy listy http ani serwera bez zgody CORS: mówimy o tym na początku i przy błędzie połączenia */
+const WEB = "T('Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.')", raw = read(path.join(shared, 'app.js'));
+let code = raw; for (const [x, y] of [["if (!android && !desktop && !TV) btn += ", "if (TV) btn += "], ["return k === 'NETWORK' ? T('Błąd połączenia lub danych.') :", `return k === 'NETWORK' ? T('Błąd połączenia lub danych.') + ' ' + ${WEB} :`]]) { if (code.split(x).length !== 2) throw new Error('app.js: ' + x); code = code.replace(x, () => y); }
+fs.writeFileSync(path.join(vi, 'app.js'), js(code));
+/* nowa zawartość = nowy adres pliku, bo telewizory długo trzymają stare */
+fs.writeFileSync(path.join(vi, 'index.html'), read(path.join(vi, 'index.html')).replace(/((?:src|href)=")([\w./-]+\.(?:js|css))"/g, (m, a, f) => `${a}${f}?v=${require('crypto').createHash('sha1').update(fs.readFileSync(path.join(vi, f))).digest('hex').slice(0, 8)}"`).replace('<title>', '<meta name="robots" content="noindex"><title>'));
+
 const sam = path.join(out, 'samsung'), lg = path.join(out, 'lg');
 for (const d of [sam, lg]) fs.cpSync(app, d, { recursive: true });
 fs.writeFileSync(path.join(lg, 'index.html'), html.replace('<script src="$WEBAPIS/webapis/webapis.js"></script>', '')); // to jest tylko w telewizorach Samsung
