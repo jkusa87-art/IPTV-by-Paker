@@ -442,7 +442,16 @@
   }
 
   /* ====================== kolumna grup ====================== */
+  /* Widżet na ekranie głównym telefonu: ostatni kanał i ulubione, bez kanałów dla dorosłych i zablokowanych PIN-em */
+  let wgT = 0, wgWas = '';
+  function widgetData() {
+    if (!A || !A.widget || isTv) return; clearTimeout(wgT); wgT = setTimeout(() => {
+      if (booting) return widgetData(); const ok = (c) => c && openCh(c) && !isHead(c) && !isAdult(c), of = (c) => ({ id: c.id, n: c.name, l: S.showLogo ? logosOf(c).slice(0, 3) : [] }), last = chans.get(store.get('last', '')), fg = groups.find((g) => g.id === '@fav');
+      const j = JSON.stringify({ last: ok(last) ? of(last) : null, favs: (fg ? fg.chans : []).filter(ok).slice(0, 10).map(of) }); if (j !== wgWas) { wgWas = j; A.widget(j); }
+    }, 900);
+  }
   function renderGroups() {
+    widgetData();
     if (NAT) { natList(); return; }
     const ul = $('#glist');
     ul.innerHTML = groups.map((g, i) => g.head
@@ -967,8 +976,11 @@
     if (!ch || recGuard(ch, opt)) return;
     P.play(ch, opt);
     store.set('last', ch.id); store.set('lastCh', ch); if (A && A.remember) A.remember(S.lastOnStart && (S.adult === 'on' || !isAdult(ch)) && !S.external && openCh(ch) && !ch.pt && !(opt && opt.url) ? JSON.stringify({ id: ch.id, url: playUrl(ch.url), ua: uaFor(ch), opts: nativeOpts() }) : '');
-    renderRows(); osdUpdate();
+    renderRows(); osdUpdate(); widgetData();
   }
+  /* kanał dotknięty na widżecie */
+  function openChannel(id) { const c = chans.get(id); if (!c || !openCh(c)) return false; if (!$('#dlg').hidden) closeDialog(); setView('live'); const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); if (P.cur) goFull(); return true; }
+  let wantCh = ''; window.IPTV.channel = (id) => { if (booting) wantCh = id; else openChannel(id); };
 
   /* ---------- pełny ekran ---------- */
   let osdT = 0, osdSel = ''; // osdSel: przycisk paska zaznaczony pilotem (rw, pause, ff, tracks)
@@ -1535,6 +1547,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     general: () => ({ title: T('Ogólne'), items: [
       android || desktop ? tog('autostart', T('Uruchom aplikację po starcie systemu'), android ? T('Może nie działać na wszystkich urządzeniach') : '', () => { if (A && A.setAutostart) A.setAutostart(S.autostart); if (D && D.setAutostart) D.setAutostart(S.autostart); }) : null,
       tog('lastOnStart', T('Włącz ostatnio oglądany kanał po uruchomieniu aplikacji'), '', () => { if (!S.lastOnStart && A && A.remember) A.remember(''); }),
+      A && A.widgetAdd && !isTv ? act(T('Dodaj widżet na ekran główny'), () => { if (!A.widgetAdd()) toast(T('Przytrzymaj palec na ekranie głównym telefonu i wybierz Widżety.'), 6000); }, T('Ostatni kanał i ulubione pod ręką')) : null,
       android || TV ? tog('confirmExit', T('Potwierdź wyjście ponownym naciśnięciem Wstecz')) : null,
       canCook() ? opt('cookies', T('Okna o plikach cookie'), COOK) : null,
       { type: 'text', key: 'ua', label: 'User-Agent', ph: T('Nie ustawiono') },
@@ -2607,7 +2620,8 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     const safe = /[?&]safe\b/.test(location.search); // okno padło i otwieramy je na nowo: bez automatycznego odtwarzania
     setView('live'); setTimeout(checkUpdate, 5000);
     /* ostatni kanał gra od razu, zanim wczyta się cała lista */
-    const last = S.lastOnStart && !safe ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
+    wantCh = (A && A.startChannel && A.startChannel()) || wantCh;
+    const last = S.lastOnStart && !safe && (!wantCh || wantCh === store.get('last', '')) ? store.get('lastCh', null) : null, quick = last && last.id === store.get('last', '') && enabledLists().some((l) => l.id === last.list) && openCh(last) ? last : null;
     if (quick) { if (A && A.playing && A.playing() === quick.id) P.adopt(quick); else P.play(quick); startView(); await new Promise((ok) => setTimeout(ok, 50)); }
     else if (A && A.playing && A.playing()) { A.stop(); if (last && !openCh(last) && A.remember) A.remember(''); }
     await loadStored(); booting = false; if (recOK) recCmd('state', { texts: { name: T('Nagrywanie'), rec: T('Nagrywanie'), wait: T('Nagrania') + ': ' + T('Zaplanowane') } });
@@ -2615,7 +2629,7 @@ g('go').onclick=function(){var o={type:t};['url','server','user','pass','port','
     if (quick && P.cur && P.cur.ch === quick) { const c = chans.get(quick.id); if (c) { P.cur.ch = c; const i = groupChans.indexOf(c); if (i >= 0) selRow = i; renderRows(); } else if (chans.size) { P.stop(); exitFull(); } }
     zone = chans.size && !$('#epg').hidden ? 'rows' : 'rail'; zoneIdx = activeRailIndex(); paintFocus();
     const guide = loadEpg().catch(() => { /* brak */ }); loadVodMeta();
-    if (S.lastOnStart && !safe && !quick) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); startView(); } }
+    const tapped = wantCh; wantCh = ''; if (tapped) { if (!quick || tapped !== quick.id || !P.cur) openChannel(tapped); } else if (S.lastOnStart && !safe && !quick) { const c = chans.get(store.get('last', '')); if (c && openCh(c)) { const i = groupChans.indexOf(c); if (i >= 0) selRow = i; play(c); startView(); } }
     if (MOUSE && P.cur && !fs) { P.place(); scrollToRow(); showInfo(); }
     if (android && chans.size) await new Promise((ok) => setTimeout(ok, 6000)); // najpierw obraz i menu, potem pobieranie
     const stale = lists.some((l) => l.on !== false && (!l.at || Date.now() - l.at > 86400000 || (l.type === 'xt' && !l.vod && l.vodv !== 2)));

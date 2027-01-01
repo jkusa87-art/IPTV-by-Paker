@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Uloženo do: %s</string>
+    <string name="saved">Uloženo do Stažených souborů, složka „IPTV by Paker“</string>
     <string name="save_failed">Soubor se nepodařilo uložit</string>
     <string name="no_app">Žádná aplikace to neotevře</string>
+    <string name="w_last">Naposledy sledovaný</string>
+    <string name="w_about">Vaše oblíbené kanály</string>
+    <string name="w_empty">Přidejte oblíbené v aplikaci</string>
+    <string name="w_watch">Sledovat</string>
 </resources>

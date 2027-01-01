@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Saved in %s</string>
+    <string name="saved">Saved to Downloads, in the “IPTV by Paker” folder</string>
     <string name="save_failed">Could not save the file</string>
     <string name="no_app">No app can open this</string>
+    <string name="w_last">Last watched</string>
+    <string name="w_about">Your favourite channels</string>
+    <string name="w_empty">Add favourites in the app</string>
+    <string name="w_watch">Watch</string>
 </resources>

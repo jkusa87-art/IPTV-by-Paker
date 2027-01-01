@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">已保存到：%s</string>
+    <string name="saved">已保存到“下载”中的“IPTV by Paker”文件夹</string>
     <string name="save_failed">无法保存文件</string>
     <string name="no_app">没有可打开此内容的应用</string>
+    <string name="w_last">最近观看</string>
+    <string name="w_about">您收藏的频道</string>
+    <string name="w_empty">请在应用中添加收藏</string>
+    <string name="w_watch">观看</string>
 </resources>

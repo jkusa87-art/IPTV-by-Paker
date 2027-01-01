@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Opgeslagen in %s</string>
+    <string name="saved">Opgeslagen in Downloads, in de map ‘IPTV by Paker’</string>
     <string name="save_failed">Bestand opslaan mislukt</string>
     <string name="no_app">Geen app kan dit openen</string>
+    <string name="w_last">Laatst bekeken</string>
+    <string name="w_about">Je favoriete zenders</string>
+    <string name="w_empty">Voeg favorieten toe in de app</string>
+    <string name="w_watch">Kijken</string>
 </resources>

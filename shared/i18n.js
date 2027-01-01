@@ -6877,6 +6877,51 @@
 "Телевизоры придётся подключить заново",
 "Televizyonların yeniden bağlanması gerekir",
 "电视需要重新连接"
+],
+"Dodaj widżet na ekran główny": [
+"Add a home screen widget",
+"Widget zum Startbildschirm hinzufügen",
+"Ajouter un widget à l’écran d’accueil",
+"Añadir widget a la pantalla de inicio",
+"Aggiungi widget alla schermata Home",
+"Adicionar widget ao ecrã principal",
+"Widget toevoegen aan startscherm",
+"Přidat widget na plochu",
+"Pridať widget na plochu",
+"Додати віджет на головний екран",
+"Добавить виджет на главный экран",
+"Ana ekrana widget ekle",
+"添加主屏幕小组件"
+],
+"Ostatni kanał i ulubione pod ręką": [
+"Your last channel and favourites at hand",
+"Letzter Sender und Favoriten griffbereit",
+"Dernière chaîne et favoris à portée de main",
+"El último canal y los favoritos a mano",
+"Ultimo canale e preferiti a portata di mano",
+"Último canal e favoritos à mão",
+"Laatste zender en favorieten bij de hand",
+"Poslední kanál a oblíbené po ruce",
+"Posledný kanál a obľúbené poruke",
+"Останній канал і улюблені під рукою",
+"Последний канал и избранное под рукой",
+"Son kanal ve favoriler elinizin altında",
+"最近频道和收藏触手可及"
+],
+"Przytrzymaj palec na ekranie głównym telefonu i wybierz Widżety.": [
+"Touch and hold the home screen and choose Widgets.",
+"Halten Sie den Startbildschirm gedrückt und wählen Sie Widgets.",
+"Appuyez longuement sur l’écran d’accueil et choisissez Widgets.",
+"Mantén pulsada la pantalla de inicio y elige Widgets.",
+"Tieni premuta la schermata Home e scegli Widget.",
+"Mantenha o dedo no ecrã principal e escolha Widgets.",
+"Houd het startscherm ingedrukt en kies Widgets.",
+"Podržte prst na ploše a zvolte Widgety.",
+"Podržte prst na ploche a vyberte Widgety.",
+"Утримуйте палець на головному екрані й виберіть Віджети.",
+"Удерживайте палец на главном экране и выберите Виджеты.",
+"Ana ekrana basılı tutun ve Widget’ları seçin.",
+"长按主屏幕并选择“小组件”。"
 ]
 };
   function pick(saved, system) {

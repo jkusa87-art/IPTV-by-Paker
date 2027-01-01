@@ -107,8 +107,17 @@ class MainActivity : Activity() {
         return if (css < 840 || css > 1100) 960 else 0
     }
 
+    /** Kanał dotknięty na widżecie: przy starcie czeka na stronę, a w otwartym programie włącza się od razu. */
+    private var wanted = ""
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent); val id = intent.getStringExtra(ChannelWidget.CHANNEL).orEmpty(); if (id.isEmpty()) return
+        if (!::web.isInitialized) { wanted = id; return }
+        web.evaluateJavascript("window.IPTV&&IPTV.channel?(IPTV.channel(${JSONObject.quote(id)}),1):0") { r -> if (r != "1") wanted = id }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) wanted = intent?.getStringExtra(ChannelWidget.CHANNEL).orEmpty()
         if (isTv) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.statusBarColor = Color.parseColor("#0B101B")
         window.navigationBarColor = Color.parseColor("#0B101B")
@@ -526,6 +535,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun playing(): String = boot
         @JavascriptInterface fun replay() { runOnUiThread { if (lastState.isNotEmpty()) say(lastState, lastInfo); if (lastTracks.isNotEmpty()) js("window.IPTV&&IPTV.onTracks&&IPTV.onTracks(${JSONObject.quote(lastTracks)})") } }
         @JavascriptInterface fun remember(json: String) { prefs.edit().putString("last", json).apply() }
+        /** Dane widżetu i kanał, który na nim dotknięto (jeden raz). */
+        @JavascriptInterface fun widget(json: String) { ChannelWidget.save(this@MainActivity, json) }
+        @JavascriptInterface fun widgetAdd(): Boolean = ChannelWidget.pin(this@MainActivity)
+        @JavascriptInterface fun startChannel(): String { val id = wanted; wanted = ""; return id }
         @JavascriptInterface fun isTv(): Boolean = this@MainActivity.isTv
         @JavascriptInterface fun fitWidth(): Int = this@MainActivity.fitWidth()
         /** „tv”, „phone” albo pusty, gdy program rozpoznaje urządzenie sam. */

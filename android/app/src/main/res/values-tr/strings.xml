@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IPTV by Paker</string>
-    <string name="saved">Kaydedildi: %s</string>
+    <string name="saved">İndirilenler’de “IPTV by Paker” klasörüne kaydedildi</string>
     <string name="save_failed">Dosya kaydedilemedi</string>
     <string name="no_app">Bunu açabilecek uygulama yok</string>
+    <string name="w_last">Son izlenen</string>
+    <string name="w_about">Favori kanallarınız</string>
+    <string name="w_empty">Uygulamada favori ekleyin</string>
+    <string name="w_watch">İzle</string>
 </resources>

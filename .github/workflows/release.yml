@@ -231,6 +231,7 @@ jobs:
           node desktop/sync.js
           node tests/telewizor.cjs
           node tests/groups.cjs
+          node tests/widzet.cjs
           node tests/odcinki.cjs
           node tests/epg-free.cjs
           node tests/epg-match.cjs
