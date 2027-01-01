@@ -91,7 +91,7 @@ Program nie hostuje ani nie retransmituje kanałów. Odtwarza listy M3U/Xtream, 
 - **Pełny ekran** z paskiem informacji, przełączanie Góra/Dół i Kanał+/−, lista kanałów pod OK, numery kanałów z pilota.
 - **Ulubione** („Moja lista”), **Ostatnio oglądane**, **wyszukiwanie** kanałów i programów.
 - **Kontrola rodzicielska**: PIN, blokada grup, PIN dla ustawień, list i przewodnika.
-- Ustawienia wzorowane na TiviMate: bufor, dekoder sprzętowy/programowy, **AFR**, przekazywanie dźwięku, odtwarzanie tunelowane, proporcje obrazu, zewnętrzny odtwarzacz, User-Agent, UDP proxy, kopia danych do pliku.
+- Ustawienia: bufor, dekoder sprzętowy/programowy, **AFR**, przekazywanie dźwięku, odtwarzanie tunelowane, proporcje obrazu, zewnętrzny odtwarzacz, User-Agent, UDP proxy, kopia danych do pliku.
 - Standard Paker: 14 języków, motyw jak w systemie / jasny / ciemny, animowana ikona, pasek programów Paker na dole.
 
 Filmy i seriale (z list Xtream Codes i M3U): kategorie, plakaty, sortowanie, wyszukiwanie, sezony i odcinki, blokada kategorii PIN-em.

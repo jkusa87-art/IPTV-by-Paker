@@ -91,7 +91,7 @@ The program does not host or rebroadcast channels. It plays the M3U/Xtream playl
 - **Full screen** with an info bar, Up/Down and Channel+/− zapping, channel list on OK, number keys.
 - **Favourites** ("My list"), **Recently watched**, **search** for channels and programmes.
 - **Parental control**: PIN, locked groups, PIN for settings, playlists and the guide.
-- TiviMate-style settings: buffer, hardware/software decoder, **AFR**, audio passthrough, tunnelled playback, aspect ratio, external player, User-Agent, UDP proxy, backup to a file.
+- Settings: buffer, hardware/software decoder, **AFR**, audio passthrough, tunnelled playback, aspect ratio, external player, User-Agent, UDP proxy, backup to a file.
 - Paker standard: 14 languages, system / light / dark theme, animated icon, Paker programs bar at the bottom.
 
 Movies and series (from Xtream Codes and M3U lists): categories, posters, sorting, search, seasons and episodes, PIN lock for categories.
