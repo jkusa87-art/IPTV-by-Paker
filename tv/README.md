@@ -35,4 +35,4 @@ Sklep: Samsung Apps TV Seller Office (seller.samsungapps.com/tv), ikony 1920 × 
 ## Hisense i inne telewizory z systemem VIDAA
 
 `node build.js` robi też `tv/out/vidaa`: zwykłą stronę, którą telewizor otwiera w przeglądarce spod adresu pakersoft.com/vidaa/iptv/. Do repozytorium strony przenosi ją `python3 scripts/vidaa.py <folder z repozytoriami>`, a test to tam `tests/vidaa.cjs`.
-Strona działa przez https, więc nie otworzy adresów http ani serwerów bez zgody CORS. Wstecz to klawisz 8 albo krok w historii (`src/vidaa.js`). Jeszcze niesprawdzone na prawdziwym telewizorze.
+Strona działa przez https: adresy http (M3U i Xtream Codes) zamienia na https, a serwer musi dawać zgodę CORS. Wstecz to klawisz 8 albo krok w historii (`src/vidaa.js`). Jeszcze niesprawdzone na prawdziwym telewizorze.

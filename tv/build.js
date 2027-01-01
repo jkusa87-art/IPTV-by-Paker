@@ -83,6 +83,11 @@ fs.writeFileSync(path.join(app, 'index.html'), html);
 const vi = path.join(out, 'vidaa'), fix = (f, x, y) => { const p = path.join(vi, f), t = read(p); if (t.split(x).length !== 2) throw new Error(`vidaa ${f}: ${x}`); fs.writeFileSync(p, t.replace(x, () => y)); };
 fs.cpSync(app, vi, { recursive: true }); fs.copyFileSync(path.join(__dirname, 'src/vidaa.js'), path.join(vi, 'vidaa.js'));
 fix('index.html', '<script src="$WEBAPIS/webapis/webapis.js"></script>', ''); fix('index.html', '<script src="start.js">', '<script src="vidaa.js"></script><script src="start.js">');
+/* adresy http i tak są tu zablokowane, więc przeglądarka od razu próbuje tego samego adresu przez https: lista, kanały i okładki */
+/* wątek w tle nie przejmuje tej zasady ze strony, więc zamienia adresy sam */
+const wv = "(function(){var f=self.fetch;self.fetch=function(u,o){return f.call(self,typeof u==='string'?u.replace(/^http:/i,'https:'):u,o);};})();\n" + watek;
+fs.writeFileSync(path.join(vi, 'worker.js'), wv); fs.writeFileSync(path.join(vi, 'watek.js'), 'window.PakerWatek=' + JSON.stringify(wv).replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16)) + ';');
+fix('index.html', '<title>', '<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests"><title>');
 /* strona https nie otworzy listy http ani serwera bez zgody CORS: mówimy o tym na początku i przy błędzie połączenia */
 const WEB = "T('Wersja przeglądarkowa: działają pliki M3U oraz listy i strumienie HTTPS, które serwer udostępnia przeglądarce (CORS). Pozostałe listy odtworzysz w programie na komputer lub Androida.')", raw = read(path.join(shared, 'app.js'));
 let code = raw; for (const [x, y] of [["if (!android && !desktop && !TV) btn += ", "if (TV) btn += "], ["return k === 'NETWORK' ? T('Błąd połączenia lub danych.') :", `return k === 'NETWORK' ? T('Błąd połączenia lub danych.') + ' ' + ${WEB} :`]]) { if (code.split(x).length !== 2) throw new Error('app.js: ' + x); code = code.replace(x, () => y); }
