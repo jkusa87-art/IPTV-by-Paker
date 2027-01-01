@@ -736,7 +736,7 @@
       const v = $('#vid');
       const was = this.linked; this.destroy(); this.watch(false); this.linked = false;
       /* dostawcy często pozwalają na jedno połączenie: poprzednie musi się zamknąć, zanim zaczniemy następne */
-      if (desktop && was) { const cur = this.cur; setTimeout(() => { if (this.cur === cur) this.load(url); }, 400); return; }
+      if ((desktop || this.pc) && was) { const cur = this.cur; setTimeout(() => { if (this.cur === cur) this.load(url); }, 400); return; }
       this.linked = true; if (TV) { this.tvLoad(url); return; }
       const fk = this.ffKey(); if (D && D.ffOpen && (ffch[fk] === 1 || (this.cur && this.cur.useFF))) { this.viaFF(''); return; }
       const isHls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url);
@@ -764,7 +764,16 @@
     /* Telewizor Samsung albo LG: najpierw odtwarzacz samego telewizora (zna najwięcej formatów), a gdy kanał w nim nie rusza – następny sposób. Działający sposób pamiętamy. */
     tvWays(url) {
       const hls = /\.m3u8?(\?|$)/i.test(url) || /\/hls\//i.test(url), prog = /\.(mp4|mkv|webm|mov|avi|mp3|aac)(\?|$)/i.test(url), w = TV.av ? ['av', 'vid'] : ['vid'];
-      if (hls ? window.Hls && window.Hls.isSupported() : !prog && window.mpegts && window.mpegts.isSupported()) w.push('mse'); return w;
+      if (hls ? window.Hls && window.Hls.isSupported() : !prog && window.mpegts && window.mpegts.isSupported()) { if (!hls && TV.name === 'vidaa' && !$('#vid').canPlayType('video/mp2t')) w.unshift('mse'); else w.push('mse'); } // przeglądarka VIDAA czekałaby 12 s na strumień, którego sama nie zna
+      if (this.pc && window.mpegts && window.mpegts.isSupported()) w.push('pc'); return w;
+    },
+    /* Program podawany z komputera (desktop/telewizor.js): gdy telewizor nie zna dźwięku lub obrazu, zamienia je komputer. */
+    get pc() { return (window.PakerKomputer && window.PakerKomputer.ffOpen) || null; },
+    async tvPc(url, st) {
+      const cur = this.cur, can = (c) => !!(window.MediaSource && window.MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"')); let q;
+      try { q = await this.pc({ url, start: Math.floor(st || 0), hevc: can('hvc1.1.6.L123.B0'), hevc10: can('hvc1.2.4.L123.B0') }); } catch (e) { q = { error: 'start' }; }
+      if (this.cur !== cur || cur.how !== 'pc' || q.error === 'stop') return; if (q.error) { this.fail(q.error, (/^HTTP (\d+)$/.exec(q.error) || [])[1]); return; }
+      cur.ff = { base: Math.floor(st || 0), dur: q.dur || 0 }; cur.info = q; this.attachTs(q.url, !(cur.vod || cur.arch)); this.watch(true); this.place();
     },
     tvLoad(url) {
       const cur = this.cur, v = $('#vid'), w = this.tvWays(url), st = cur.start; cur.start = 0;
@@ -773,6 +782,7 @@
       document.documentElement.classList.toggle('and', how === 'av'); // obraz odtwarzacza Samsunga leży pod stroną, więc jej tło musi być przezroczyste
       try {
         if (how === 'av') { TV.av.open(url, { ua: uaFor(cur.ch), start: st, live, buffer: S.buffer, aspect: S.aspect }); this.watch(false); return; }
+        if (how === 'pc') { this.tvPc(url, st); return; }
         if (st) { const f = () => { v.removeEventListener('loadedmetadata', f); try { v.currentTime = st; } catch (e) { /* nie da się przewinąć */ } }; v.addEventListener('loadedmetadata', f); }
         if (how === 'mse' && hls) {
           this.hls = new window.Hls({ maxBufferLength: { s: 8, m: 20, l: 45 }[S.buffer] || 20, enableWorker: false }); this.hls.subtitleDisplay = false;
@@ -808,7 +818,8 @@
         if (!ran && wait >= (ff ? 25 : 12)) { clearInterval(this.wt); if (this.tvNext()) return; if (ff || !D || !D.ffOpen || cur.ffTried) this.sorry('timeout'); else this.viaFF('timeout'); return; }
         if (ran === 5) {
           const noV = v.webkitVideoDecodedByteCount === 0, noA = v.webkitAudioDecodedByteCount === 0, k = this.ffKey();
-          if (ff) { if (cur.info && (cur.info.audio || cur.info.video)) { const okV = !cur.info.video || cur.info.video === 'h264', okA = /^(aac|mp3)$/.test(cur.info.audio); if (!cur.info.audio && okV) remFF(k, 2); else if (!okV || !okA) remFF(k, 1); } }
+          if (TV) { const n = this.pc ? this.tvWays(cur.url).indexOf('pc') : -1; if (n > 0 && noA && !noV && cur.how !== 'pc') { const at = cur.vod || cur.arch ? v.currentTime : 0; clearInterval(this.wt); cur.way = n; cur.tried = n + 1; cur.start = at; msg(T('Sprawdzam inny sposób odtwarzania…')); this.load(cur.url); this.place(); } } // obraz jest, a dźwięku telewizor nie zna
+          else if (ff) { if (cur.info && (cur.info.audio || cur.info.video)) { const okV = !cur.info.video || cur.info.video === 'h264', okA = /^(aac|mp3)$/.test(cur.info.audio); if (!cur.info.audio && okV) remFF(k, 2); else if (!okV || !okA) remFF(k, 1); } }
           else if ((noV || noA) && D && D.ffOpen && ffch[k] !== 2 && !/\.(mp3|aac|ogg|flac)(\?|$)/i.test(cur.url)) { clearInterval(this.wt); this.viaFF(noA ? 'audio' : 'video'); }
         }
       }, 1000);
@@ -854,7 +865,7 @@
       if (android || this.av) return this.ast || { t: 0, d: NaN, paused: false };
       const v = $('#vid'), f = this.cur && this.cur.ff; return { t: (f ? f.base : 0) + (v.currentTime || 0), d: f ? f.dur || NaN : v.duration, paused: v.paused };
     },
-    seekTo(sec) { sec = Math.max(0, sec); if (android) A.seekTo(Math.round(sec * 1000)); else if (this.av) TV.av.seek(sec); else if (this.cur && this.cur.ff) { this.cur.start = sec; this.cur.ffTried = false; this.viaFF(''); } else { try { $('#vid').currentTime = sec; } catch (e) { /* strumień na żywo */ } } },
+    seekTo(sec) { sec = Math.max(0, sec); if (android) A.seekTo(Math.round(sec * 1000)); else if (this.av) TV.av.seek(sec); else if (this.cur && this.cur.ff) { this.cur.start = sec; if (TV) { this.load(this.cur.url); this.place(); return; } this.cur.ffTried = false; this.viaFF(''); } else { try { $('#vid').currentTime = sec; } catch (e) { /* strumień na żywo */ } } },
     /* ścieżki dźwięku i napisy: [{type:'audio'|'text', lang, label, ch, sel, ...}] */
     tracks() {
       if (android || this.av) return (this.atr || []).slice();

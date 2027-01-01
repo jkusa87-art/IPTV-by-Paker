@@ -11,7 +11,7 @@ const I18N = () => require(path.join(__dirname, 'app', 'i18n.js'));
 let win = null, ua = '', lang = '';
 const ff = require('./ff.js')({ ua: () => ua }); // zapasowy odtwarzacz dla formatów, których okno nie zna
 /* przekazywanie na telewizor z przeglądarką (Hisense VIDAA) */
-const tv = require('./telewizor.js')({ root: path.join(__dirname, 'telewizor'), file: () => path.join(app.getPath('userData'), 'telewizor.json'), ua: () => ua }); let tvAwake = 0;
+const tv = require('./telewizor.js')({ root: path.join(__dirname, 'telewizor'), file: () => path.join(app.getPath('userData'), 'telewizor.json'), ua: () => ua, ff: () => require('./ff.js')({ ua: () => ua }) }); let tvAwake = 0;
 /* nagrywanie: działa także przy schowanym oknie */
 let rec = null, tray = null, quitting = false, askN = 0; const asks = new Map();
 const T = (s) => { try { const I = I18N(); return I.translator(lang || I.pick('', [app.getLocale()]))(s); } catch { return s; } };

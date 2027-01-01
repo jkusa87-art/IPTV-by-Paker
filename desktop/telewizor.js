@@ -22,7 +22,10 @@ function addresses() {
 const via = (u, base) => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) ? '/p?u=' + encodeURIComponent(x.href) : u; } catch { return u; } };
 const playlist = (t, base) => t.split('\n').map((l) => { const s = l.trim(); return !s ? l : s[0] !== '#' ? via(s, base) : l.replace(/URI="([^"]+)"/g, (m, u) => `URI="${via(u, base)}"`); }).join('\n');
 
-module.exports = function telewizor({ root, file, ua, check }) {
+module.exports = function telewizor({ root, file, ua, check, ff }) {
+  /* dźwięk lub obraz, którego telewizor nie zna (AC-3, MP2, DTS, MPEG-2), zamienia komputer: osobny odtwarzacz zapasowy (ff.js) dla każdego telewizora, najwyżej trzy naraz */
+  const conv = new Map(); function forTv(ip) { let c = conv.get(ip); conv.delete(ip); if (!c) { c = { ff: ff() }; if (conv.size >= 3) { const old = conv.keys().next().value; conv.get(old).ff.close(); conv.delete(old); } } conv.set(ip, c); return c; }
+  const calm = () => { for (const c of conv.values()) c.ff.close(); conv.clear(); };
   let srv = null, port = 0, conf = null; const fails = new Map(), socks = new Set(); let all = { n: 0, at: 0 };
   const allowed = check || ((ip) => home(ip));
   function load() {
@@ -64,6 +67,18 @@ module.exports = function telewizor({ root, file, ua, check }) {
     const stop = () => c.destroy(), gone = () => r.removeListener('close', stop); r.on('close', stop);
     c.setTimeout(30000, () => c.destroy(new Error('czas'))); c.on('error', () => end(r, 502)); c.end();
   }
+  /* /ff?u=…: sprawdza kanał i przygotowuje zamianę; /f/<klucz>: gotowy strumień MPEG-TS */
+  async function convert(q, r, ip, p) {
+    const json = (o) => end(r, 200, JSON.stringify(o), { 'Content-Type': 'application/json' }); let u; try { u = new URL(p.get('u') || ''); } catch { return end(r, 400); }
+    if (!ff || !/^https?:$/.test(u.protocol) || u.href.length > 4000) return json({ error: 'none' }); const c = forTv(ip); if (!c.ff.has()) return json({ error: 'none' });
+    const host = u.hostname.replace(/^\[|\]$/g, ''); if (await new Promise((ok) => (net.isIP(host) ? ok(isOut(host)) : lookup(host, {}, (e) => ok(!!e))))) return json({ error: 'network' });
+    const o = await c.ff.open({ url: u.href, start: +p.get('s') || 0, hevc: p.get('h') === '1', hevc10: p.get('t') === '1' }); if (o.error) return json({ error: o.error });
+    c.from = o.url; json({ url: '/f' + new URL(o.url).pathname, video: o.video, audio: o.audio, dur: o.dur });
+  }
+  function converted(r, ip, key) {
+    const c = conv.get(ip); if (!c || !c.from || new URL(c.from).pathname !== key) return end(r, 404);
+    const g = http.get(c.from, { agent: false }, (s) => { r.writeHead(s.statusCode, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); s.on('error', () => r.destroy()); s.pipe(r); }); g.on('error', () => end(r, 502)); r.on('close', () => g.destroy());
+  }
   function serve(q, r) {
     const ip = plain(q.socket.remoteAddress), m = /^([\d.]+):(\d+)$/.exec(q.headers.host || '');
     if (!allowed(ip) || !m || +m[2] !== port || (!check && !addresses().includes(m[1]))) { r.destroy(); return; } // obca sieć albo cudza strona podszywająca się pod ten adres
@@ -71,6 +86,7 @@ module.exports = function telewizor({ root, file, ua, check }) {
     let u; try { u = new URL(q.url, 'http://x'); } catch { return end(r, 400); } const c = /^\/(\d{6})\/?$/.exec(u.pathname); if (c) return enter(q, r, ip, c[1]);
     if (!logged(q)) return end(r, 403, note('🔒')); if (u.pathname === '/') return end(r, 302, '', { Location: '/app/index.html' });
     if (u.pathname === '/p') { const t = u.searchParams.get('u'); return t ? pull(q, r, t, 0) : end(r, 400); }
+    if (u.pathname === '/ff') { convert(q, r, ip, u.searchParams).catch(() => end(r, 500)); return; } if (u.pathname.startsWith('/f/')) return converted(r, ip, u.pathname.slice(2));
     let p; try { p = decodeURIComponent(u.pathname); } catch { return end(r, 400); } if (p.startsWith('/app/') && !p.includes('\0')) return asset(q, r, p === '/app/' ? 'index.html' : p.slice(5)); end(r, 404);
   }
   const state = () => ({ on: !!srv, code: conf ? conf.code : '', urls: srv ? addresses().slice(0, 3).map((a) => `http://${a}:${port}/${conf.code}`) : [] });
@@ -79,7 +95,7 @@ module.exports = function telewizor({ root, file, ua, check }) {
     for (const p of PORTS) { const s = http.createServer(serve); try { await new Promise((ok, no) => { s.once('error', no); s.listen(p, '0.0.0.0', ok); }); } catch { continue; } s.on('error', () => { /* pojedyncze połączenie */ }); s.on('connection', (k) => { socks.add(k); k.on('close', () => socks.delete(k)); }); s.maxConnections = 200; srv = s; port = p; break; }
     return srv ? state() : { on: false, error: 'port' };
   }
-  function stop() { if (srv) { srv.close(); for (const k of socks) k.destroy(); srv = null; } return state(); }
-  return { start, stop, state, newCode() { fresh(); for (const k of socks) k.destroy(); return state(); } };
+  function stop() { calm(); if (srv) { srv.close(); for (const k of socks) k.destroy(); srv = null; } return state(); }
+  return { start, stop, state, newCode() { fresh(); calm(); for (const k of socks) k.destroy(); return state(); } };
 };
 Object.assign(module.exports, { home, banned, playlist });

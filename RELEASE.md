@@ -1,5 +1,17 @@
-## iptv 2.16.0
+## iptv 2.17.0
 
-Nowość w programie na komputer: **Ustawienia → Oglądaj na telewizorze Hisense**. Komputer przekazuje kanały na telewizor z przeglądarką (VIDAA), więc działają także listy http i Xtream Codes, których telewizor sam nie otworzy. Telewizor łączy się po wpisaniu adresu z ekranu komputera. Przekazywanie jest domyślnie wyłączone, działa tylko w sieci domowej i wymaga kodu. Nie sprawdziliśmy go jeszcze na prawdziwym telewizorze Hisense.
+Telewizor Hisense (VIDAA) połączony z komputerem:
 
-New in the desktop app: **Settings → Watch on a Hisense TV**. The computer sends channels to a TV with a browser (VIDAA), so http playlists and Xtream Codes that the TV cannot open by itself work too. Enter the address shown on the computer in the TV’s browser. It is off by default, works only on the home network and needs a code. It has not been tested on a real Hisense TV yet.
+- Kanały bez dźwięku lub obrazu, których telewizor nie zna (AC-3, E-AC-3, MP2, DTS, MPEG-2), zamienia teraz komputer. Dzieje się to samo, a program pamięta taki kanał.
+- Kanały Xtream Codes włączają się za pierwszym razem szybciej, bez kilkunastu sekund czekania.
+- Działa przycisk Graj/Pauza na pilocie Hisense.
+
+Sprawdzone w przeglądarce Chrome na prawdziwych strumieniach, jeszcze nie na telewizorze Hisense.
+
+Hisense (VIDAA) TV connected to the computer:
+
+- Channels with sound or video the TV cannot decode (AC-3, E-AC-3, MP2, DTS, MPEG-2) are now converted by the computer, automatically, and the app remembers such channels.
+- Xtream Codes channels start faster the first time, without the long wait.
+- The Play/Pause button on the Hisense remote works.
+
+Tested in Chrome with real streams, not yet on a Hisense TV.

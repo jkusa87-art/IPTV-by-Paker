@@ -242,6 +242,7 @@ jobs:
           node tests/nagrywanie-tv.cjs
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           node tests/live-resume.cjs
+          node tests/telewizor-dzwiek.cjs
           node tests/start-okno.cjs
           node tests/obraz-mysz.cjs
           node tests/napisy.cjs

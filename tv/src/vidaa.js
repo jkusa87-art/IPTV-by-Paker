@@ -5,6 +5,7 @@
   var menu = /[?&]menu=1/.test(location.search), last = 0, back = null, MENU = location.hostname === 'pakersoft.com' ? '/vidaa/' : 'https://pakersoft.com/vidaa/'; // z komputera w domu też wraca do wyboru programów
   function exit() {
     if (menu) { location.replace(MENU); return; } // otwarty z naszej strony: wraca do wyboru programów
+    try { if (window.Hisense_Exit) window.Hisense_Exit(); } catch (e) { /* starszy telewizor */ }
     window.close(); // zainstalowany: tak telewizor zamyka program
     setTimeout(function () { location.replace(MENU); }, 600); // zwykła karta przeglądarki nie daje się zamknąć
   }
