@@ -1,5 +1,9 @@
-## iptv 2.18.1
+## iptv 2.18.2
 
-**Android, telewizor i samochód:** gdy przy otwartym serwisie telewizyjnym zabraknie pamięci, program już się nie zamyka. Strona serwisu wczytuje się od nowa.
+- **Nowe, mniejsze menu ustawień:** koło zębate w prawym górnym rogu otwiera krótką listę, taką samą we wszystkich programach Paker. Jednym przyciskiem zmienisz wygląd: automatyczny, jasny albo ciemny. Język jest domyślnie taki jak w systemie, a lista rozwija się po kliknięciu. W tym samym miejscu są ustawienia programu i instrukcja „Jak to działa”.
+- **Android, telewizor i samochód:** gdy przy otwartym serwisie telewizyjnym zabraknie pamięci, program już się nie zamyka. Strona serwisu wczytuje się od nowa.
 
-**Android, TV and car:** when memory runs out while a TV service is open, the app no longer closes. The service page loads again.
+---
+
+- **New, smaller settings menu:** the gear in the top right corner opens a short list, the same in every Paker program. One button changes the look: automatic, light or dark. The language follows your system by default, and the list opens when you click it. The program's own settings and the “How it works” guide are in the same place.
+- **Android, TV and car:** when memory runs out while a TV service is open, the app no longer closes. The service page loads again.

@@ -8,7 +8,7 @@ const m3u = '#EXTM3U\n' + ['TVP 1', 'Polsat', 'TVN', 'Eurosport'].map((n, i) => 
   const ctx = await br.newContext({ viewport: { width: 800, height: 600 }, locale: 'pl-PL' }), p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.route((u) => u.hostname !== 'localhost', (r) => r.abort());
   await p.addInitScript(() => {
     for (const [k, v] of [['paker-iptv-lang', '"pl"'], ['paker-lang', 'pl'], ['paker-iptv-welcomed', 'true'], ['paker-iptv-freeEpgAsked', 'true']]) localStorage.setItem(k, v);
-    window.__w = []; window.__p = []; const f = { isTv: () => false, version: () => '2.18.0', widget: (j) => { window.__w.push(JSON.parse(j)); }, widgetAdd: () => false, play: (u) => { window.__p.push(u); }, startChannel: () => { const s = sessionStorage.getItem('want') || ''; sessionStorage.removeItem('want'); return s; } };
+    window.__w = []; window.__p = []; const f = { isTv: () => false, version: () => '2.18.2', widget: (j) => { window.__w.push(JSON.parse(j)); }, widgetAdd: () => false, play: (u) => { window.__p.push(u); }, startChannel: () => { const s = sessionStorage.getItem('want') || ''; sessionStorage.removeItem('want'); return s; } };
     window.PakerAndroid = new Proxy(f, { get: (t, k) => t[k] || (['natData', 'playing', 'lastExit'].includes(k) ? undefined : () => '') });
   });
   await p.goto(at + '/'); await p.click('#emptyAdd'); await p.waitForTimeout(150); await p.fill('#lName', 'Moja'); await p.fill('#lUrl', 'http://dostawca.invalid/lista.m3u'); await p.click('#dlg [data-a=ok]'); await p.click('#dlg [data-a=ok]'); await p.locator('#rows .row', { hasText: 'Polsat' }).waitFor({ timeout: 20000 }).catch(async (e) => { console.log(await p.evaluate(() => document.body.innerText.slice(0, 600)), errors); throw e; }); 
