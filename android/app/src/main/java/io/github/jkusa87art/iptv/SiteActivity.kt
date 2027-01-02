@@ -28,6 +28,7 @@ import android.widget.TextView
  */
 class SiteActivity : Activity() {
     companion object {
+        private var goneAt = -60_000L
         /** Tylko adresy https bez danych logowania w środku. */
         fun address(v: String?): Uri? {
             if (v == null || v.length > 2048 || v.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
@@ -97,6 +98,12 @@ class SiteActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = address(request.url.toString()) == null
+            /* Brak pamięci: system zamyka proces strony. Bez tej obsługi Android zamykał cały program, razem z nagrywaniem. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("PakerIPTV", "Site renderer gone, crash=" + detail.didCrash())
+                if (custom != null) hideFull(); page.removeView(view); gone = true; if (shown) root.post { revive() }
+                return true
+            }
             override fun onPageFinished(view: WebView, url: String?) {
                 val mode = intent.getStringExtra("cookies"); if (mode != "accept" && mode != "reject") return
                 try { view.evaluateJavascript(assets.open("consent.js").use { it.readBytes().toString(Charsets.UTF_8) }.replace("__MODE__", mode), null) } catch (_: Exception) { /* strona w trakcie zmian */ }
@@ -126,6 +133,17 @@ class SiteActivity : Activity() {
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         if (e.keyCode == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_DOWN && e.isLongPress && cursor != null) { finish(); return true }
         return cursor?.page(e, web) == true || super.dispatchKeyEvent(e)
+    }
+
+    private var shown = false
+    private var gone = false
+    override fun onStart() { super.onStart(); shown = true; if (gone) root.post { revive() } }
+    override fun onStop() { super.onStop(); shown = false }
+    /** Serwis wczytuje się od nowa, gdy okno widać; gdy pada raz za razem, okno się zamyka. */
+    private fun revive() {
+        if (!gone || isFinishing || isDestroyed) return
+        gone = false; val now = android.os.SystemClock.elapsedRealtime(); val again = now - goneAt < 10_000; goneAt = now
+        if (again) finish() else recreate()
     }
 
     private fun hideFull() {
